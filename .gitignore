@@ -1,0 +1,20 @@
+# macOS
+.DS_Store
+._*
+
+# Editors & IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Python (training / build scripts)
+__pycache__/
+*.py[cod]
+.venv/
