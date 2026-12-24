@@ -1,0 +1,38 @@
+{
+  "name": "otpxtract",
+  "version": "1.0.0",
+  "description": "Ultra-lightweight, zero-dependency, deterministic on-device OTP extraction library",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    }
+  },
+  "bin": {
+    "otpxtract": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "bun build src/index.ts --outfile dist/index.js --target browser --format esm --minify && bun build src/index.ts --outfile dist/index.cjs --target node --format cjs --minify && bun build src/cli.ts --outfile dist/cli.js --target node --format esm"
+  },
+  "keywords": [
+    "otp",
+    "2fa",
+    "verification-code",
+    "gbdt",
+    "aho-corasick",
+    "zero-dependency",
+    "edge",
+    "browser"
+  ],
+  "sideEffects": false
+}

@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "description": "OtpXtract v1.0 release quality gates.",
+  "gates": {
+    "core_257": {
+      "max_fa": 0,
+      "min_overall_recall": 0.95,
+      "min_multilingual_recall": 0.95,
+      "min_distractor_recall": 0.975,
+      "min_non_zh_en_recall": 0.94,
+      "max_uncertain_neg": 0
+    },
+    "extended_negatives": {
+      "min_samples": 3000,
+      "max_fa": 0,
+      "max_uncertain_rate": 0.005
+    },
+    "alphanumeric_otp": {
+      "max_fa": 0,
+      "min_recall": 0.92
+    },
+    "email_html": {
+      "max_fa": 0,
+      "min_recall": 0.95
+    },
+    "codedrop_compat": {
+      "max_code_fa": 0,
+      "min_code_recall": 0.95,
+      "min_provider_accuracy": 0.85
+    },
+    "model_budget": {
+      "max_otpx_gzip_bytes": 18000
+    }
+  }
+}

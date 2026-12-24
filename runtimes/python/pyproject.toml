@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "otpxtract"
+version = "1.0.0"
+description = "Ultra-lightweight, zero-dependency, deterministic on-device OTP extraction library"
+readme = "../../README.md"
+license = { text = "MIT" }
+requires-python = ">=3.9"
+keywords = ["otp", "2fa", "verification-code", "gbdt", "aho-corasick", "zero-dependency"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Topic :: Text Processing",
+]
+
+[project.scripts]
+otpxtract = "otpxtract.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["otpxtract*"]

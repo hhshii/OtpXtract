@@ -1,0 +1,167 @@
+{"id": "cd-code-001", "suite": "code", "name": "认证码", "message": "【中国移动】您的认证码是０１４２７５，5分钟内有效。", "expected_code": "014275"}
+{"id": "cd-code-002", "suite": "code", "name": "繁体认证码", "message": "０１４２７５ 為您的玉山銀行認證碼，請勿轉傳。", "expected_code": "014275"}
+{"id": "cd-code-003", "suite": "code", "name": "口令", "message": "【云闪付】认证口令：014275。", "expected_code": "014275"}
+{"id": "cd-code-004", "suite": "code", "name": "安全代码", "message": "本次修改密码的安全代码为 014275。", "expected_code": "014275"}
+{"id": "cd-code-005", "suite": "code", "name": "注册简写", "message": "注册校验码为 014275，超过时限请重新获取。", "expected_code": "014275"}
+{"id": "cd-code-006", "suite": "code", "name": "一次性通行码", "message": "您的微信一次性通行码是：014275。", "expected_code": "014275"}
+{"id": "cd-code-007", "suite": "code", "name": "组合名称", "message": "您的身份验证代码为 014275。", "expected_code": "014275"}
+{"id": "cd-code-008", "suite": "code", "name": "繁体变体", "message": "【蝦皮】簡訊認證序號為 014275。", "expected_code": "014275"}
+{"id": "cd-code-009", "suite": "code", "name": "数字在前", "message": "014275 是本次操作的身份校验码。", "expected_code": "014275"}
+{"id": "cd-code-010", "suite": "code", "name": "新叫法有明确用途", "message": "请在登录页面输入本次云盾码 014275，5分钟内有效。", "expected_code": "014275"}
+{"id": "cd-code-011", "suite": "code", "name": "无标签有用途", "message": "请用 014275 完成身份验证。", "expected_code": "014275"}
+{"id": "cd-code-012", "suite": "code", "name": "无标签有登录动作", "message": "为继续登录，请在页面输入 014275。", "expected_code": "014275"}
+{"id": "cd-code-013", "suite": "code", "name": "顺序变化", "message": "014275 is your Stripe sign-in code.", "expected_code": "014275"}
+{"id": "cd-code-014", "suite": "code", "name": "不间断空格和方向标记", "message": "Your one‑time passcode is ‎۰۱۴ ۲۷۵‏.", "expected_code": "014275"}
+{"id": "cd-code-015", "suite": "code", "name": "零宽字符", "message": "认​证码 0⁠14﻿275", "expected_code": "014275"}
+{"id": "cd-code-016", "suite": "code", "name": "两两分组", "message": "Your login code: 01 42 75", "expected_code": "014275"}
+{"id": "cd-code-017", "suite": "code", "name": "单个数字分组", "message": "验证码：0 1 4 2 7 5。", "expected_code": "014275"}
+{"id": "cd-code-018", "suite": "code", "name": "印度英语", "message": "014275 is the OTP for your account.", "expected_code": "014275"}
+{"id": "cd-code-019", "suite": "code", "name": "日语", "message": "楽天の本人確認用コードは ０１４２７５ です。", "expected_code": "014275"}
+{"id": "cd-code-020", "suite": "code", "name": "韩语空格", "message": "[Web발신] 네이버 인증 번호는 014275입니다.", "expected_code": "014275"}
+{"id": "cd-code-021", "suite": "code", "name": "孟加拉语", "message": "আপনার যাচাইকরণ কোড ০১৪২৭৫।", "expected_code": "014275"}
+{"id": "cd-code-022", "suite": "code", "name": "印地语", "message": "आपका सत्यापन कोड है ०१४२७५।", "expected_code": "014275"}
+{"id": "cd-code-023", "suite": "code", "name": "泰米尔语", "message": "உங்கள் சரிபார்ப்புக் குறியீடு ௦௧௪௨௭௫", "expected_code": "014275"}
+{"id": "cd-code-024", "suite": "code", "name": "乌尔都语", "message": "آپ کا تصدیقی کوڈ ۰۱۴۲۷۵ ہے۔", "expected_code": "014275"}
+{"id": "cd-code-025", "suite": "code", "name": "波斯语", "message": "کد تأیید شما ۰۱۴۲۷۵ است.", "expected_code": "014275"}
+{"id": "cd-code-026", "suite": "code", "name": "希伯来语", "message": "קוד האימות שלך הוא 014275", "expected_code": "014275"}
+{"id": "cd-code-027", "suite": "code", "name": "阿拉伯语反向", "message": "٠١٤٢٧٥ هو رمز التحقق الخاص بك.", "expected_code": "014275"}
+{"id": "cd-code-028", "suite": "code", "name": "乌克兰语", "message": "Ваш код підтвердження: 014275", "expected_code": "014275"}
+{"id": "cd-code-029", "suite": "code", "name": "希腊语", "message": "Ο κωδικός επαλήθευσης είναι 014275.", "expected_code": "014275"}
+{"id": "cd-code-030", "suite": "code", "name": "捷克语", "message": "Váš ověřovací kód je 014275.", "expected_code": "014275"}
+{"id": "cd-code-031", "suite": "code", "name": "罗马尼亚语", "message": "Codul de verificare este 014275.", "expected_code": "014275"}
+{"id": "cd-code-032", "suite": "code", "name": "瑞典语", "message": "Din verifieringskod är 014275.", "expected_code": "014275"}
+{"id": "cd-code-033", "suite": "code", "name": "芬兰语", "message": "Vahvistuskoodisi on 014275.", "expected_code": "014275"}
+{"id": "cd-code-034", "suite": "code", "name": "马来语", "message": "Kod pengesahan anda ialah 014275.", "expected_code": "014275"}
+{"id": "cd-code-035", "suite": "code", "name": "泰语", "message": "รหัสยืนยันของคุณคือ ๐๑๔๒๗๕", "expected_code": "014275"}
+{"id": "cd-code-036", "suite": "code", "name": "分解重音", "message": "Votre code de vérification est 014275.", "expected_code": "014275"}
+{"id": "cd-code-037", "suite": "code", "name": "西语反向", "message": "014275 es tu código de verificación de Spotify.", "expected_code": "014275"}
+{"id": "cd-code-038", "suite": "code", "name": "俄语反向", "message": "014275 — ваш код подтверждения.", "expected_code": "014275"}
+{"id": "cd-code-039", "suite": "code", "name": "德语连字符", "message": "Dein Login-Code lautet: 014275.", "expected_code": "014275"}
+{"id": "cd-code-040", "suite": "code", "name": "订单与金额", "message": "订单号 976312，金额 8050 元。您的支付认证码是 014275，卡尾号 9090。", "expected_code": "014275"}
+{"id": "cd-code-041", "suite": "code", "name": "英文干扰", "message": "Order #918265. Your bank OTP is 014275. Ref: 4242.", "expected_code": "014275"}
+{"id": "cd-code-042", "suite": "code", "name": "多组重复", "message": "验证码 014-275。登录码 014275。", "expected_code": "014275"}
+{"id": "cd-code-043", "suite": "code", "name": "WebOTP 重复", "message": "验证码 014275\n@example.org #014275", "expected_code": "014275"}
+{"id": "cd-code-044", "suite": "code", "name": "冲突的 WebOTP", "message": "@a.example #014275\n@b.example #947281", "expected_code": null}
+{"id": "cd-code-045", "suite": "code", "name": "冲突的正文和 WebOTP", "message": "验证码 014275\n@example.org #947281", "expected_code": null}
+{"id": "cd-code-046", "suite": "code", "name": "同标签两个候选", "message": "您的验证码为 014275 或 928418，请选择。", "expected_code": null}
+{"id": "cd-code-047", "suite": "code", "name": "同标签英文", "message": "Your OTP is 014275 or 928418.", "expected_code": null}
+{"id": "cd-code-048", "suite": "code", "name": "取件场景", "message": "门店自提请出示确认码 014275。", "expected_code": null}
+{"id": "cd-code-049", "suite": "code", "name": "活动码", "message": "请输入活动码 014275 获取折扣，10分钟有效。", "expected_code": null}
+{"id": "cd-code-050", "suite": "code", "name": "预约确认", "message": "Your reservation confirmation code is 014275. Present it at the entrance.", "expected_code": null}
+{"id": "cd-code-051", "suite": "code", "name": "快递", "message": "Use delivery code 014275 at the locker.", "expected_code": null}
+{"id": "cd-code-052", "suite": "code", "name": "邮编", "message": "Your postal code is 014275.", "expected_code": null}
+{"id": "cd-code-053", "suite": "code", "name": "优惠码", "message": "Use code 014275 for 20% off today's order.", "expected_code": null}
+{"id": "cd-code-054", "suite": "code", "name": "西语优惠码", "message": "Tu código de descuento es 014275.", "expected_code": null}
+{"id": "cd-code-055", "suite": "code", "name": "法语邮编", "message": "Votre code postal est 014275.", "expected_code": null}
+{"id": "cd-code-056", "suite": "code", "name": "安全提示", "message": "本行不会向您索要验证码，请拨打 95555 咨询。", "expected_code": null}
+{"id": "cd-code-057", "suite": "code", "name": "客服号码", "message": "Never share your verification code. Call 123456 for support.", "expected_code": null}
+{"id": "cd-code-058", "suite": "code", "name": "日期", "message": "验证码有效期至 2026-12-12。", "expected_code": null}
+{"id": "cd-code-059", "suite": "code", "name": "时间", "message": "Your OTP expires in 1200 seconds.", "expected_code": null}
+{"id": "cd-code-060", "suite": "code", "name": "金额", "message": "Your verification code: 1234 USD.", "expected_code": null}
+{"id": "cd-code-061", "suite": "code", "name": "电话分段", "message": "OTP: 123-456-7890", "expected_code": null}
+{"id": "cd-code-062", "suite": "code", "name": "数字嵌在令牌", "message": "OTP: B9A7K2 or AB014275.", "expected_code": null}
+{"id": "cd-code-063", "suite": "code", "name": "长数字", "message": "验证码 00123456789。", "expected_code": null}
+{"id": "cd-code-064", "suite": "code", "name": "双标签无猜测", "message": "验证码 014275，另一个认证码 940182。", "expected_code": null}
+{"id": "cd-code-065", "suite": "code", "name": "无品牌邮件地址", "message": "Your verification code for user@example.com is 014275.", "expected_code": "014275"}
+{"id": "cd-code-066", "suite": "code", "name": "双因素简写", "message": "GitHub 2FA: 014275", "expected_code": "014275"}
+{"id": "cd-code-067", "suite": "code", "name": "动作在数字后", "message": "为继续登录，把 014275 填到刚才的页面。", "expected_code": "014275"}
+{"id": "cd-code-068", "suite": "code", "name": "显式身份验证动作", "message": "Please authenticate with 014275 to continue.", "expected_code": "014275"}
+{"id": "cd-code-069", "suite": "code", "name": "身份验证省略码字", "message": "身份验证 014275，参考编号 956812。", "expected_code": "014275"}
+{"id": "cd-code-070", "suite": "code", "name": "授权动作", "message": "Approve this sign-in by typing 014275.", "expected_code": "014275"}
+{"id": "cd-code-071", "suite": "code", "name": "新名称及保密时限", "message": "【星河】本次云盾码为 014275，5分钟内有效，请勿泄露。", "expected_code": "014275"}
+{"id": "cd-code-072", "suite": "code", "name": "新名称只有时限", "message": "您的活动码 014275，5分钟内有效。", "expected_code": null}
+{"id": "cd-code-073", "suite": "code", "name": "领取提醒不是认证", "message": "请凭提货码 014275 到店领取，10分钟内有效，请勿泄露。", "expected_code": null}
+{"id": "cd-code-074", "suite": "code", "name": "登录时不能误选会员编号", "message": "登录时请输入会员编号 014275。", "expected_code": null}
+{"id": "cd-code-075", "suite": "code", "name": "反向快递", "message": "014275 is your delivery verification code.", "expected_code": null}
+{"id": "cd-code-076", "suite": "code", "name": "登录通知设备编号", "message": "Your login was successful. Device code: 014275", "expected_code": null}
+{"id": "cd-code-077", "suite": "code", "name": "正文有订单和金额", "message": "OTP: 014275 for order number 786521, total USD 7000.", "expected_code": "014275"}
+{"id": "cd-code-078", "suite": "code", "name": "不要截取链接", "message": "https://example.org/reset?code=014275", "expected_code": null}
+{"id": "cd-code-079", "suite": "code", "name": "不要截取时间", "message": "验证码发送时间为 2026 年。", "expected_code": null}
+{"id": "cd-code-080", "suite": "code", "name": "重置时只给出客服号码", "message": "重置密码请致电 95555 咨询，切勿泄露验证码。", "expected_code": null}
+{"id": "cd-code-081", "suite": "code", "name": "时限前没有标点", "message": "验证码 014275 5分钟内有效", "expected_code": "014275"}
+{"id": "cd-code-082", "suite": "code", "name": "英文时限前没有标点", "message": "Your code is 014275 5 minutes left", "expected_code": "014275"}
+{"id": "cd-code-083", "suite": "code", "name": "安全口令短时效", "message": "口令：014275，请勿泄露，5分钟有效", "expected_code": "014275"}
+{"id": "cd-code-084", "suite": "code", "name": "含卡尾号的验证", "message": "Verification code for card ending 1234: 014275.", "expected_code": "014275"}
+{"id": "cd-code-085", "suite": "code", "name": "不把发送目标当验证码", "message": "请发送验证码到 10086 完成登录。", "expected_code": null}
+{"id": "cd-code-086", "suite": "code", "name": "不把转发目标当验证码", "message": "Never send your OTP to 123456.", "expected_code": null}
+{"id": "cd-code-087", "suite": "code", "name": "不把短信服务号码当验证码", "message": "验证码短信请发至 106909", "expected_code": null}
+{"id": "cd-code-088", "suite": "code", "name": "包裹后置取件", "message": "【快递】凭确认码 123456 取件。", "expected_code": null}
+{"id": "cd-code-089", "suite": "code", "name": "不把密码当一次性通行码", "message": "登录密码：{{PASSWORD_qgnh3e43}}", "expected_code": null}
+{"id": "cd-code-090", "suite": "code", "name": "跨句登录请求", "message": "New sign-in request. Enter 014275 on this device within 5 minutes.", "expected_code": "014275"}
+{"id": "cd-code-091", "suite": "code", "name": "跨句授权指代", "message": "Sign-in attempt pending. Enter 014275 to approve it.", "expected_code": "014275"}
+{"id": "cd-code-092", "suite": "code", "name": "跨句中文短时请求", "message": "收到登录请求。请在新设备输入 014275，3分钟内有效。", "expected_code": "014275"}
+{"id": "cd-code-093", "suite": "code", "name": "跨句无关联的操作", "message": "Your login was successful. Please enter 014275 in the form.", "expected_code": null}
+{"id": "cd-code-094", "suite": "code", "name": "跨句不借用客户编号", "message": "New login request. Enter your customer ID 014275 within 5 minutes.", "expected_code": null}
+{"id": "cd-code-095", "suite": "code", "name": "修改账号资料", "message": "您正在更换绑定手机号，请在页面填写 014275。", "expected_code": "014275"}
+{"id": "cd-code-096", "suite": "code", "name": "账号资料提醒", "message": "您已更换绑定手机号，工单号 014275。", "expected_code": null}
+{"id": "cd-code-097", "suite": "code", "name": "无认证用途拒绝猜测", "message": "本次操作请用 014275。", "expected_code": null}
+{"id": "cd-code-098", "suite": "code", "name": "无用上下文", "message": "请输入短码 014275。", "expected_code": null}
+{"id": "cd-code-099", "suite": "code", "name": "Gmail 通知标题副标题正文拼接", "message": "T3 Code\n048421 is your verification code\nYour T3 Code verification code T3 Code Verification code Enter the following verification code for T3 Code...", "expected_code": "048421"}
+{"id": "cd-code-100", "suite": "code", "name": "短信短号标题加正文拼接", "message": "95555\n\n【招商银行】您的验证码为 605281，请勿泄露。", "expected_code": "605281"}
+{"id": "cd-svc-001", "suite": "service", "name": "简体认证码", "message": "您的云雀科技登录认证码为 ４８２７１６。", "expected_provider": "云雀科技"}
+{"id": "cd-svc-002", "suite": "service", "name": "繁体认证码", "message": "482716 為您的松果銀行認證碼。", "expected_provider": "松果銀行"}
+{"id": "cd-svc-003", "suite": "service", "name": "中文直接前缀", "message": "云雀银行短信验证码：482716，切勿泄露。", "expected_provider": "云雀银行"}
+{"id": "cd-svc-004", "suite": "service", "name": "中文括号中的动态口令", "message": "482716（海棠银行动态口令），切勿泄露。", "expected_provider": "海棠银行"}
+{"id": "cd-svc-005", "suite": "service", "name": "中文登录对象", "message": "您正在登录星河社区，验证码为482716。", "expected_provider": "星河社区"}
+{"id": "cd-svc-006", "suite": "service", "name": "数字开头的品牌", "message": "Your 1Password verification code is 482716.", "expected_provider": "1Password"}
+{"id": "cd-svc-007", "suite": "service", "name": "全角品牌签名", "message": "［ＧｉｔＨｕｂ］认证码为 ４８２７１６。", "expected_provider": "GitHub"}
+{"id": "cd-svc-008", "suite": "service", "name": "Android 模板与签名", "message": "<#> [Example Pay] Your OTP is 482716.\nFA+9qCX9VSu", "expected_provider": "Example Pay"}
+{"id": "cd-svc-009", "suite": "service", "name": "多重头标记", "message": "【境外短信】【安全提醒】【橙子云】认证码为482716。", "expected_provider": "橙子云"}
+{"id": "cd-svc-010", "suite": "service", "name": "识别签名中组合字母", "message": "[बैंक सेवा] आपका सत्यापन कोड ४८२७१६ है।", "expected_provider": "बैंक सेवा"}
+{"id": "cd-svc-011", "suite": "service", "name": "无空格冒号", "message": "新星银行：您的认证码为482716。", "expected_provider": "新星银行"}
+{"id": "cd-svc-012", "suite": "service", "name": "日文名词", "message": "桜銀行のワンタイムパスワードは 482716 です。", "expected_provider": "桜銀行"}
+{"id": "cd-svc-013", "suite": "service", "name": "韩文无空格", "message": "카카오의 인증번호는 482716입니다.", "expected_provider": "카카오"}
+{"id": "cd-svc-014", "suite": "service", "name": "连写反向中文", "message": "482716为您的微信登录验证码。", "expected_provider": "微信"}
+{"id": "cd-svc-015", "suite": "service", "name": "连写反向日文", "message": "482716はあなたのGoogle確認コードです。", "expected_provider": "Google"}
+{"id": "cd-svc-016", "suite": "service", "name": "签名是标签时仍识别正文", "message": "【认证码】您的阿里云登录认证码为 482716。", "expected_provider": "阿里云"}
+{"id": "cd-svc-017", "suite": "service", "name": "英文品牌后置于数字", "message": "OTP 482716 for Coinbase.", "expected_provider": "Coinbase"}
+{"id": "cd-svc-018", "suite": "service", "name": "英文小写已知品牌", "message": "Your verification code for github is 482716.", "expected_provider": "GitHub"}
+{"id": "cd-svc-019", "suite": "service", "name": "英文登录目的", "message": "Your OTP for logging in to Spotify is 482716.", "expected_provider": "Spotify"}
+{"id": "cd-svc-020", "suite": "service", "name": "英文后接服务", "message": "Your verification code for Acme Cloud is 482716.", "expected_provider": "Acme Cloud"}
+{"id": "cd-svc-021", "suite": "service", "name": "英文数字后接服务", "message": "Use 482716 to sign in to Acme Cloud.", "expected_provider": "Acme Cloud"}
+{"id": "cd-svc-022", "suite": "service", "name": "英文前置服务", "message": "482716 is your Blue Garden login code.", "expected_provider": "Blue Garden"}
+{"id": "cd-svc-023", "suite": "service", "name": "未知英文品牌", "message": "Your Foobar.one one-time password is 482716.", "expected_provider": "Foobar.one"}
+{"id": "cd-svc-024", "suite": "service", "name": "英文缩写", "message": "Your CloudNest OTP is 482716.", "expected_provider": "CloudNest"}
+{"id": "cd-svc-025", "suite": "service", "name": "意大利语", "message": "Il tuo codice di verifica per Poste è 194827.", "expected_provider": "Poste"}
+{"id": "cd-svc-026", "suite": "service", "name": "土耳其语", "message": "Trendyol doğrulama kodunuz: 519382.", "expected_provider": "Trendyol"}
+{"id": "cd-svc-027", "suite": "service", "name": "波兰语", "message": "Twój kod weryfikacyjny do Allegro to 482716.", "expected_provider": "Allegro"}
+{"id": "cd-svc-028", "suite": "service", "name": "印尼语", "message": "Kode verifikasi Gojek Anda adalah 418293.", "expected_provider": "Gojek"}
+{"id": "cd-svc-029", "suite": "service", "name": "越南语", "message": "Mã xác minh của Shopee là 294817.", "expected_provider": "Shopee"}
+{"id": "cd-svc-030", "suite": "service", "name": "俄语新品牌", "message": "Код подтверждения для Яндекс: 482716.", "expected_provider": "Яндекс"}
+{"id": "cd-svc-031", "suite": "service", "name": "阿拉伯语", "message": "رمز التحقق الخاص بك من نجم هو ٤٨٢٧١٦", "expected_provider": "نجم"}
+{"id": "cd-svc-032", "suite": "service", "name": "印地语", "message": "आपका Flipkart सत्यापन कोड ४८२७१६ है।", "expected_provider": "Flipkart"}
+{"id": "cd-svc-033", "suite": "service", "name": "无服务认证码", "message": "您的认证码：482716，请勿泄露。", "expected_provider": null}
+{"id": "cd-svc-034", "suite": "service", "name": "标签不能当签名", "message": "【认证码】482716，五分钟有效。", "expected_provider": null}
+{"id": "cd-svc-035", "suite": "service", "name": "标签后跟供应商", "message": "[OTP] [Nova] 482716", "expected_provider": "Nova"}
+{"id": "cd-svc-036", "suite": "service", "name": "验证码数字不属于品牌", "message": "【用户482716】您的认证码为482716。", "expected_provider": null}
+{"id": "cd-svc-037", "suite": "service", "name": "卡尾号签名", "message": "[Card 4827] Your authentication code is 123456.", "expected_provider": null}
+{"id": "cd-svc-038", "suite": "service", "name": "不提取邮箱片段", "message": "Your verification code for user@example.com is 482716.", "expected_provider": null}
+{"id": "cd-svc-039", "suite": "service", "name": "警示语不作为品牌", "message": "请勿向任何人透露您的验证码：482716。", "expected_provider": null}
+{"id": "cd-svc-040", "suite": "service", "name": "英文无品牌", "message": "Your one-time verification code is 482716.", "expected_provider": null}
+{"id": "cd-svc-041", "suite": "service", "name": "德语无品牌", "message": "Ihr Sicherheitscode lautet 482716.", "expected_provider": null}
+{"id": "cd-svc-042", "suite": "service", "name": "法语无品牌", "message": "Votre code de vérification est 482716.", "expected_provider": null}
+{"id": "cd-svc-043", "suite": "service", "name": "波兰语无品牌", "message": "Twój kod weryfikacyjny to 482716.", "expected_provider": null}
+{"id": "cd-svc-044", "suite": "service", "name": "阿拉伯语无品牌", "message": "رمز التحقق الخاص بك هو ٤٨٢٧١٦", "expected_provider": null}
+{"id": "cd-svc-045", "suite": "service", "name": "韩语无品牌", "message": "[Web발신] 인증번호 [047281]을 입력해주세요.", "expected_provider": null}
+{"id": "cd-svc-046", "suite": "service", "name": "大小写混合品牌", "message": "Your eBay verification code is 482716.", "expected_provider": "eBay"}
+{"id": "cd-svc-047", "suite": "service", "name": "品牌包含小写介词", "message": "Your Bank of America verification code is 482716.", "expected_provider": "Bank of America"}
+{"id": "cd-svc-048", "suite": "service", "name": "品牌后直接跟数字", "message": "Your verification code for Acme Cloud 482716.", "expected_provider": "Acme Cloud"}
+{"id": "cd-svc-049", "suite": "service", "name": "乌克兰语无品牌", "message": "Ваш код підтвердження: 482716", "expected_provider": null}
+{"id": "cd-svc-050", "suite": "service", "name": "捷克语无品牌", "message": "Váš ověřovací kód je 482716.", "expected_provider": null}
+{"id": "cd-svc-051", "suite": "service", "name": "瑞典语无品牌", "message": "Din verifieringskod är 482716.", "expected_provider": null}
+{"id": "cd-svc-052", "suite": "service", "name": "泰语无品牌", "message": "รหัสยืนยันของคุณคือ ๔๘๒๗๑๖", "expected_provider": null}
+{"id": "cd-svc-053", "suite": "service", "name": "标题不是品牌", "message": "【安全验证】您的认证码 482716", "expected_provider": null}
+{"id": "cd-svc-054", "suite": "service", "name": "登录场景不是品牌", "message": "登录时的验证码是482716", "expected_provider": null}
+{"id": "cd-svc-055", "suite": "service", "name": "动态口令用途不是品牌", "message": "绑定手机的动态口令是 482716，请勿外传。", "expected_provider": null}
+{"id": "cd-svc-056", "suite": "service", "name": "位数描述不是品牌", "message": "您的6位数短信验证码为：123456。", "expected_provider": null}
+{"id": "cd-svc-057", "suite": "service", "name": "短口令不是品牌", "message": "口令：014275，请勿泄露，5分钟有效", "expected_provider": null}
+{"id": "cd-svc-058", "suite": "service", "name": "数字不是品牌", "message": "482716 is your verification code.", "expected_provider": null}
+{"id": "cd-sel-001", "suite": "service_selected", "name": "签名优先于短信平台域名", "message": "【松果银行】认证码 482716。\n@messages.example.org #482716", "selected_code": "482716", "expected_provider": "松果银行"}
+{"id": "cd-sel-002", "suite": "service_selected", "name": "尾号不是新短信", "message": "【青松银行】卡片尾号 6518。认证码 482716。", "selected_code": "482716", "expected_provider": "青松银行"}
+{"id": "cd-sel-003", "suite": "service_selected", "name": "同一条短信有订单号", "message": "【青松银行】订单号 672541，认证码 482716。", "selected_code": "482716", "expected_provider": "青松银行"}
+{"id": "cd-sel-004", "suite": "service_selected", "name": "不同订单的签名", "message": "【星河】订单号 651843。\n【青松】认证码 482716。", "selected_code": "482716", "expected_provider": "青松"}
+{"id": "cd-sel-005", "suite": "service_selected", "name": "其他验证码的品牌", "message": "Your GitHub code is 111111. Your Stripe code is 222222.", "selected_code": "222222", "expected_provider": "Stripe"}
+{"id": "cd-sel-006", "suite": "service_selected", "name": "其他号码的域名", "message": "Your Stripe verification code: 482716\n@accounts.google.com #111111", "selected_code": "482716", "expected_provider": "Stripe"}
+{"id": "cd-sel-007", "suite": "service_selected", "name": "仅匹配选中号码的域名", "message": "@accounts.google.com #111111\n@login.rakuten.co.jp #222222", "selected_code": "222222", "expected_provider": "Rakuten"}
+{"id": "cd-sel-008", "suite": "service_selected", "name": "同一数字对应不同域名", "message": "@accounts.google.com #111111\n@login.rakuten.co.jp #111111", "selected_code": "111111", "expected_provider": null}
+{"id": "cd-sel-009", "suite": "service_selected", "name": "忽略其他号码的前缀", "message": "G-111111. Your verification code is 222222.", "selected_code": "222222", "expected_provider": null}

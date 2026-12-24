@@ -1,0 +1,7548 @@
+{
+  "strongLabel": [
+    {
+      "pattern": "验证码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "驗證碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "验证代码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "驗證代碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "验证口令",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "驗證口令",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "验证密码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "驗證密碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "验证数字",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "驗證數字",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "验证序号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "驗證序號",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "验证编号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "驗證編號",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "验证用码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "驗證用碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "验证用代码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "驗證用代碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "校验码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "校驗碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "校验代码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "校驗代碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "校验口令",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "校驗口令",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "认证码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "認證碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "认证代码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "認證代碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "认证口令",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "認證口令",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "核验码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "核驗碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "核验口令",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "核驗口令",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "确认码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "確認碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "授权码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "授權碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "授权口令",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "授權口令",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "鉴权码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "鑑權碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "安全码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "安全碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "安全代码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "安全代碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "安全口令",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "动态码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "動態碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "动态代码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "動態代碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "动态口令",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "動態口令",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "动态密码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "動態密碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "动态通行码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "動態通行碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "动态密钥",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "動態密鑰",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "动态令牌",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "動態令牌",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "一次性码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "一次性碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "一次性代码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "一次性代碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "一次性口令",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "一次性密码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "一次性密碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "一次性密钥",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "一次性密鑰",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "一次性令牌",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "一次性验证数字",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "一次性驗證數字",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "临时码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "臨時碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "临时代码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "臨時代碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "临时口令",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "臨時口令",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "临时密码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "臨時密碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "随机码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "隨機碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "随机口令",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "隨機口令",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "随机密码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "隨機密碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "通行码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "通行碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "短信码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "簡訊碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "短信口令",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "簡訊口令",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "短信密码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "簡訊密碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "登录码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "登入码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "登入碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "登錄碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "登录口令",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "登入口令",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "登錄口令",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "注册码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "註冊碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "支付码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "交易码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "绑定码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "綁定碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "重置码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "二次验证码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "二次驗證碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "身份识别码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "身分識別碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "短信验证码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "簡訊驗證碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "登录验证码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "登入验证码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "登入驗證碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "登錄驗證碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "注册验证码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "註冊驗證碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "支付验证码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "交易验证码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "安全验证码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "安全驗證碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "动态验证码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "動態驗證碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "手机验证码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "手機驗證碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "账号验证码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "帳號驗證碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "身份验证码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "身份驗證碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "身分驗證碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "安全校验码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "安全校驗碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "登录授权口令",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "認証コード",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "認證コード",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "確認コード",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "本人確認コード",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "セキュリティコード",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "ログインコード",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "ワンタイムコード",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "認証用コード",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "確認用コード",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "認証番号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "認證番号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "確認番号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "本人確認番号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "セキュリティ番号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "ログイン番号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "ワンタイム番号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "認証用番号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "確認用番号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "認証パスワード",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "確認パスワード",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "ワンタイムパスワード",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "ワンタイムパスコード",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "パスコード",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "인증번호",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "인증 번호",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "인증코드",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "인증 코드",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "보안번호",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "보안 번호",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "보안코드",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "보안 코드",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "확인번호",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "확인 번호",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "확인코드",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "확인 코드",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "로그인번호",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "로그인 번호",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "로그인코드",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "로그인 코드",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "일회용 비밀번호",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "일회용비밀번호",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "일회용 코드",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "일회용코드",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "일회용 패스워드",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "패스코드",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "otp",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "totp",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "passcode",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "pass-code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "pass code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "mtan",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "smstan",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "sms-tan",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "sms tan",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "2fa",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "mfa",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "verification code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "verification-code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "verification pin",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "verification passcode",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "verification token",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "security code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "security-code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "security pin",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "security passcode",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "security token",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "authentication code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "authentication pin",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "authentication passcode",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "authentication token",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "authorization code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "auth code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "auth-code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "auth pin",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "confirmation code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "confirmation pin",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "confirm code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "login code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "login-code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "log-in code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "log in code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "login pin",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "login passcode",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "signin code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "sign-in code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "sign in code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "sign-in pin",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "sign in pin",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "sign-in passcode",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "sign-up code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "sign up code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "activation code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "validation code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "recovery code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "reset code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "access code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "access-code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "identity code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "account code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "2fa code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "two-factor code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "two factor code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "two-step code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "two step code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "mfa code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "sms code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "sms-code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "sms pin",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "sms passcode",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "sms password",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "one-time code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "one time code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "onetime code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "one-time passcode",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "one time passcode",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "one-time password",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "one time password",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "one-time pin",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "one time pin",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "one-time token",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "one-time verification code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "single-use code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "single use code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "single-use pin",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "single-use passcode",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "single-use password",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "temporary code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "temporary pin",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "temporary passcode",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "temporary password",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "temporary login code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "account verification code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "access verification code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "code de vérification",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "code de verification",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "code de sécurité",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "code de securite",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "code de confirmation",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "code de connexion",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "code de validation",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "code de récupération",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "code de recuperation",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "code d'authentification",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "code d’authentification",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "code d'accès",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "code d’accès",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "code d'acces",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "code d'activation",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "code d’activation",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "code d'identification",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "code d’identification",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "code à usage unique",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "code a usage unique",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "code secret",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "code unique",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "code otp",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "mot de passe à usage unique",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "bestätigungscode",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "bestatigungscode",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "bestätigungs-code",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "bestätigungs code",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "bestätigungspin",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "bestätigungsnummer",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "verifizierungscode",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "verifizierungs-code",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "verifizierungs code",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "sicherheitscode",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "sicherheits-code",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "sicherheits code",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "sicherheitspin",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "anmeldecode",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "anmelde-code",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "anmelde code",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "einmalcode",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "einmal-code",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "einmal code",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "einmalpasswort",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "einmal-passwort",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "einmalpin",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "einmaliger code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "einmalige code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "einmaliger passwort",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "einmaliges passwort",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "prüfcode",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "prufcode",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "freischaltcode",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "zugangscode",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "identifikationscode",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "logincode",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "smscode",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "sms-passwort",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "código de verificación",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "codigo de verificacion",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "código de verificação",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "codigo de verificacao",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "código de seguridad",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "codigo de seguridad",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "código de segurança",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "codigo de seguranca",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "código de confirmación",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "codigo de confirmacion",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "código de confirmação",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "codigo de confirmacao",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "código de acceso",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "codigo de acceso",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "código de acesso",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "codigo de acesso",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "código de activación",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "codigo de activacion",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "código de ativação",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "codigo de ativacao",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "código de autenticación",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "codigo de autenticacion",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "código de autenticação",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "codigo de autenticacao",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "código de inicio de sesión",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "codigo de inicio de sesion",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "código de recuperación",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "codigo de recuperacion",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "código de recuperação",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "codigo de recuperacao",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "código de un solo uso",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "codigo de un solo uso",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "código de uso único",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "codigo de uso unico",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "código único",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "codigo unico",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "código otp",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "codigo otp",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "senha temporária",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "senha temporaria",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "senha de uso único",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "senha de uso unico",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "codice di verifica",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "codice di sicurezza",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "codice di conferma",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "codice di accesso",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "codice di attivazione",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "codice di autenticazione",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "codice monouso",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "codice temporaneo",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "codice otp",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "verificatiecode",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "verificatie-code",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "verificatie code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "beveiligingscode",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "beveiligings-code",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "beveiligings code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "bevestigingscode",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "bevestigings-code",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "bevestigings code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "inlogcode",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "inlog-code",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "inlog code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "toegangscode",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "activeringscode",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "eenmalige code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "eenmalige wachtwoord",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "eenmalig wachtwoord",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "код подтверждения",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "код безопасности",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "код проверки",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "код входа",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "код доступа",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "код авторизации",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "код активации",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "код восстановления",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "код для входа",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "код підтвердження",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "код перевірки",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "код безпеки",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "код для входу",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "одноразовый код",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "одноразовый пароль",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "одноразовий код",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "одноразовий пароль",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "проверочный код",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "смс-код",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "смс код",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "doğrulama kodu",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "dogrulama kodu",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "doğrulama kodunuz",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "dogrulama kodunuz",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "güvenlik kodu",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "guvenlik kodu",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "güvenlik kodunuz",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "onay kodu",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "onay kodunuz",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "giriş kodu",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "giris kodu",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "giriş kodunuz",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "tek kullanımlık kod",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "tek kullanimlik kod",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "tek kullanımlık şifre",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "aktivasyon kodu",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "kod weryfikacyjny",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "kod bezpieczeństwa",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "kod bezpieczenstwa",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "kod potwierdzający",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "kod potwierdzajacy",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "kod logowania",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "kod dostępu",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "kod dostepu",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "kod jednorazowy",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "kod autoryzacyjny",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "jednorazowy kod",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "jednorazowe hasło",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "jednorazowy hasło",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "jednorazowy haslo",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "ověřovací kód",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "ověřovací kod",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "overovaci kod",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "overovací kód",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "bezpečnostní kód",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "bezpečnostní kod",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "potvrzovací kód",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "potvrzovací kod",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "prihlasovací kód",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "přihlašovací kód",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "jednorázový kód",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "cod de verificare",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "codul de verificare",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "cod de confirmare",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "codul de confirmare",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "cod de securitate",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "codul de securitate",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "cod de autentificare",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "codul de autentificare",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "κωδικός επαλήθευσης",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "κωδικος επαληθευσης",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "κωδικός επιβεβαίωσης",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "κωδικος επιβεβαιωσης",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "κωδικός ασφαλείας",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "κωδικος ασφαλειας",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "κωδικός σύνδεσης",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "κωδικος συνδεσης",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "verifieringskod",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "bekräftelsekod",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "säkerhetskod",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "sakerhetskod",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "engångskod",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "engangskod",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "bekreftelseskod",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "verifiseringskod",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "bekræftelseskode",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "sikkerhedskode",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "verifikationskode",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "vahvistuskoodi",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "varmennuskoodi",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "turvakoodi",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "kirjautumiskoodi",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "kode verifikasi",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "kode keamanan",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "kode konfirmasi",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "kode akses",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "kode masuk",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "kode otp",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "kode rahasia",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "kod pengesahan",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "kod keselamatan",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "kod log masuk",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "kod otp",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "mã xác minh",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "ma xac minh",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "mã xác nhận",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "ma xac nhan",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "mã bảo mật",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "ma bao mat",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "mã đăng nhập",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "ma dang nhap",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "mã otp",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "ma otp",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "mã kích hoạt",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "ma kich hoat",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "mã xác thực",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "ma xac thuc",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "รหัสยืนยัน",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "รหัสยืนยันตัวตน",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "รหัสความปลอดภัย",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "รหัสผ่านครั้งเดียว",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "รหัสเข้าสู่ระบบ",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "รหัส otp",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "รหัสotp",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "رمز التحقق",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "كود التحقق",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "رمز التأكيد",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "كود التأكيد",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "رمز التوثيق",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "كود التوثيق",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "رمز المصادقة",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "كود المصادقة",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "رمز الأمان",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "كود الأمان",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "رمز الامان",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "كود الامان",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "رمز الدخول",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "كود الدخول",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "رمز التفعيل",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "كود التفعيل",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "كلمة المرور لمرة واحدة",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "كلمة السر لمرة واحدة",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "کد تایید",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "کد تأیید",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "کد تصدیق",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "کد ورود",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "کد امنیتی",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "کد فعال‌سازی",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "کد فعال سازی",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "کد فعالسازی",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "رمز یک‌بار مصرف",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "رمز یک بار مصرف",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "تصدیقی کوڈ",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "קוד אימות",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "קוד האימות",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "קוד אישור",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "קוד האישור",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "קוד אבטחה",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "קוד האבטחה",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "קוד חד-פעמי",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "קוד חד פעמי",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "सत्यापन कोड",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "पुष्टि कोड",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "सुरक्षा कोड",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "वेरिफिकेशन कोड",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "लॉगिन कोड",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "ओटीपी",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "যাচাইকরণ কোড",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "নিরাপত্তা কোড",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "ভেরিফিকেশন কোড",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "ওটিপি",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "சரிபார்ப்பு குறியீடு",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "சரிபார்ப்புக் குறியீடு",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "ధృవీకరణ కోడ్",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "ਪੁਸ਼ਟੀਕਰਨ ਕੋਡ",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "ચકાસણી કોડ",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "signup code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "本人確認用コード",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "身份验证代码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "身份驗證代碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "身份校验码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "身份校驗碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "一次性通行码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "一次性通行碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "简讯认证序号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "簡訊認證序號",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "认证序号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "認證序號",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "支付认证码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "支付認證碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "注册校验码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "註冊校驗碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "giris kodunuz",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "guvenlik kodunuz",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "jednorazowe haslo",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "bezpecnostni kod",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "potvrzovaci kod",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "prihlasovaci kod",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "κωδικος επαληθευσης",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "κωδικος επιβεβαιωσης",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "κωδικος ασφαλειας",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "κωδικος συνδεσης",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "verifieringskod",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "verifieringskoden",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "bekraftelsekod",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "sakerhetskod",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "engangskod",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "verifikationskode",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "sikkerhedskode",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "bekreftelseskode",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "verifiseringskode",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "vahvistuskoodi",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "vahvistuskoodisi",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "varmennuskoodi",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "turvakoodi",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "kirjautumiskoodi",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "رمز التاكيد",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "رمز یکبار مصرف",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "код подтверждения",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "код безопасности",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "код проверки",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "код входа",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "код доступа",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "код авторизации",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "код активации",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "код восстановления",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "код для входа",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "код підтвердження",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "код перевірки",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "код безпеки",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "код для входу",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "одноразовый код",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "одноразовый пароль",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "одноразовий код",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "одноразовий пароль",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "bestatigungscode",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "verifizierungscode",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "sicherheitscode",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "anmeldecode",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "einmalcode",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "einmalpasswort",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "prufcode",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "freischaltcode",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "zugangscode",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "verificatiecode",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "beveiligingscode",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "bevestigingscode",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "inlogcode",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "toegangscode",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "activeringscode",
+      "wordBoundary": true
+    }
+  ],
+  "shortLabel": [
+    {
+      "pattern": "code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "pin",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "token",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "your code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "your pin",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "votre code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "ihr code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "dein code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "je code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "uw code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "código",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "codigo",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "tu código",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "su código",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "seu código",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "codice",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "il tuo codice",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "il suo codice",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "ваш код",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "твой код",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "kodunuz",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "kod",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "kód",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "kode",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "codul",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "koodi",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "口令",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "通行证",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "通行證",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "コード",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "暗証番号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "코드",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "الرمز",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "رمزك",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "کد شما",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "הקוד",
+      "wordBoundary": false
+    }
+  ],
+  "weakLabel": [
+    {
+      "pattern": "口令",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "通行证",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "通行證",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "云盾码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "安全码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "安全碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "动态码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "動態碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "确认码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "確認碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "token",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "pass",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "clave",
+      "wordBoundary": true
+    }
+  ],
+  "authPurpose": [
+    {
+      "pattern": "登录",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "登入",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "登錄",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "验证",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "驗證",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "身份验证",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "身份驗證",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "身分驗證",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "验证身份",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "确认本人",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "確認本人",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "确认是本人",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "认证",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "認證",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "核验",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "核驗",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "验明",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "驗明",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "校验",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "校驗",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "授权",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "授權",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "鉴权",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "鑑權",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "重置密码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "重置密碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "修改密码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "修改密碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "密码重置",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "重置页面",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "重设安全",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "安全设置",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "安全页面",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "账户恢复",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "帳戶恢復",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "账号恢复",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "帳號恢復",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "账户验证",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "找回账号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "找回密码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "解除账号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "账号安全",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "改绑",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "改綁",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "更换",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "更換",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "变更",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "變更",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "绑定手机",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "修改资料",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "资料修改",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "受信任",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "新设备",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "新的装置",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "新的裝置",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "本次支付",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "本次付款",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "确认转账",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "確認轉帳",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "批准转出",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "确认扣款",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "確認扣款",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "银行卡消费",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "所有权",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "注册",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "註冊",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "激活",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "sign in",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "sign-in",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "signin",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "log in",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "log-in",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "login",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "log into",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "sign up",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "sign-up",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "verify",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "verifies",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "verifying",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "verification",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "authenticate",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "authentication",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "authorize",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "authorization",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "approve",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "approval",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "activate",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "activating",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "activation",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "account recovery",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "recover your account",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "recovery",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "reset password",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "reset your password",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "change your password",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "changing your password",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "prove ownership",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "belongs to you",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "two-factor",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "two factor",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "two-step",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "one-time",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "one time",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "identity",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "new device",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "認証",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "本人確認",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "確認",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "ログイン",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "ワンタイム",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "セキュリティ",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "인증",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "로그인",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "본인확인",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "본인인증",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "보안",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "vérification",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "vérifier",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "connexion",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "authentification",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "sécurité",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "bestätigung",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "bestatigung",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "verifizierung",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "anmeldung",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "anmelden",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "sicherheit",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "verificación",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "verificacion",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "verificação",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "verificacao",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "seguridad",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "segurança",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "iniciar sesión",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "iniciar sesion",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "verifica",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "sicurezza",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "inloggen",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "verificatie",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "beveiliging",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "подтвержд",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "безопасност",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "вход",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "авторизац",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "підтвердж",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "doğrulama",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "dogrulama",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "güvenlik",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "guvenlik",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "weryfikac",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "bezpieczeństw",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "ověřovací",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "verificare",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "επαλήθευσης",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "επιβεβαίωσης",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "verifiering",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "vahvistus",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "verifikasi",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "pengesahan",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "keamanan",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "xác minh",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "xac minh",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "xác nhận",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "đăng nhập",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "ยืนยัน",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "เข้าสู่ระบบ",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "التحقق",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "الأمان",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "المصادقة",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "تایید",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "تأیید",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "אימות",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "सत्यापन",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "वेरिफिकेशन",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "যাচাইকরণ",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "சரிபார்ப்பு",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "confirm payment",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "confirm transfer",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "confirm purchase",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "confirm your payment",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "confirm this sign-in",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "confirm your sign-in",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "confirm your login",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "confirm your account",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "confirm login",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "approve sign-in",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "approve this sign-in",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "approve the transfer",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "authorize transfer",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "authorize this transfer",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "authorize this debit",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "security screen",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "account check",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "controle de securite",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "valider votre authentification",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "verificar tu identidad",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "confirmar el inicio de sesion",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "inicio de sesion",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "confirmar seu acesso",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "anmeldung",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "bestatigen",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "girisi onaylamak",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "hesabiniza giris",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "본인 확인",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "ยืนยันตัวตน",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "تسجيل الدخول",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "身份核验",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "验证支付",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "解除账号锁定",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "授权还款",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "验证所有权",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "验证您的所有权",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "新设备验证",
+      "wordBoundary": false
+    }
+  ],
+  "inputAction": [
+    {
+      "pattern": "输入",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "輸入",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "填入",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "填写",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "填寫",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "填到",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "请填",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "請填",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "填",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "键入",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "鍵入",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "请用",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "請用",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "使用",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "请将",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "請將",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "可用于",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "可用於",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "用于",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "用於",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "enter",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "type",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "typing",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "input",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "use",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "using",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "provide",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "key in",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "fill in",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "入力",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "입력",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "saisissez",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "utilisez",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "entrez",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "eingeben",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "verwenden",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "ingresa",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "ingrese",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "introduce",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "usa",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "digite",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "insira",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "inserisci",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "voer",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "gebruik",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "введите",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "используйте",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "введіть",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "girin",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "giriniz",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "wpisz",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "wprowadź",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "zadejte",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "introduceți",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "ange",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "syötä",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "masukkan",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "gunakan",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "nhập",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "nhap",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "กรอก",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "أدخل",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "ادخل",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "وارد کنید",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "הזן",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "दर्ज करें",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "supply",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "submit",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "tapez",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "escribe",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "geben sie",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "введите",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "입력해",
+      "wordBoundary": false
+    }
+  ],
+  "expiry": [
+    {
+      "pattern": "有效",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "有效期",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "失效",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "过期",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "過期",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "分钟内",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "分鐘內",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "分钟后",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "分鐘後",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "分钟",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "分鐘",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "分内",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "分內",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "秒内",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "秒內",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "逾时",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "逾時",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "超过时限",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "仅限本次",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "限本次",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "expire",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "expires",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "expired",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "expiring",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "valid",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "minute",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "minutes",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "min",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "mins",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "second",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "seconds",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "sec",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "secs",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "within",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "shortly",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "分間",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "有効期限",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "유효",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "분간",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "분 이내",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "valable",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "valide",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "gültig",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "gultig",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "minuten",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "válido",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "valido",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "válida",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "expira",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "caduca",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "minutos",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "minuti",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "scade",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "geldig",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "действител",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "минут",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "дійсний",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "хвилин",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "dakika",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "geçerli",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "minut",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "ważny",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "platný",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "valabil",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "λεπτά",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "minuter",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "menit",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "minit",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "berlaku",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "phút",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "phut",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "นาที",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "دقائق",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "دقيقة",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "دقیقه",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "דקות",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "मिनट",
+      "wordBoundary": false
+    }
+  ],
+  "secrecy": [
+    {
+      "pattern": "请勿",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "請勿",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "切勿",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "不要",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "不得",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "不可",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "勿向",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "泄露",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "洩露",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "外泄",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "外洩",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "转发",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "轉發",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "转告",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "轉告",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "告知",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "告诉他人",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "告訴他人",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "透露",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "外传",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "外傳",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "如非本人",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "若非本人",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "若不是本人",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "妥善保管",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "保存在本机",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "不会向您索要",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "不會向您索要",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "不会索要",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "不索要",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "绝不会",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "絕不會",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "do not share",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "don't share",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "don’t share",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "never share",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "do not forward",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "don't forward",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "don’t forward",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "never disclose",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "do not disclose",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "do not tell",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "don't tell",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "keep it private",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "keep this to yourself",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "confidential",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "never ask",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "if you did not",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "if you didn't",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "共有しないで",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "教えないで",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "공유하지",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "알려주지",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "ne partagez pas",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "nicht weitergeben",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "no compartas",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "no comparta",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "não compartilhe",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "non condividere",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "niet delen",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "не сообщайте",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "не передавайте",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "не повідомляйте",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "paylaşmayın",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "nie udostępniaj",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "jangan bagikan",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "không chia sẻ",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "อย่าแชร์",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "لا تشارك",
+      "wordBoundary": false
+    }
+  ],
+  "refBefore": [
+    {
+      "pattern": "订单编号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "訂單編號",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "订单号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "訂單號",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "订单流水",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "订单",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "訂單",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "金额",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "金額",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "余额",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "餘額",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "应付",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "实扣",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "到账",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "应还款",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "应收金额",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "限额",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "流水编号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "流水",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "尾号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "尾號",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "尾码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "尾碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "卡号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "卡號",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "后四位",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "後四位",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "取件码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "取件碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "取餐码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "取餐碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "提货码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "提貨碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "快递",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "快遞",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "运单",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "運單",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "优惠券",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "優惠券",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "电话",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "電話",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "手机",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "手機",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "手机号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "手機號",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "拨打",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "撥打",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "致电",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "致電",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "会员号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "會員號",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "会员",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "會員",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "分机",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "分機",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "联系",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "聯繫",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "热线",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "熱線",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "参考编号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "编号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "編號",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "单号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "單號",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "账单",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "帳單",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "积分",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "積分",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "小票",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "工单",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "工單",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "记录号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "收据号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "申诉单",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "出货单",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "出貨單",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "付款记录",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "交易号码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "¥",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "$",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "£",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "€",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "₹",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "reference",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "ref",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "order",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "tracking",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "tracking number",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "ticket",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "invoice",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "transaction",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "session",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "case",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "request id",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "customer id",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "member id",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "device id",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "device identifier",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "parcel",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "pickup",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "amount",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "price",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "total",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "balance",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "ending",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "ending in",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "card ending",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "account ending",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "last four",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "tel",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "phone",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "call",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "usd",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "eur",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "gbp",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "cny",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "inr",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "jpy",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "rmb",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "debited",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "charged",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "costs",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "注文番号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "お荷物",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "주문번호",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "운송장",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "bestellnummer",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "sendungsnummer",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "numéro de commande",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "numero de commande",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "número de pedido",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "numero de pedido",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "номер заказа",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "card ending in",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "transaction reference",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "orders",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "order number",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "order id",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "session id",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "ticket number",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "dial",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "卡尾号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "卡片尾号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "银行卡尾码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "手机尾号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "设备尾号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "会员尾号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "支付流水",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "交易编号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "扣款",
+      "wordBoundary": false
+    }
+  ],
+  "refAfter": [
+    {
+      "pattern": "取件",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "取餐",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "提货",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "提貨",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "领件",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "領件",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "领取包裹",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "领取",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "領取",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "享受",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "立减",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "立減",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "抵扣",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "满减",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "元",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "块",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "塊",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "美元",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "日元",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "円",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "원",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "年",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "秒",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "分钟",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "分鐘",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "%",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "订单编号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "訂單編號",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "尾号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "尾號",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "取件码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "取件碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "取餐码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "取餐碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "提货码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "优惠券",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "usd",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "eur",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "gbp",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "jpy",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "cny",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "rmb",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "inr",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "second",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "seconds",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "sec",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "secs",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "minute",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "minutes",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "min",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "mins",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "hour",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "hours",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "off",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "discount",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "cashback",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "parcel",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "order number",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "order id",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "pickup code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "月",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "日",
+      "wordBoundary": false
+    }
+  ],
+  "otherPurpose": [
+    {
+      "pattern": "活动码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "活動碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "邀请码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "邀請碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "分享码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "分享碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "取件",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "取餐",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "提货",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "提貨",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "取货",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "取貨",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "取物",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "自提",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "核销",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "核銷",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "兑换",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "兌換",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "优惠",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "優惠",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "折扣",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "抵用",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "抵扣",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "满减",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "快递",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "快遞",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "快递柜",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "快遞櫃",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "柜机",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "櫃機",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "包裹",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "快件",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "领件",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "領件",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "取领",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "取領",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "领取",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "領取",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "驿站",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "外卖",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "交付码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "配送",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "预约",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "預約",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "预订",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "預訂",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "到店",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "出示",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "柜台",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "櫃檯",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "前台",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "服务台",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "服務台",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "登记台",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "报给",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "報給",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "报出",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "報出",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "凭码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "托运",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "客服",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "维修",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "热线",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "受理",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "pickup",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "pick-up",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "pick up",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "collection",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "delivery",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "locker",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "coupon",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "promo",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "promotional",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "discount",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "voucher",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "referral",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "reservation",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "booking",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "gift",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "postal",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "zip code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "barcode",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "bar code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "qr code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "parcel",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "courier",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "shipment",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "collect",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "counter",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "reception",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "checkout",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "reward",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "invitation",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "invite",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "error code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "country code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "area code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "product code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "support",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "assistance",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "ticket",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "present",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "code postal",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "code promo",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "code de retrait",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "code de réduction",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "code de reduction",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "código postal",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "codigo postal",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "código promocional",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "codigo promocional",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "código de descuento",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "código de desconto",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "código de recogida",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "código de retiro",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "abholcode",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "rabattcode",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "код скидки",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "код получения",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "受取コード",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "クーポン",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "수령번호",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "door",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "door code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "lobby",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "lobby door",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "building",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "gate",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "gate code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "garage",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "alarm",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "safe",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "pin-pad",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "keypad",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "wifi",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "wi-fi",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "room",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "room number",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "entry code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "entrance",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "dentist",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "appointment",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "clinic",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "doctor",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "flight",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "boarding",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "seat",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "train",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "tracking",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "tracking number",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "device code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "device identifier",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "device id",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "member id",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "customer id",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "membership",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "case reference",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "help ticket",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "support ticket",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "receipt",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "invoice",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "short code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "shortcode",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "zip",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "postal code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "coupon code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "promo code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "discount code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "voucher code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "gift code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "referral code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "invite code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "invitation code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "reservation code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "booking code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "pickup code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "delivery code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "delivery verification code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "collection pin",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "collection code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "locker code",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "to save",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "off today",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "off your",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "할인",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "할인코드",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "즉시 할인",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "门禁",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "门禁码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "开锁",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "房号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "房间号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "会员编号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "会员号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "客户编号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "终端编号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "设备编号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "装置编号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "裝置編號",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "工单号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "工单",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "收据号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "小票编号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "受理编号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "查询编号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "预约确认",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "預約確認",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "快递单号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "运单号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "商户单号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "对账单号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "出货单",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "出貨單",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "购物抵用码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "抵用码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "短码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "登录密码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "登入密码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "登入密碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "支付密码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "航班",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "车次",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "座位",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "登机口",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "挂号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "取号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "排队号",
+      "wordBoundary": false
+    }
+  ],
+  "destination": [
+    {
+      "pattern": "发至",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "發至",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "发送到",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "發送到",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "发送至",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "發送至",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "转发到",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "轉發至",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "码到",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "碼到",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "sent to",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "send to",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "forward to",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "text to",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "share to",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "envoyé au",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "envoye au",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "gesendet an",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "enviado a",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "enviado para",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "inviato a",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "отправлен на",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "send",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "forward",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "text",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "reply",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "sms to",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "转发至",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "回复",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "短信至",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "envoyer",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "enviar",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "senden",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "invia",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "отправьте",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "перешлите",
+      "wordBoundary": true
+    }
+  ],
+  "passiveStatus": [
+    {
+      "pattern": "登录提醒",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "登入提醒",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "已登录",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "已登入",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "登入成功",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "登录成功",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "成功登录",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "成功登入",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "成功登錄",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "已上线",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "已完成",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "已绑定",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "已发货",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "已提交",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "已支付",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "已同步",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "已更换",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "已更換",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "已修改",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "已重置",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "已更新",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "已确认",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "已確認",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "已变更",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "已變更",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "修改成功",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "重置成功",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "绑定成功",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "綁定成功",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "变更成功",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "變更成功",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "支付成功",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "付款成功",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "已经",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "已經",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "无需再次核验",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "登录记录",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "动账通知",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "安全提示",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "安全须知",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "already",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "was successful",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "login was successful",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "sign-in was successful",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "logged in successfully",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "signed in successfully",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "successfully",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "succeeded",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "login succeeded",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "successful sign-in",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "sign-in succeeded",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "login completed",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "was completed",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "payment complete",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "has been",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "has been changed",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "has been updated",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "was changed",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "was updated",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "was charged",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "you are signed in",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "you are logged in",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "no further action",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "login alert",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "verification reminder",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "for your records",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "успешно",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "erfolgreich",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "réussi",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "completado",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "concluído",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "완료",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "完了",
+      "wordBoundary": false
+    }
+  ],
+  "distraction": [
+    {
+      "pattern": "请勿",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "請勿",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "不要",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "切勿",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "泄露",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "洩露",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "告诉",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "告訴",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "提醒",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "有效",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "过期",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "過期",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "失效",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "索要",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "索取",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "已发送",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "已發送",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "客服",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "电话",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "電話",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "拨打",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "撥打",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "尾号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "尾號",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "金额",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "金額",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "编号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "編號",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "订单",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "訂單",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "never",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "expire",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "expires",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "expired",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "valid",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "minute",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "minutes",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "call",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "phone",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "support",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "help",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "contact",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "reference",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "ref",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "order",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "tracking",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "do not",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "don't",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "don’t",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "share",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "disclose",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "sent to",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "requested",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "has been",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "customer",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "ticket",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "amount",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "balance",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "invalid",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "failed",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "attempt",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "attempts",
+      "wordBoundary": true
+    }
+  ],
+  "unitTime": [
+    {
+      "pattern": "seconds",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "second",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "secs",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "sec",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "minutes",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "minute",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "mins",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "min",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "hours",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "hour",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "hrs",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "hr",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "秒",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "秒钟",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "分钟",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "分内",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "分",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "小时",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "分間",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "秒間",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "時間",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "분",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "분간",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "초",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "dakika",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "saniye",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "minuten",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "sekunden",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "minutos",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "segundos",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "minuti",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "secondi",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "минут",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "минуты",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "минуту",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "секунд",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "menit",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "detik",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "phut",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "giay",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "นาที",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "วินาที",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "دقائق",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "دقيقة",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "ثانية",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "دقیقه",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "דקות",
+      "wordBoundary": false
+    }
+  ],
+  "copula": [
+    {
+      "pattern": "is",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "was",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "is your",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "is the",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "est",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "ist",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "lautet",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "es",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "e",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "la",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "adalah",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "ialah",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "je",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "este",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "ar",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "on",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "ειναι",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "คือ",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "هو",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "است",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "है",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "הוא",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "为",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "是",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "为您的",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "是您的",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "は",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "는",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "은",
+      "wordBoundary": false
+    }
+  ],
+  "alternative": [
+    {
+      "pattern": "or",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "and",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "ou",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "o",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "oder",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "или",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "أو",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "یا",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "หรือ",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "或",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "或者",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "二选一",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "和",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "与",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "及",
+      "wordBoundary": false
+    }
+  ],
+  "listIntro": [
+    {
+      "pattern": "backup codes",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "recovery codes",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "backup recovery codes",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "2fa backup",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "emergency codes",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "备用码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "恢复码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "备份码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "应急码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "codes de secours",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "notfallcodes",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "codigos de respaldo",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "резервные коды",
+      "wordBoundary": true
+    }
+  ],
+  "changeContact": [
+    {
+      "pattern": "更换绑定",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "更换手机号",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "更换手机",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "更换联系邮箱",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "更换邮箱",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "更换电邮",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "改绑",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "变更手机",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "变更邮箱",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "修改绑定",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "新号码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "change email",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "change phone",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "update email",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "update phone",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "new phone number",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "new email",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "verify your email",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "verifies your email",
+      "wordBoundary": true
+    }
+  ],
+  "approval": [
+    {
+      "pattern": "to approve",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "to authorize",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "approve it",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "approve this",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "approve the request",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "authorize this",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "confirm this request",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "on this device",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "on your device",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "on your phone",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "确认登录",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "批准登录",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "确认本次",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "批准本次",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "授权本次",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "新设备输入",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "within",
+      "wordBoundary": true
+    }
+  ]
+}

@@ -1,37 +1,138 @@
-# OtpXtract
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
+    <img src="assets/logo.svg" width="96" height="96" alt="OtpXtract icon">
+  </picture>
+</p>
 
-> 受 Webxtract 启发的超轻量、零依赖端侧一次性验证码（OTP）提取开源库，核心识别引擎抽离自 CodeDrop。
+<h1 align="center">OtpXtract</h1>
 
-## 背景与目标
+<p align="center">Zero-dependency, offline on-device OTP extraction for SMS, notifications, and HTML emails.</p>
 
-- **核心思路**：参考 [Webxtract](https://webxtract.taekim.dev/) 的极简机器学习库范式——不调用 LLM、不依赖重型推理框架或 GPU，而是通过「单遍流式扫描 + 轻量结构/上下文特征 + 紧凑决策树模型」在纯 CPU 上完成高精度结构化提取。
-- **项目来源**：将 [CodeDrop](https://github.com/hhshii/CodeDrop) 中已验证的三阶段端侧 OTP 识别引擎（确定性规则 + UTF-8 Aho-Corasick 词典自动机 + 纯原生 GBDT 候选打分器）从 iOS 应用中解耦出来，沉淀为可跨平台复用的独立开源库。
-- **核心价值**：在几十 KB 级体积、零运行时依赖、微秒/毫秒级 CPU 延迟和零误报（FA = 0）优先的护栏下，稳定提取短信、通知与邮件中的一次性验证码。
+<p align="center">
+  <strong>English</strong> · <a href="README.zh-CN.md" lang="zh-CN">简体中文</a>
+</p>
 
-## 核心功能规划
+<p align="center">
+  <a href="#quick-start"><strong>Quick start</strong></a> · <a href="spec/SPEC.md">Specification</a> · <a href="benchmark/reports/latest.md">Benchmarks</a><br>
+  Python 3.9+ · TypeScript / JS · Swift 6.0+ (Zero-Foundation) · Kotlin JVM 17+
+</p>
 
-### MVP 范围
+## About
 
-- **核心引擎解耦**：将 `CodeDrop` 的文本归一化、确定性规则解析（WebOTP、跨脚本数字、前导零保留、干扰/冲突号段拦截）、多语种词典自动机（28+ 语种 1,470 词条）与 34 维 UTF-8 字节级特征 + 48 棵 GBDT 模型剥离为与 App UI / 系统扩展无关的独立模块。
-- **离线训练与多目标代码生成**：延续纯 Python 标准库的确定性构建管线（词典编译 + GBDT 训练 + 留出集零误报阈值标定），导出与运行时逐字节特征一致的紧凑静态表/权重。
-- **确定性评估与回归基线**：保留多组防泄漏留出集与全量回归用例，持续以零误报为最高优先级验证精度、延迟与包体体积。
+OtpXtract extracts one-time verification codes from plain text and raw HTML emails entirely on CPU using a single-pass deterministic pipeline: table-driven Unicode canonicalization, a UTF-8 Aho-Corasick lexicon automaton, 48 integer features, and a quantized monotonic GBDT model packed into a 34 KB binary ([model/model.otpx](model/model.otpx), 16.3 KB gzipped).
 
-### 后续想法
+It has no runtime dependencies, uses no regular expressions or platform Unicode APIs on the decision path, and produces bit-exact identical outputs across Python, TypeScript, Swift, and Kotlin. Its scope is strictly SMS, push notification, and email OTP parsing; it does not read or bypass visual CAPTCHAs.
 
-- **多头微型树结构化输出**：借鉴 Webxtract 的多树并行打分思路，在 `code` 之外扩展提取服务商/品牌、域名、有效期、操作意图及置信度。
-- **原始 HTML 邮件支持**：引入流式 HTML 扫描与排版结构特征（字号、加粗、居中、链接密度等），提升邮箱验证码场景的召回率与准确率。
-- **模型权重进一步量化**：对决策树阈值与叶子权重做 `Int16` / `Int8` 量化与压缩，控制 JS / WASM 等前端与边缘环境包体体积。
-- **公开 Benchmark 与在线 Demo**：沉淀可复现的跨方案基准测试（准确率、零误报率、延迟、体积），并提供纯浏览器端无后端请求的实时演示页。
+## Features
 
-## 约束与偏好
+- **Three-tier API.** Call `extractCode` for just the code string, `extract` for structured metadata (`code`, `rawCode`, `span`, `provider`, `domain`, `expiresIn`, `intent`, `confidence`), or `analyze` for 3-state triage (`accept` / `uncertain` / `reject`) with candidate logits and vetoes.
+- **Zero-false-accept guardrails.** Deterministic vetoes reject URLs, phone numbers, dates, currency amounts, order/card references, and conflicting multi-code messages before integer logit scoring.
+- **Numeric and alphanumeric OTPs.** Supports 4–8 digit codes across 68 Unicode decimal scripts (including grouped formats such as `123 456` and `123-456`), WebOTP `@domain #code` lines, and strict 5–8 character ASCII alphanumeric codes.
+- **Raw HTML email parsing.** Streams HTML directly while tracking bold, large-font, centered, code/pre, link, and isolated-block layout hints without DOM or regex dependencies.
+- **Safe LLM escalation.** When `analyze` returns `uncertain`, `escalation()` builds a masked prompt that replaces candidates with `⟦C1⟧..⟦Cn⟧` tags and zeroes out non-candidate digits so secrets never leave the device in plaintext.
 
-- **纯离线与零依赖**：全部推理在本地 CPU 完成，零网络请求，不依赖 LLM、Core ML、ONNX Runtime 或外部重型 ML 框架。
-- **场景边界清晰**：仅面向短信、邮件、应用通知中的一次性验证码（OTP）结构化提取，不涉及任何图形/人机验证码（CAPTCHA）识别或绕过。
-- **研发节奏**：先在 GitHub Private 仓库完成引擎抽离、测试与文档打磨，成熟后再对外开源。
+## Quick start
 
-## 待确认问题
+### Swift (SwiftPM, Zero-Foundation)
 
-1. **首批目标生态与发行形态**：首版优先面向哪些语言/运行时（如 TypeScript/JS npm、SwiftPM、Python PyPI、Rust crate），还是先用单一目标语言打通再做多目标导出？
-2. **首版输入边界**：MVP 先聚焦纯文本短信/通知，还是直接纳入原始 HTML 邮件解析？
-3. **数据资产与开源协议**：`CodeDrop` 现有的脱敏词典与合成模板集是否直接迁入本仓库同步开源，对外开源计划采用何种协议（如 MIT / Apache-2.0）？
-4. **最终公开名称**：当前暂定目录与仓库名为 `OtpXtract`（呼应 Webxtract，后续包名可对应 `otpxtract`），对外公开前是否需要调整？
+Add the repository as a package dependency in `Package.swift` (iOS 15+, macOS 13+, watchOS 8+, tvOS 15+, visionOS 1+):
+
+```swift
+import OtpXtract
+
+let code = OTPX.extractCode("Your GitHub verification code is 482 910. Valid for 10 minutes.")
+// "482910"
+
+if let result = OTPX.extract("【Stripe】验证码 739104，5分钟内有效") {
+    print(result.code, result.provider ?? "", result.expiresIn ?? 0)
+    // "739104" "Stripe" 300
+}
+```
+
+<details>
+<summary>Python, TypeScript / JS, and Kotlin examples</summary>
+
+**Python** (`runtimes/python`, Python 3.9+):
+
+```python
+from otpxtract import extract_code, extract, analyze
+
+code = extract_code("Your GitHub verification code is 482 910.")
+res = extract("【Stripe】验证码 739104，5分钟内有效")
+analysis = analyze("Use 123456 or 654321 for your login")
+```
+
+**TypeScript / JS** (`runtimes/typescript`, ESM / CJS / browser, 40.9 KB min+gzipped):
+
+```ts
+import { extractCode, extract, extractHtml, analyze } from "otpxtract";
+
+const code = extractCode("Your GitHub verification code is 482 910.");
+const res = extractHtml('<p>Your code is <b style="font-size:28px">849201</b></p>');
+```
+
+**Kotlin** (`runtimes/kotlin`, JVM 17+ / Android):
+
+```kotlin
+import dev.otpxtract.OtpXtract
+
+val code = OtpXtract.extractCode("Your GitHub verification code is 482 910.")
+val res = OtpXtract.extract("【Stripe】验证码 739104，5分钟内有效")
+```
+
+</details>
+
+## Benchmarks
+
+Evaluated on zero-leakage holdout corpora (see [benchmark/reports/latest.md](benchmark/reports/latest.md)):
+
+| Suite | False Accepts | Recall / Accuracy |
+| --- | ---: | ---: |
+| Core 257 (30 languages) | 0 | 97.9% (141 / 144) |
+| Extended adversarial negatives (3,359) | 0 | 0.12% uncertain (4 / 3,359) |
+| Alphanumeric OTP (45) | 0 | 100.0% (25 / 25) |
+| Raw HTML emails (22) | 0 | 100.0% (12 / 12) |
+| CodeDrop 100 CodeFixtures / 67 ServiceFixtures | 0 | 98.4% recall / 95.5% provider |
+
+Native Swift release latency on Apple Silicon: 25.2 µs p50, 36.4 µs p95, 43.5 µs p99.
+
+## Privacy
+
+All inference runs offline in process memory with no network requests, telemetry, or external model downloads. The only data read is the string passed to the function.
+
+## Development
+
+Requires Python 3.9+, Swift 6.0+, Bun (for TypeScript and VitePress docs), and Kotlin / JDK 17+.
+
+```sh
+python3 benchmark/check_gates.py
+swift test
+```
+
+<details>
+<summary>Retrain model, run cross-runtime parity, and preview docs site</summary>
+
+```sh
+# Rebuild model/model.otpx and regenerate embedded runtime models
+python3 training/train.py
+
+# Build TypeScript bundles, Swift CLI, and Kotlin JAR, then verify 4-way parity
+cd runtimes/typescript && bun run build && cd ../..
+swift build -c release
+kotlinc -include-runtime -d /tmp/otpxtract-kt.jar runtimes/kotlin/src/main/kotlin/dev/otpxtract/*.kt
+python3 conformance/verify.py --name ts-node --cmd "node runtimes/typescript/dist/cli.js --jsonl" --fuzz 2000
+python3 conformance/verify.py --name swift --cmd ".build/release/otpxtract-cli --jsonl" --fuzz 2000
+python3 conformance/verify.py --name kotlin --cmd "java -jar /tmp/otpxtract-kt.jar --jsonl" --fuzz 2000
+
+# Preview VitePress documentation and browser playground locally
+cd site && bun install && bun run dev
+```
+
+</details>
+
+Further documentation: [Specification](spec/SPEC.md) · [Binary Format](spec/FORMAT.md) · [Benchmark Report](benchmark/reports/latest.md)
+
+## License
+
+MIT License. See [LICENSE](LICENSE).

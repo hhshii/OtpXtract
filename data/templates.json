@@ -1,0 +1,399 @@
+{
+  "seed": {
+    "seed-zh-explicit": [
+      "【甲】验证码 {code}，五分钟后失效。",
+      "一次性验证数字为 {code4}，请在五分钟内输入。",
+      "身份验证 {code}，参考编号 {id}。"
+    ],
+    "seed-zh-login": [
+      "请在登录页面输入 {code}，切勿告诉他人。",
+      "使用下列数字完成登录：{code}。请勿转发。",
+      "用 {code} 完成身份验证。请勿泄露。",
+      "登录时请输入 {code}。如非本人操作请忽略。"
+    ],
+    "seed-zh-action": [
+      "重置密码时输入 {code}，此码即将失效。",
+      "订单编号 {id}。请输入 {code} 以验证支付。"
+    ],
+    "seed-en-auth": [
+      "Your verification code is {code}. Do not share it.",
+      "Enter {code} to sign in. Expires in 5 minutes."
+    ],
+    "seed-zh-finance": [
+      "交易流水 {id}，支付金额 {amount} 元。",
+      "门店会员积分 {id}，月底清零。",
+      "小票编号 {id}，请在离店前核对。"
+    ],
+    "seed-zh-delivery": [
+      "订单号 {id}，配送员将联系您。",
+      "包裹取件码 {parcel}，凭此码领取快递。",
+      "凭提货码 {parcel} 领取，如有疑问联系我们。",
+      "订单号 {id}，取货码 {parcel}。"
+    ],
+    "seed-zh-reference": [
+      "设备尾号 {amount}，登录记录已同步。",
+      "工单号 {id}。如非本人提交请联系客服。",
+      "预订确认号 {id}，请到店出示。",
+      "登录密码不得告诉他人。订单号 {id} 已发货。",
+      "订单 {id} 已提交，预计发货时间 {year} 年 12 月。"
+    ],
+    "seed-en-invoice": [
+      "Your invoice reference is {id}. Do not share this invoice."
+    ]
+  },
+  "train": {
+    "zh-login-instructions": [
+      "为继续登录，把 {code} 填到刚才的页面。",
+      "請於登入畫面鍵入 {code4} 以完成身分驗證。",
+      "将 {code} 输入验证框，确认这次登录。"
+    ],
+    "zh-account-changes": [
+      "绑定手机的动态口令是 {code}，请勿外传。",
+      "本次修改密码的安全代码为 {code8}。",
+      "口令 {code} 用于解除账号锁定。",
+      "申诉单 {id}。请在重置页面键入 {code} 后提交。"
+    ],
+    "zh-payment": [
+      "您正在支付 {amount} 元，动态密码 {code}。",
+      "本次交易请在验证页面填写 {code}，交易编号 {id}。",
+      "通过 {code4} 验证本次银行卡消费；金额 {decimal} 元。",
+      "您正在确认转账 {amount} 元，請使用認證碼 {code}。"
+    ],
+    "zh-binding": [
+      "为验证新号码，请在页面使用 {code}。当前手机尾号 {amount}。",
+      "更換電郵需填入安全碼 {code}。"
+    ],
+    "en-auth-actions": [
+      "To finish activating your account, type {code} on the verification screen.",
+      "Enter this temporary passcode to continue: {code8}.",
+      "{code4} is your authentication code for changing your password.",
+      "Approval is required. Use {code} to confirm your payment of {decimal} USD."
+    ],
+    "en-auth-mixed": [
+      "Reference {id}: to authenticate, enter the security code {code}.",
+      "We received a login request. Please provide {code} on your device within 5 minutes.",
+      "{code} verifies your email address. Request ID: {id}."
+    ],
+    "zh-delivery-hard": [
+      "取件口令 {parcel}，有效期到今晚九点；订单编号 {id}。",
+      "请把 {parcel} 报给驿站工作人员，凭此领取包裹。",
+      "外卖交付码 {parcel}，订单 {id} 已到门口。",
+      "门店自提请出示确认码 {parcel}。"
+    ],
+    "zh-finance-hard": [
+      "银行动账通知：到账 {decimal} 元，卡号后四位 {amount}。",
+      "交易号码 {id}。请勿向他人透露支付密码。",
+      "账单号码 {id}，应还款 {amount} 元。",
+      "本行不会向您索要验证码。咨询请拨打 {phone}。"
+    ],
+    "zh-references-hard": [
+      "维修记录编号 {id}，请在登记台出示。",
+      "系统登录记录：设备尾号 {amount}，无需再次核验。",
+      "单据编号 {id}，请在到店时向店员出示。",
+      "资料提交期限 {year} 年。您的受理编号为 {id}。"
+    ],
+    "zh-coupon-and-year": [
+      "活动截止：{year}。",
+      "优惠券编号 {id}，输入后满减。"
+    ],
+    "en-delivery-and-bookings": [
+      "Enter pickup code {parcel} at the locker. Parcel {id}.",
+      "Show delivery code {parcel} to the courier.",
+      "Booking confirmation code: {id}. Please present it at reception.",
+      "Coupon {id} is valid today. Enter it at checkout."
+    ],
+    "en-references-and-warnings": [
+      "Enter your ticket number {id} in the support form.",
+      "Never disclose a verification code. Call {phone} for help.",
+      "Reference {id} confirms a successful sign-in on a new device.",
+      "Payment {id}: {decimal} USD debited from card ending in {amount}."
+    ]
+  },
+  "refine": {
+    "refine-zh-scoped-payments": [
+      "应付 {amount} 元，登录授权口令 {code}；请在付款页确认。",
+      "请核验本次付款：动态口令 {code}，支付流水 {id}。",
+      "本次支付请键入 {code8} 确认，订单流水 {id}。",
+      "您的转账限额为 {amount} 元。请在银行应用输入 {code4} 完成认证。"
+    ],
+    "refine-zh-implicit-auth": [
+      "請用 {code} 完成登入確認。",
+      "完成账户恢复需要填写 {code}。",
+      "重设安全资料时，用 {code4} 验证您的身份。",
+      "此次账户操作的安全口令为 {code}。",
+      "您正在进行授权校验，校验码为 {code}。"
+    ],
+    "refine-zh-instructions-alone": [
+      "打开表格后输入 {id}。",
+      "本页请填数字 {id} 后提交。",
+      "请在设备界面填写 {id}，并等待。",
+      "请输入 {id} 获取折扣。"
+    ],
+    "refine-en-collection-orders": [
+      "Use {parcel} to collect your order at the store entrance.",
+      "Type {parcel} to claim your grocery pickup.",
+      "To collect your items, tell our clerk {parcel}.",
+      "Your collection PIN is {parcel}; enter it at the counter.",
+      "Use {id} when returning your order to the store."
+    ],
+    "refine-en-auth-instructions": [
+      "Use {code} to log into your account.",
+      "Type in {code} to confirm your account recovery request.",
+      "To approve your sign-in request, use the following PIN: {code4}.",
+      "To prove ownership, enter {code} on the account settings screen."
+    ],
+    "refine-en-instructions-alone": [
+      "Type {id} into the form and continue.",
+      "Use number {id} in the next step.",
+      "Please enter {id} before closing the page."
+    ],
+    "refine-account-status": [
+      "登录成功，终端编号 {id}，如有异常请联系值班人员。",
+      "您的设备编号 {id} 已完成绑定。",
+      "Login completed successfully. Device identifier: {id}.",
+      "App login alert: session reference {id}. Do not forward this notification."
+    ]
+  },
+  "validation": {
+    "cal-login-confirmation": [
+      "登录确认时，请把 {code} 输入十分钟内打开的网页。",
+      "{code} 可用于本次登入確認，請妥善保管。",
+      "To confirm this sign-in, type {code} in the app."
+    ],
+    "cal-profile-change": [
+      "您正在更换联系邮箱，提交前请填写 {code4}。",
+      "授权这次资料修改的动态口令：{code}。",
+      "Type {code} to verify a new phone number. Do not forward."
+    ],
+    "cal-payment-approval": [
+      "金额 {amount}，本次转账安全码 {code}，请在应用内填写。",
+      "请使用 {code} 核验交易，付款记录 {id}。"
+    ],
+    "cal-transit-and-collection": [
+      "請出示取件憑證 {parcel} 領取包裹，有效至週五。",
+      "您的托运查询编号 {id}，在柜台核验时填写。",
+      "Use {parcel} to collect your reserved order. Pickup closes at 8."
+    ],
+    "cal-account-alert": [
+      "登入成功提醒：裝置編號 {id}。若非本人操作請重置密碼。",
+      "我们绝不会向您索要验证码。请用工单 {id} 联系客服。",
+      "Payment complete. Transaction reference {id}."
+    ],
+    "cal-hard-reject": [
+      "活动码 {id}，可以在付款页面输入。",
+      "本次请填写数字 {id}。",
+      "两个设备分别发送了验证码 {first} 和验证码 {second}。"
+    ]
+  },
+  "test": {
+    "test-auth-confirmation": [
+      "如为本人登录，请在页面填写 {code}。两分钟内有效。",
+      "請將 {code} 輸入登入介面確認是本人。",
+      "Use {code} to log in. Don't share it with anyone."
+    ],
+    "test-strong-signal": [
+      "【乙】验证码为 {code}，请勿泄露。",
+      "Your one-time verification code is {code4}.",
+      "你的验证码\n{code8}\n在 10 分钟内有效。"
+    ],
+    "test-mixed-numbers": [
+      "交易金额 {amount} 元，请输入 {code} 完成身份验证。",
+      "参考编号 {id}。登录请填 {code}，请勿转发。",
+      "Please authenticate with {code}; this purchase costs {decimal}.",
+      "您的卡片尾号 {amount}，身份核验动态口令：{code}。"
+    ],
+    "test-security-actions": [
+      "要变更账号安全设置，请将 {code} 填入确认窗口。",
+      "Use {code} to confirm the recovery of your account."
+    ],
+    "test-delivery": [
+      "请凭 {parcel} 到前台领取包裹。",
+      "取件码 {parcel}，快递已到，凭码领取。",
+      "Delivery PIN {parcel}, valid until you collect the parcel.",
+      "外卖订单 {id}，核对取餐码 {parcel} 后取餐。"
+    ],
+    "test-transaction-notices": [
+      "订单编号 {id}，请保留此短信。",
+      "本期账单 {decimal} 元，请在 {year} 年内缴纳。",
+      "Verification reminder: never share a code. Your help ticket is {id}."
+    ],
+    "test-account-status": [
+      "登录提醒：会员尾号 {amount} 设备已上线。",
+      "Ref {id}: Your password has already been changed on a trusted device.",
+      "請前往櫃檯出示預約確認編號 {id}。"
+    ],
+    "test-ambiguous": [
+      "验证码 {first}，另一个登录验证码 {second}。",
+      "Use {first} or {second} to sign in.",
+      "登录验证码为 {first}。如果切换设备，验证码为 {second}。"
+    ],
+    "test-out-of-scope": [
+      "{id}。",
+      "App code: B9A7K2. Use it to sign in.",
+      "验证码 ABC123，登录时使用。",
+      "余额 {decimal} 元。"
+    ]
+  },
+  "audit": {
+    "audit-sign-in-prompts": [
+      "请把 {code} 键入登录表单以确认本人身份。",
+      "為完成本次登入，請於認證視窗輸入 {code4}。",
+      "To log in on this browser, type the temporary PIN {code}.",
+      "Sign-in attempt pending. Enter {code8} to approve it."
+    ],
+    "audit-transaction-and-authorization": [
+      "您正在支付 {decimal} 元，认证口令是 {code}；流水编号 {id}。",
+      "訂單編號 {id}，請輸入 {code} 核驗此次支付。",
+      "Transaction reference {id}. To approve the transfer, enter {code}.",
+      "Card ending {amount}. Use {code} to verify this purchase."
+    ],
+    "audit-account-recovery": [
+      "修改登录密码的动态码 {code}。切勿转发。",
+      "请用 {code} 完成这次账户恢复。",
+      "Your account recovery security code is {code4}. Keep it private."
+    ],
+    "audit-retrieval-and-booking": [
+      "請在服務台報出領件序號 {parcel}，晚九點前有效。",
+      "包裹待領，櫃機取件請輸入 {parcel}。",
+      "Enter {parcel} at the parcel desk to collect your shipment.",
+      "Your reservation confirmation code is {id}. Present it at the entrance."
+    ],
+    "audit-transaction-status": [
+      "支付完成，商户单号 {id}，实扣 {decimal} 元。",
+      "倉庫出貨單 {id}，請於簽收時核對。",
+      "For transaction {id}, the account was charged {decimal} USD."
+    ],
+    "audit-ambiguity": [
+      "甲设备验证码 {first}，乙设备验证码 {second}，请分别填写。",
+      "Temporary login code {first}. Alternate sign-in code {second}.",
+      "如需身份验证，请输入其中一条验证码：{first} 或 {second}。"
+    ],
+    "audit-generic-and-warnings": [
+      "进入下一步时请填 {id}。",
+      "提示编号 {id}，请不要将短信发给其他人。",
+      "这个活动不索要验证码，可拨打 {phone} 咨询。",
+      "You are already signed in. Keep reference {id} for your records."
+    ]
+  },
+  "challenge": {
+    "challenge-device-access": [
+      "您正在把装置加入受信任清单，在安全页面输入 {code}。",
+      "如欲允許新的裝置登入，請鍵入 {code4}。",
+      "Approve the new device sign-in by typing {code} on your phone."
+    ],
+    "challenge-bank-approval": [
+      "请填写 {code} 授权还款 {amount} 元，授权仅限本次。",
+      "系统已生成认证口令 {code}，用于批准转出 {decimal} 元。",
+      "Account ending {amount}. To authorize this debit, use the passcode {code}."
+    ],
+    "challenge-account-ownership": [
+      "请在改绑账户时填写 {code8} 以确认本人。",
+      "验证您的所有权：请使用 {code}。",
+      "One-time PIN {code4} verifies that this e-mail address belongs to you."
+    ],
+    "challenge-checkout-and-collection": [
+      "购物抵用码 {parcel}，结算时填写可抵扣 {amount} 元。",
+      "提货时交验取货序号 {parcel}，逾期请改约。",
+      "To open the pickup locker, use number {parcel}. Do not forward this message."
+    ],
+    "challenge-records": [
+      "会话记录编号 {id}。刚才的账户验证已完成。",
+      "账单 {id} 已支付。若不是本人操作，请致电 {phone}。",
+      "Sign-in succeeded. Session ID {id}. No further action is required."
+    ],
+    "challenge-ambiguity": [
+      "两次授权请求，验证码分别是 {first} 与 {second}。",
+      "Choose the code for the correct account: {first} or {second}."
+    ],
+    "challenge-unmarked": [
+      "请输入短码 {id}。",
+      "下列编号仅限本次使用：{id}。",
+      "您的收据号为 {id}，请保存这条信息。",
+      "本次操作请用 {id}。"
+    ]
+  },
+  "formatTrain": {
+    "provider-style-number-first": [
+      "{code}为本次登录验证码，请在 5 分钟内填写。",
+      "{code4} 是新用户注册用的验证码，请勿转告。",
+      "{code} 為您的登入驗證碼，逾時請重新申請。",
+      "新设备验证使用 {code}，如非本人请求可忽略。"
+    ],
+    "provider-style-label-first": [
+      "您正在找回账号，短信验证码：{code}，有效期 3 分钟。",
+      "注册校验码为 {code4}。超过时限请重新获取。",
+      "【体验服务】您的动态验证码是 {code8}，用于修改资料。",
+      "安全校验码：{code}，已绑定的银行卡尾码 {amount}。"
+    ],
+    "formats-branded-parentheses": [
+      "【示例门户】{code}（示例门户登录验证码）。本次登录使用。",
+      "临时数字 {code4}（账号注册验证码）。",
+      "【云端资料库】{code}（云端资料库登入驗證碼），请勿转告。",
+      "您的交易待校验，{code}（本次交易验证码），金额 {decimal} 元。"
+    ],
+    "formats-square-and-english": [
+      "{code8}［示例系统动态验证码］。",
+      "【测试平台】{code}【支付验证码】，请保存在本机。",
+      "{code4} (Demo security code). Enter it in the app.",
+      "{code} [Verification code]. Do not forward this message."
+    ],
+    "formats-identifiers-and-warnings": [
+      "编号 {id}（提醒：客服不会向您索要验证码）。",
+      "快递待取：{parcel}（取件码），凭该数字核验包裹。",
+      "{id}（购物订单），请勿向他人泄露验证码。",
+      "{amount}（银行卡尾号），提醒不要告诉他人登录验证码。",
+      "{id}（请保存您的交易凭证）。",
+      "{id}（登录提醒：若非本人操作请联系客服）。",
+      "金额 {decimal}（交易记录），本平台不会索要短信验证码。"
+    ],
+    "formats-clashing-cues": [
+      "{first}（登录验证码），{second}（支付验证码）。",
+      "{first}（动态验证码）和{second}（注册验证码），请在各自页面使用。",
+      "{id}（流水编号），校验码 {code} 用于确认付款。"
+    ]
+  },
+  "formatValidation": {
+    "format-cal-parentheses": [
+      "{code}（体验空间登录验证码），仅限本人登录。",
+      "【测试云】{code4}（注册验证码）。",
+      "{code8} (Account verification code). Keep this to yourself."
+    ],
+    "format-cal-ordering": [
+      "订单编号 {id}，{code}（新的登录验证码），请勿转发。",
+      "{code}为您的动态登录验证码，10 分钟有效。"
+    ],
+    "format-cal-hard-negatives": [
+      "{parcel}（快递券核销码），出示给分拣人员。",
+      "记录号{id}（安全提示：请保护您的验证码）。",
+      "{id}（请勿告诉他人登录验证码）。",
+      "{first}（登录验证码），{second}（动态验证码）。",
+      "{amount}（应收金额），请前往应用查看。"
+    ]
+  },
+  "formatHoldout": {
+    "format-held-session-messages": [
+      "【示范社区】{code}（社区账号登录验证码），此数字只用于本次登录，切勿转发。",
+      "【文件台】{code4}（文件台登入驗證碼），限本次使用。",
+      "【会员服务】{code8}［会员注册验证码］，请自行在页面输入。",
+      "【示例网站】编号{id}，{code}（登录验证码），开启新设备时使用。"
+    ],
+    "format-held-transaction-messages": [
+      "確認扣款 {decimal} 元，核对 {code}（业务支付验证码）。",
+      "{code}（动态验证码），身份确认后可以继续。",
+      "{code4} is your access verification code. Expires shortly.",
+      "到账 {amount} 元，{code}（交易验证码），核验后继续。"
+    ],
+    "format-held-reference-messages": [
+      "{id}（当前对账单号），请勿泄露账户验证码。",
+      "{parcel}（快件领取码），如有人索取验证码请拒绝。",
+      "{id}（提醒：本公司不会向您索要登录验证码）。",
+      "{amount}（账单金额），请在平台查阅。",
+      "{id}（交易安全须知：不要对外提供短信验证码）。",
+      "Visit our help center. {id} (Case reference). Never share a verification code."
+    ],
+    "format-held-ambiguous-messages": [
+      "{first}（访客登录验证码），{second}（会员注册验证码）。",
+      "Verify either account using {first} (Login code) or {second} (Security code)."
+    ]
+  }
+}

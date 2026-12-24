@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  model-and-gates:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify deterministic model build & quality gates
+        env:
+          PYTHONHASHSEED: "0"
+        run: |
+          cp model/model.otpx /tmp/committed.otpx
+          python3 training/train.py
+          cmp -s /tmp/committed.otpx model/model.otpx
+          python3 benchmark/run.py
+          python3 benchmark/check_gates.py
+          PYTHONPATH=runtimes/python python3 conformance/verify.py \
+            --name python --cmd "python3 -m otpxtract.cli --jsonl" --fuzz 2000
+
+  typescript:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build & verify TypeScript bit-exact parity (Node & Bun)
+        run: |
+          cd runtimes/typescript && bun run build && cd ../..
+          python3 conformance/verify.py --name ts-node --cmd "node runtimes/typescript/dist/cli.js --jsonl" --fuzz 5000
+          python3 conformance/verify.py --name ts-bun --cmd "bun runtimes/typescript/dist/cli.js --jsonl" --fuzz 5000
+
+  swift:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build SwiftPM & verify bit-exact parity
+        run: |
+          swift test
+          swift build -c release
+          .build/release/otpxtract-cli --bench
+          python3 conformance/verify.py --name swift --cmd ".build/release/otpxtract-cli --jsonl" --fuzz 5000
+
+  kotlin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile Kotlin & verify bit-exact parity
+        run: |
+          sudo apt-get update && sudo apt-get install -y kotlin || true
+          kotlinc runtimes/kotlin/src/main/kotlin/dev/otpxtract/*.kt -include-runtime -d /tmp/otpxtract-kt.jar
+          python3 conformance/verify.py --name kotlin --cmd "java -jar /tmp/otpxtract-kt.jar --jsonl" --fuzz 5000
+
+  site:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - name: Build VitePress official site
+        run: |
+          cd runtimes/typescript && bun run build && cd ../../site
+          bun install --frozen-lockfile || bun install
+          bun run build
