@@ -32,7 +32,7 @@
     "./package.json": "./package.json"
   },
   "bin": {
-    "otpxtract": "./dist/cli.js"
+    "otpxtract": "dist/cli.js"
   },
   "files": [
     "dist",
@@ -52,7 +52,8 @@
     "url": "https://github.com/hhshii/OtpXtract/issues"
   },
   "publishConfig": {
-    "access": "public"
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
   },
   "keywords": [
     "otp",
