@@ -3,32 +3,32 @@ layout: home
 
 hero:
   name: OtpXtract
-  text: Deterministic On-Device OTP Extraction
-  tagline: 12.5 KB gzipped model. Zero dependencies. Zero regex. 5 µs on-device OTP extraction with zero false accepts across 30+ languages and HTML emails.
+  text: Local OTP extraction that knows when to stay quiet
+  tagline: Pull verification codes out of SMS and raw HTML emails in ~5 µs. One 12.3 KB model, no regex, no network calls, identical results in TypeScript, Swift, Python, and Kotlin.
   image:
     light: /logo.svg
     dark: /logo-dark.svg
     alt: OtpXtract
   actions:
     - theme: brand
-      text: Get Started
+      text: Get started
       link: /guide/getting-started
     - theme: alt
-      text: API Reference
+      text: API reference
       link: /guide/api
     - theme: alt
-      text: Benchmark
+      text: Benchmarks
       link: /benchmark
 
 features:
-  - title: Zero-FA Safety First
-    details: Calibrated in integer logit space with monotonic GBDT constraints and structural vetoes. 0 false accepts across 5,159 adversarial negatives and 6,083 total benchmark messages.
-  - title: Bit-Exact Across 4 Runtimes
-    details: Native, zero-dependency TypeScript, Swift (Zero-Foundation SwiftPM), Python, and Kotlin runtimes verified bit-identical by differential fuzzing.
-  - title: Tiny & Synchronous
-    details: 12.5 KB gzipped .otpx model (Unicode 15.1 Canon tables, 1,591-entry lexicon, 72 integer trees). Runs synchronously in ~5 µs across browsers, Workers, iOS, and Android.
-  - title: Structured Output & HTML
-    details: Extracts code, provider, domain, expiresIn (seconds), intent, and raw HTML emails—plus a safe masked escalation() protocol for optional LLM fallback.
+  - title: Quiet on non-OTP numbers
+    details: Regex parsers love grabbing order IDs, lobby door codes, and 2FA backup lists. OtpXtract combines hard structural vetoes with integer tree thresholds calibrated to 0 false accepts across 5,159 tricky negative messages.
+  - title: Same output in 4 languages
+    details: Native TypeScript, Swift (no Foundation), Python, and Kotlin runtimes share one binary model with frozen Unicode 15.1 tables. Differential fuzzing checks that all four agree bit-for-bit.
+  - title: 12.3 KB and synchronous
+    details: No WASM boot step, no async init, no third-party dependencies. Load it in a browser, Cloudflare Worker, iOS extension, or Android app and call it inline in about 5 µs.
+  - title: More than the bare digits
+    details: Returns the sender/provider, expiry in seconds, WebOTP domain, and intent alongside the code, and parses raw HTML emails directly. Ambiguous messages can mask all digits via escalation() before calling an LLM.
 ---
 
 <ClientOnly>

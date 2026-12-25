@@ -1,26 +1,26 @@
-# 公开基准测试
+# 实测跑分
 
-以下全部数据均由 `python3 benchmark/run.py` 实时跑出并直接渲染自 `benchmark/reports/latest.json`，保证与训练集 **0 重叠** 且严格遵循 RFC 2606 脱敏域名规范。
+下面第一组数据直接读取自 `benchmark/reports/latest.json`（由 `python3 benchmark/run.py` 生成，测试模板与训练集完全隔离），第二组是拉取 7 个开源 OTP 项目的自家测试集做的跨库交叉测试。
 
 <ClientOnly>
   <BenchmarkView lang="zh" />
 </ClientOnly>
 
-## 本地一键复现
+## 本地复现
 
 ```bash
-# 1. 安装外部开源对比基线并构建 TS / Swift 运行时
+# 1. 安装可选的 npm 对比基线，构建 TS 和 Swift 运行时
 cd benchmark && bun install && cd ..
 cd runtimes/typescript && bun run build && cd ../..
 swift build -c release
 
-# 2. 运行全量头对头评测（OtpXtract 四端 vs parse-otp-message 与正则基线）
+# 2. 跑全量评测
 python3 benchmark/run.py
 
-# 3. 运行发版级精度、体积与延迟门禁检查
+# 3. 跑发版精度、体积与延迟门禁
 python3 benchmark/check_gates.py
 
-# 4. 验证四端逐位一致与差分模糊测试
+# 4. 跑四端逐位一致性与 2,000 条差分模糊测试
 python3 conformance/verify.py --name ts-node --cmd "node runtimes/typescript/dist/cli.js --jsonl" --fuzz 2000
 python3 conformance/verify.py --name swift   --cmd ".build/release/otpxtract-cli --jsonl" --fuzz 2000
 ```

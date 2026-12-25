@@ -1,33 +1,33 @@
-# Getting Started
+# Getting started
 
-OtpXtract ships native, zero-dependency runtimes for **TypeScript**, **Swift**, **Python**, and **Kotlin**, backed by a single deterministic `model.otpx` binary (~12.5 KB gzipped).
+OtpXtract ships native TypeScript, Swift, Python, and Kotlin runtimes with zero runtime dependencies. Every runtime loads the same `model.otpx` file (12.3 KB gzipped, 21.5 KB raw), so you get the exact same output on mobile, desktop, browser, and backend.
 
 ## TypeScript / JavaScript
 
-Works synchronously in browsers, Cloudflare Workers, Node.js, Bun, Deno, and React Native (Hermes). Use `"otpxtract/code"` (~25 KB gzipped, model included) if you only need plain-text `extractCode`, or `"otpxtract"` (~34.8 KB gzipped) for full structured metadata and HTML emails.
+Runs synchronously in browsers, Cloudflare Workers, Node.js, Bun, Deno, and React Native (Hermes). If you only need `extractCode` on plain text, import `"otpxtract/code"` (~25 KB gzipped with the model embedded). Import `"otpxtract"` (~35 KB gzipped) when you also want provider/expiry metadata or raw HTML parsing.
 
 ```ts
 import { extractCode, extract, analyze } from "otpxtract";
 
-// 1. Simple: bare code only (returns null unless high-confidence accept)
+// 1. Just the code (returns null unless it clears the accept threshold)
 const code = extractCode("Your GitHub verification code is 482917. Expires in 10 minutes.");
 // -> "482917"
 
-// 2. Standard: structured metadata
+// 2. Code plus structured metadata
 const otp = extract("【招商银行】您的登录验证码为 605281，5分钟内有效，请勿泄露。");
 // -> { code: "605281", provider: "招商银行", expiresIn: 300, intent: "login", ... }
 
-// 3. Full: 3-state decision + safe LLM escalation
+// 3. Full breakdown with optional masked LLM fallback
 const analysis = analyze(rawMessage);
 if (analysis.decision === "uncertain") {
   const esc = analysis.escalation();
-  // Send esc.maskedText (digits zeroed, candidates replaced by ⟦C1⟧..⟦Cn⟧) to an LLM
+  // Send esc.maskedText to an LLM; real digits are zeroed and candidates become ⟦C1⟧..⟦Cn⟧
 }
 ```
 
-## Swift (SwiftPM · Zero Foundation)
+## Swift (SwiftPM, no Foundation)
 
-Add the repository URL in Xcode or `Package.swift`:
+Add the repo in Xcode or `Package.swift`:
 
 ```swift
 dependencies: [
@@ -35,7 +35,7 @@ dependencies: [
 ]
 ```
 
-Use directly without importing `Foundation` (thread-safe, `Sendable`, ideal for iOS AutoFill / Share / Shortcuts extensions):
+The core package only imports the Swift standard library. Everything is `Sendable` and synchronous, which keeps memory flat inside iOS AutoFill, Share, and Shortcuts extensions:
 
 ```swift
 import OtpXtract
@@ -46,13 +46,13 @@ let result = OTPX.extract("【招商银行】您的登录验证码为 605281，5
 
 let analysis = OTPX.analyze(message)
 if analysis.decision == .uncertain, let esc = analysis.escalation() {
-    // Pass esc.maskedText to Apple Intelligence or any LLM, then esc.resolve(answer)
+    // Ask Apple Intelligence or another LLM using esc.maskedText, then resolve the label locally
 }
 ```
 
 ## Python
 
-Zero external dependencies (Python 3.9+ stdlib only):
+Pure Python 3.9+ standard library:
 
 ```python
 from otpxtract import extract_code, extract, analyze, extract_html
@@ -66,7 +66,7 @@ email_otp = extract_html("<html><body><p>Code:</p><b>739205</b></body></html>")
 
 ## Kotlin (JVM & Android)
 
-Zero third-party dependencies, compatible with Android and JVM 17+:
+No third-party dependencies, works on Android and JVM 17+:
 
 ```kotlin
 import dev.otpxtract.OtpXtract

@@ -1,29 +1,29 @@
-# Architecture & `.otpx` Binary Format
+# How it works & `.otpx` format
 
-OtpXtract follows a **spec-first, data-driven, all-integer decision** architecture:
+Every message passes through the same four-stage integer pipeline:
 
 ```text
 Input ──► 1. Canon ──► 2. Scan ──► 3. Score ──► 4. Decide
-         (1 -> 0/1)   (Zero-Regex)  (u8 + GBDT)  (i32 Logit)
+         (1 -> 0/1)   (No regex)   (u8 + GBDT)  (i32 logit)
 ```
 
-## Why Zero Regex and Zero Platform Unicode?
+## Why no regex, no platform Unicode, and no floats in scoring?
 
-- **Linear-time guarantee**: Eliminating regex prevents ReDoS and cross-dialect incompatibilities (`NSRegularExpression` ICU vs JS RegExp vs Python `re`).
-- **Bit-exact cross-language parity**: Platform Unicode versions differ (e.g., Python 3.9 uses Unicode 13.0 while iOS uses 15.x). Freezing all character classes, widths, 68 `Nd` decimal digit blocks, and stateless 1→0/1 de-diacritic case folding inside `model.otpx` guarantees identical canonicalization across every OS and runtime.
-- **Exact integer decision path**: Decision trees are invariant to monotonic transforms. Using `u8` width-weighted closeness features (`0..255`), `i16` Q10 leaves (`logit × 1024`), and `i32` accumulation achieves **zero-tolerance bit-exact parity** across Python, TypeScript, Swift, and Kotlin.
+- **Predictable linear speed**: Regex engines vary across platforms (ICU `NSRegularExpression`, JS RegExp, Python `re`) and can backtrack badly on hostile email HTML. Hand-written state machines handle candidate scanning, WebOTP lines, and HTML tokenization in one linear pass.
+- **No cross-OS drift**: Python 3.9 ships Unicode 13.0, while iOS ships 15.x. Calling `.lowercased()` or `Character.isNumber` produces subtle differences across devices. Freezing the Unicode 15.1 classes, widths, 68 `Nd` digit blocks, and stateless 1→0/1 de-diacritic folding inside `model.otpx` keeps every runtime locked together.
+- **All-integer decision path**: Decision trees only care about order, not floating-point precision. Mapping distances to `u8` closeness (`0..255`), quantizing leaves to `i16` Q10 (`logit * 1024`), and summing in `i32` avoids floating-point rounding drift completely.
 
-## `.otpx` Container (~16.3 KB gzipped)
+## `.otpx` container (~12.3 KB gzipped / 21.5 KB raw)
 
-A PNG-style chunked little-endian container verified by IEEE CRC-32:
+A compact PNG-style chunked little-endian binary verified with IEEE CRC-32. Uppercase chunk names are required; lowercase chunks can be skipped by older readers.
 
-| Section | Critical? | Contents |
+| Chunk | Required | What's inside |
 | :--- | :--- | :--- |
-| `CANN` | Critical | Sorted Unicode 15.1 character classes, widths, drop ranges, 68 `Nd` digit starts, linear & single fold tables. |
-| `LEXI` | Critical | Pre-canonicalized, globally UTF-8-sorted, prefix-compressed 19-category lexicon (~10 KB gz; runtimes build CSR Aho-Corasick on load in ~1 ms). |
-| `FEAT` | Critical | Feature schema contract (`featureCount = 48`, clause window widths). |
-| `TREE` | Critical | Preorder quantized monotonic GBDT forest(s) (`featIdx: u8`, `threshold: u8`, `rightOffset: u16` or `leafQ10: i16`). |
-| `DECI` | Critical | Calibrated integer Q10 thresholds (`accept`, `acceptAlpha`, `conflict`, `floor`, `minMargin`). |
-| `meta` | Ancillary | Optional UTF-8 JSON provenance metadata (safe for older readers to skip). |
+| `CANN` | Yes | Delta + ULEB128/SLEB128 compressed Unicode 15.1 classes, widths, drop ranges, 68 `Nd` digit starts, and case/diacritic fold tables (~1.5 KB gz). |
+| `LEXI` | Yes | Pre-canonicalized, globally UTF-8-sorted, prefix-compressed 19-category lexicon (1,591 entries, ~9.1 KB gz). Runtimes build a CSR Aho-Corasick automaton on load in ~1 ms. |
+| `FEAT` | Yes | Feature contract (`featureCount = 48`, clause and cross-clause window widths). |
+| `TREE` | Yes | Compact 3-byte preorder quantized monotonic GBDT forest (72 trees, `featIdx: u8`, `threshold: u8`, `rightU8: u8` or `0xFF + leafQ10: i16`). |
+| `DECI` | Yes | Holdout-calibrated integer Q10 thresholds (`accept`, `acceptAlpha`, `conflict`, `floor`, `minMargin`). |
+| `meta` | Optional | UTF-8 JSON provenance info (safe for older readers to skip). |
 
-See [spec/SPEC.md](https://github.com/hhshii/OtpXtract/blob/main/spec/SPEC.md) and [spec/FORMAT.md](https://github.com/hhshii/OtpXtract/blob/main/spec/FORMAT.md) for the complete normative specifications.
+Full normative specs live in [spec/SPEC.md](https://github.com/hhshii/OtpXtract/blob/main/spec/SPEC.md) and [spec/FORMAT.md](https://github.com/hhshii/OtpXtract/blob/main/spec/FORMAT.md).

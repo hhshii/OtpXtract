@@ -3,32 +3,32 @@ layout: home
 
 hero:
   name: OtpXtract
-  text: 确定性端侧一次性验证码提取库
-  tagline: 12.5 KB (gzip) 紧凑模型 · 零依赖 · 零正则 · 5 µs 端侧零误报提取，覆盖 30+ 语种与原始 HTML 邮件。
+  text: 不乱猜的本地验证码提取库
+  tagline: 在本地 5 微秒内从短信和原始 HTML 邮件里抽验证码。一份 12.3 KB 模型，不用正则，不发网络请求，TypeScript、Swift、Python、Kotlin 四端跑出来一模一样。
   image:
     light: /logo.svg
     dark: /logo-dark.svg
     alt: OtpXtract
   actions:
     - theme: brand
-      text: 快速开始
+      text: 快速上手
       link: /zh/guide/getting-started
     - theme: alt
-      text: API 参考
+      text: API 说明
       link: /zh/guide/api
     - theme: alt
-      text: 公开基准测试
+      text: 看实测跑分
       link: /zh/benchmark
 
 features:
-  - title: 零误报（FA = 0）优先
-    details: 整数 logit 域标定 + 单调约束 GBDT + 结构性硬否决。在 5,159 条对抗负样本与 6,083 条全量评测集上实现 0 误报。
-  - title: 四端原生逐位一致
-    details: TypeScript、Swift（零 Foundation SwiftPM）、Python、Kotlin 四套纯原生零依赖运行时，经黄金测试向量与差分模糊测试验证逐位 0 偏差。
-  - title: 极简同步零 I/O
-    details: 12.5 KB (gzip) .otpx 模型包承载 Unicode 15.1 表、1,591 词条与 72 棵整数树；在浏览器、Edge Workers、iOS 扩展与 Android 上同步推理仅需约 5 µs。
-  - title: 结构化输出与 HTML 邮件
-    details: 同步提取 code、provider、domain、expiresIn（秒）与 intent，支持流式 HTML 邮件与安全脱敏的 escalation() LLM 灰区兜底协议。
+  - title: 宁可不填，也不乱填
+    details: 门禁密码、订单号、客服热线和 2FA 备用恢复码最容易把正则绕晕。我们用结构性硬否决加上整数树阈值标定，在 5,159 条专门挑刺的负样本上做到了 0 误报。
+  - title: 四端原生，结果完全一致
+    details: 不靠 WASM 胶水，也不碰系统自带的 Unicode 库。Unicode 15.1 表和 72 棵整数树全打进同一份 .otpx 文件，TS、Swift（不引 Foundation）、Python、Kotlin 跑同一条消息不会差一个字。
+  - title: 12.3 KB，同步直接跑
+    details: 不用异步初始化，没有第三方依赖。浏览器、Cloudflare Workers、iOS 扩展、Android 都能直接同步调用，单条消息大约 5 µs。
+  - title: 不止拿码，顺手解全信息
+    details: 提取验证码的同时拿到服务商、有效期、WebOTP 域名和意图，也直接支持原始 HTML 邮件。实在拿不准的灰区消息，调 escalation() 把所有数字抹掉再交给 LLM 兜底。
 ---
 
 <ClientOnly>

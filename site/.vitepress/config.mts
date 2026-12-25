@@ -7,7 +7,7 @@ const rootDir = path.resolve(__dirname, "../..");
 
 export default defineConfig({
   title: "OtpXtract",
-  description: "Ultra-lightweight, zero-dependency, deterministic on-device OTP extraction library.",
+  description: "Local, no-regex OTP extraction in ~5 µs. One 12.3 KB model across TypeScript, Swift, Python, and Kotlin.",
   cleanUrls: true,
   head: [
     ["link", { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" }],
@@ -35,8 +35,8 @@ export default defineConfig({
       { icon: "github", link: "https://github.com/hhshii/OtpXtract" },
     ],
     footer: {
-      message: "Released under the MIT License.",
-      copyright: "Copyright © 2026 OtpXtract Contributors",
+      message: "MIT License",
+      copyright: "Copyright © 2026 OtpXtract",
     },
   },
   locales: {
@@ -47,16 +47,16 @@ export default defineConfig({
         nav: [
           { text: "Guide", link: "/guide/getting-started" },
           { text: "API", link: "/guide/api" },
-          { text: "Architecture", link: "/guide/architecture" },
+          { text: "How it works", link: "/guide/architecture" },
           { text: "Benchmark", link: "/benchmark" },
         ],
         sidebar: [
           {
-            text: "Documentation",
+            text: "Docs",
             items: [
-              { text: "Getting Started", link: "/guide/getting-started" },
-              { text: "API Reference", link: "/guide/api" },
-              { text: "Architecture & .otpx", link: "/guide/architecture" },
+              { text: "Getting started", link: "/guide/getting-started" },
+              { text: "API reference", link: "/guide/api" },
+              { text: "How it works & .otpx", link: "/guide/architecture" },
               { text: "Benchmark", link: "/benchmark" },
             ],
           },
@@ -68,22 +68,22 @@ export default defineConfig({
       lang: "zh-CN",
       link: "/zh/",
       title: "OtpXtract",
-      description: "超轻量、零依赖、确定性端侧一次性验证码（OTP）提取库。",
+      description: "本地 5 微秒提取短信和 HTML 邮件里的验证码。一份 12.3 KB 模型，不用正则，四端结果一致。",
       themeConfig: {
         nav: [
-          { text: "快速开始", link: "/zh/guide/getting-started" },
-          { text: "API 文档", link: "/zh/guide/api" },
-          { text: "架构与格式", link: "/zh/guide/architecture" },
-          { text: "基准测试", link: "/zh/benchmark" },
+          { text: "上手", link: "/zh/guide/getting-started" },
+          { text: "API", link: "/zh/guide/api" },
+          { text: "原理与格式", link: "/zh/guide/architecture" },
+          { text: "跑分", link: "/zh/benchmark" },
         ],
         sidebar: [
           {
             text: "文档",
             items: [
-              { text: "快速开始", link: "/zh/guide/getting-started" },
-              { text: "API 参考", link: "/zh/guide/api" },
-              { text: "架构与 .otpx 格式", link: "/zh/guide/architecture" },
-              { text: "公开基准测试", link: "/zh/benchmark" },
+              { text: "快速上手", link: "/zh/guide/getting-started" },
+              { text: "API 说明", link: "/zh/guide/api" },
+              { text: "实现原理与 .otpx 格式", link: "/zh/guide/architecture" },
+              { text: "实测跑分", link: "/zh/benchmark" },
             ],
           },
         ],

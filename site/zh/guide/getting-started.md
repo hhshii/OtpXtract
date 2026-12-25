@@ -1,33 +1,33 @@
-# 快速开始
+# 快速上手
 
-OtpXtract 为 **TypeScript**、**Swift**、**Python** 和 **Kotlin** 提供四套零依赖纯原生运行时，全部由同一份约 12.5 KB (gzip) 的 `model.otpx` 驱动。
+OtpXtract 提供 TypeScript、Swift、Python、Kotlin 四套纯原生运行时，零外部依赖。四端共享同一份 `model.otpx`（gzip 后 12.3 KB，原始 21.5 KB），不管在手机、桌面、浏览器还是服务端，同一条消息都会得到完全一致的结果。
 
 ## TypeScript / JavaScript
 
-同步运行于浏览器、Cloudflare Workers、Node.js、Bun、Deno 与 React Native（Hermes），无需异步加载 WASM。仅需纯文本 `extractCode` 时可引入轻量入口 `"otpxtract/code"`（约 25 KB gzip，含模型），需要结构化元信息或 HTML 邮件解析时引入 `"otpxtract"`（约 34.8 KB gzip）。
+直接同步运行在浏览器、Cloudflare Workers、Node.js、Bun、Deno 和 React Native（Hermes），不用等 WASM 加载。只做纯文本取码可以引入轻量入口 `"otpxtract/code"`（含模型约 25 KB gzip）；需要来源、有效期或 HTML 邮件解析就引入完整入口 `"otpxtract"`（约 35 KB gzip）。
 
 ```ts
 import { extractCode, extract, analyze } from "otpxtract";
 
-// 1. 最简 API：直接拿验证码（仅高置信 accept 返回，否则返回 null）
+// 1. 只拿验证码（只有确定是验证码时才返回，否则直接返回 null）
 const code = extractCode("Your GitHub verification code is 482917. Expires in 10 minutes.");
 // -> "482917"
 
-// 2. 标准结构化 API：同步拿到 provider、expiresIn、domain、intent
+// 2. 连服务商、有效期、域名和场景一起拿
 const otp = extract("【招商银行】您的登录验证码为 605281，5分钟内有效，请勿泄露。");
 // -> { code: "605281", provider: "招商银行", expiresIn: 300, intent: "login", ... }
 
-// 3. 完整分析 API：三态判定（accept / uncertain / reject）+ 灰区安全脱敏协议
+// 3. 拿完整三态结果，灰区消息可脱敏后走 LLM 兜底
 const analysis = analyze(rawMessage);
 if (analysis.decision === "uncertain") {
   const esc = analysis.escalation();
-  // 将 esc.maskedText（所有数字置零、候选替换为 ⟦C1⟧..⟦Cn⟧）安全交给 LLM 裁决
+  // esc.maskedText 会把所有数字抹成 0、候选换成 ⟦C1⟧..⟦Cn⟧，再交给 LLM 判别
 }
 ```
 
-## Swift（SwiftPM · 零 Foundation 依赖）
+## Swift（SwiftPM，不依赖 Foundation）
 
-在 Xcode 或 `Package.swift` 中直接添加仓库地址即可接入（例如 CodeDrop 端侧接入）：
+在 Xcode 或 `Package.swift` 中直接添加仓库即可接入（例如给 CodeDrop 之类的端侧工具用）：
 
 ```swift
 dependencies: [
@@ -35,7 +35,7 @@ dependencies: [
 ]
 ```
 
-核心库完全不导入 `Foundation`，全部类型 `Sendable`、无 `@MainActor` 绑定，适合 iOS AutoFill / Shortcuts / Share 扩展：
+核心包只依赖 Swift 标准库，全部类型 `Sendable` 且不绑主线程，放在 iOS AutoFill、Shortcuts 或 Share Extension 里内存开销极小：
 
 ```swift
 import OtpXtract
@@ -46,13 +46,13 @@ let result = OTPX.extract("【招商银行】您的登录验证码为 605281，5
 
 let analysis = OTPX.analyze(message)
 if analysis.decision == .uncertain, let esc = analysis.escalation() {
-    // 交给 Apple Intelligence 或其他 LLM 后，调用 esc.resolve(answer) 安全还原
+    // 把 esc.maskedText 交给 Apple Intelligence 或其他模型，再用 esc.resolve(answer) 还原
 }
 ```
 
 ## Python
 
-纯 Python 3.9+ 标准库零依赖：
+纯 Python 3.9+ 标准库，装完即用：
 
 ```python
 from otpxtract import extract_code, extract, analyze, extract_html
@@ -66,7 +66,7 @@ email_otp = extract_html("<html><body><p>Code:</p><b>739205</b></body></html>")
 
 ## Kotlin（JVM 与 Android）
 
-零第三方依赖，直接兼容 Android 与 JVM 17+：
+零第三方依赖，支持 Android 和 JVM 17+：
 
 ```kotlin
 import dev.otpxtract.OtpXtract
