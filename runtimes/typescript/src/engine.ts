@@ -1,6 +1,7 @@
 // OtpXtract Engine: layered public API (extractCode / extract / analyze + HTML + safe LLM escalation).
 
-import { CanonDoc, canonicalize, streamHtmlToText } from "./canon.js";
+import { CanonDoc, canonicalize } from "./canon.js";
+import { streamHtmlToText } from "./html.js";
 import { extractCodeFromDoc, hasAlphaOtpEvidence, hasAnyOtpEvidence } from "./core.js";
 import {
   F_IS_ALTERNATIVE,

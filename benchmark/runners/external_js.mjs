@@ -132,16 +132,33 @@ for (const r of coreRows) {
   }
 }
 
-const idxBuf = fs.readFileSync(path.join(ROOT, "runtimes", "typescript", "dist", "index.js"));
-const codeBuf = fs.readFileSync(path.join(ROOT, "runtimes", "typescript", "dist", "code.js"));
+async function measureBundleSize(entryPath) {
+  if (typeof Bun !== "undefined" && Bun.build) {
+    const built = await Bun.build({
+      entrypoints: [entryPath],
+      target: "browser",
+      format: "esm",
+      minify: true,
+    });
+    if (built.outputs.length > 0) {
+      const buf = Buffer.from(await built.outputs[0].arrayBuffer());
+      return { min: buf.length, gz: zlib.gzipSync(buf, { level: 9 }).length };
+    }
+  }
+  const buf = fs.readFileSync(entryPath);
+  return { min: buf.length, gz: zlib.gzipSync(buf, { level: 9 }).length };
+}
+
+const idxSize = await measureBundleSize(path.join(ROOT, "runtimes", "typescript", "dist", "index.js"));
+const codeSize = await measureBundleSize(path.join(ROOT, "runtimes", "typescript", "dist", "code.js"));
 
 const out = {
   runtime: typeof Bun !== "undefined" ? `bun-${Bun.version}` : `node-${process.version}`,
   sizes: {
-    ts_index_min_bytes: idxBuf.length,
-    ts_index_gzip_bytes: zlib.gzipSync(idxBuf, { level: 9 }).length,
-    ts_code_min_bytes: codeBuf.length,
-    ts_code_gzip_bytes: zlib.gzipSync(codeBuf, { level: 9 }).length,
+    ts_index_min_bytes: idxSize.min,
+    ts_index_gzip_bytes: idxSize.gz,
+    ts_code_min_bytes: codeSize.min,
+    ts_code_gzip_bytes: codeSize.gz,
   },
   otpxtract_ts: {
     core_257_extractCode_us: measureLatency(coreRows, (r) => extractCode(r.message, { alphanumeric: false }), 10, 20),

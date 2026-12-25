@@ -1,43 +1,76 @@
 {
   "name": "otpxtract",
   "version": "1.0.0",
-  "description": "Ultra-lightweight, zero-dependency, deterministic on-device OTP extraction library",
+  "description": "Local, zero-dependency, no-regex OTP extraction across 30+ languages and raw HTML emails",
   "license": "MIT",
   "type": "module",
+  "sideEffects": false,
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "require": "./dist/index.cjs"
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
     },
     "./code": {
-      "types": "./dist/code.d.ts",
-      "import": "./dist/code.js",
-      "require": "./dist/code.cjs"
-    }
+      "import": {
+        "types": "./dist/code.d.ts",
+        "default": "./dist/code.js"
+      },
+      "require": {
+        "types": "./dist/code.d.cts",
+        "default": "./dist/code.cjs"
+      }
+    },
+    "./package.json": "./package.json"
   },
   "bin": {
     "otpxtract": "./dist/cli.js"
   },
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
-  "scripts": {
-    "build": "bun build src/index.ts --outfile dist/index.js --target browser --format esm --minify && bun build src/index.ts --outfile dist/index.cjs --target node --format cjs --minify && bun build src/code.ts --outfile dist/code.js --target browser --format esm --minify && bun build src/code.ts --outfile dist/code.cjs --target node --format cjs --minify && bun build src/cli.ts --outfile dist/cli.js --target node --format esm"
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hhshii/OtpXtract.git",
+    "directory": "runtimes/typescript"
+  },
+  "homepage": "https://otpxtract.pages.dev",
+  "bugs": {
+    "url": "https://github.com/hhshii/OtpXtract/issues"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "keywords": [
     "otp",
     "2fa",
+    "mfa",
     "verification-code",
+    "one-time-password",
+    "sms",
+    "email",
+    "html",
     "gbdt",
     "aho-corasick",
     "zero-dependency",
     "edge",
     "browser"
   ],
-  "sideEffects": false
+  "scripts": {
+    "build": "bun scripts/build.mjs",
+    "prepublishOnly": "bun run build"
+  }
 }
