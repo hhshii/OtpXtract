@@ -10,8 +10,13 @@ from __future__ import annotations
 
 import gzip
 import json
+import os
+import re
+import shutil
 import statistics
+import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
@@ -143,6 +148,7 @@ def main() -> None:
     ext_neg_rows = load_jsonl(CORPUS_DIR / "extended_negatives.jsonl")
     alpha_rows = load_jsonl(CORPUS_DIR / "alphanumeric_otp.jsonl")
     html_rows = load_jsonl(CORPUS_DIR / "email_html.jsonl")
+    rw_rows = load_jsonl(CORPUS_DIR / "realworld_messy.jsonl")
     cd_rows = load_jsonl(CORPUS_DIR / "codedrop_compat.jsonl")
 
     # Core 257 (CodeDrop Build 16 numeric-only corpus: run with alphanumeric=False for exact apples-to-apples)
@@ -154,10 +160,11 @@ def main() -> None:
         otpx_num_pred,
     )
 
-    # Extended negatives (3,359 incl. alphanumeric adversarial), Alphanumeric OTP, HTML: all with default alphanumeric=True!
+    # Extended negatives (5,159), Alphanumeric (180), HTML (120), Real-world messy (200): all with default alphanumeric=True!
     ext_neg_res = eval_slice(ext_neg_rows, otpx_pred)
     alpha_res = eval_slice(alpha_rows, otpx_pred)
     html_res = eval_slice(html_rows, otpx_pred, default_html=True)
+    rw_res = eval_slice(rw_rows, otpx_pred)
 
     # CodeDrop 100 CodeFixtures + 67 ServiceFixtures compatibility (tested in default alphanumeric=True mode!)
     cd_code_rows = [r for r in cd_rows if r["suite"] == "code"]
@@ -200,20 +207,169 @@ def main() -> None:
             "extended_negatives": ext_neg_res,
             "alphanumeric_otp": alpha_res,
             "email_html": html_res,
+            "realworld_messy": rw_res,
         },
         "naive_regex": {
             "core_257": eval_slice(core_rows, naive_pred),
             "extended_negatives": eval_slice(ext_neg_rows, naive_pred),
             "alphanumeric_otp": eval_slice(alpha_rows, naive_pred),
             "email_html": eval_slice(html_rows, naive_pred, default_html=True),
+            "realworld_messy": eval_slice(rw_rows, naive_pred),
         },
         "keyword_regex": {
             "core_257": eval_slice(core_rows, kw_pred),
             "extended_negatives": eval_slice(ext_neg_rows, kw_pred),
             "alphanumeric_otp": eval_slice(alpha_rows, kw_pred),
             "email_html": eval_slice(html_rows, kw_pred, default_html=True),
+            "realworld_messy": eval_slice(rw_rows, kw_pred),
         },
     }
+
+    # Optional multi-runtime & external OSS JS benchmark harness (TS/Bun + parse-otp-message + Swift + Kotlin)
+    ext_js: Optional[dict] = None
+    ts_dist = ROOT / "runtimes" / "typescript" / "dist" / "index.js"
+    bun_bin = shutil.which("bun")
+    if bun_bin and ts_dist.exists():
+        try:
+            proc = subprocess.run(
+                [bun_bin, "run", str(ROOT / "benchmark" / "runners" / "external_js.mjs")],
+                cwd=str(ROOT),
+                capture_output=True,
+                text=True,
+                timeout=120,
+                check=True,
+            )
+            ext_js = json.loads(proc.stdout)
+        except Exception as exc:
+            print(f"[warn] external_js.mjs skipped: {exc}", file=sys.stderr)
+
+    swift_perf: Optional[dict] = None
+    swift_bin = ROOT / ".build" / "release" / "otpxtract-cli"
+    if swift_bin.exists():
+        def _run_swift_bench(corpus_name: str, no_alpha: bool) -> Optional[dict]:
+            cmd = [str(swift_bin), "--bench", "--bench-file", str(CORPUS_DIR / corpus_name)]
+            if no_alpha:
+                cmd.append("--no-alpha")
+            p = subprocess.run(cmd, cwd=str(ROOT), capture_output=True, text=True, timeout=60, check=True)
+            m = re.search(
+                r"swift_extractCode_us:\s+p50=([\d.]+)\s+p95=([\d.]+)\s+p99=([\d.]+)\s+\|\s+swift_analyze_us:\s+p50=([\d.]+)\s+p95=([\d.]+)\s+p99=([\d.]+)",
+                p.stdout,
+            )
+            if not m:
+                return None
+            return {
+                "extractCode_us": {"p50": float(m.group(1)), "p95": float(m.group(2)), "p99": float(m.group(3))},
+                "analyze_us": {"p50": float(m.group(4)), "p95": float(m.group(5)), "p99": float(m.group(6))},
+            }
+        try:
+            c_sw = _run_swift_bench("core_text.jsonl", True)
+            n_sw = _run_swift_bench("extended_negatives.jsonl", False)
+            if c_sw and n_sw:
+                swift_perf = {"core_257": c_sw, "extended_negatives": n_sw}
+        except Exception as exc:
+            print(f"[warn] swift bench skipped: {exc}", file=sys.stderr)
+
+    kotlin_perf: Optional[dict] = None
+    env_kt = os.environ.copy()
+    if Path("/opt/homebrew/opt/openjdk/bin").exists():
+        env_kt["PATH"] = f"/opt/homebrew/opt/openjdk/bin:{env_kt.get('PATH', '')}"
+    kotlinc_bin = shutil.which("kotlinc", path=env_kt["PATH"])
+    java_bin = shutil.which("java", path=env_kt["PATH"])
+    if kotlinc_bin and java_bin:
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                jar = Path(td) / "otpxtract-kt.jar"
+                kt_files = sorted(str(p) for p in (ROOT / "runtimes" / "kotlin" / "src" / "main" / "kotlin" / "dev" / "otpxtract").glob("*.kt"))
+                subprocess.run([kotlinc_bin, "-include-runtime", "-d", str(jar), *kt_files], env=env_kt, capture_output=True, check=True, timeout=120)
+
+                def _run_kt_bench(corpus_name: str, no_alpha: bool) -> Optional[dict]:
+                    cmd = [java_bin, "-jar", str(jar), "--bench", "--bench-file", str(CORPUS_DIR / corpus_name)]
+                    if no_alpha:
+                        cmd.append("--no-alpha")
+                    p = subprocess.run(cmd, cwd=str(ROOT), env=env_kt, capture_output=True, text=True, timeout=60, check=True)
+                    m = re.search(
+                        r"kotlin_extractCode_us:\s+p50=([\d.]+)\s+p95=([\d.]+)\s+p99=([\d.]+)\s+\|\s+kotlin_analyze_us:\s+p50=([\d.]+)\s+p95=([\d.]+)\s+p99=([\d.]+)",
+                        p.stdout,
+                    )
+                    if not m:
+                        return None
+                    return {
+                        "extractCode_us": {"p50": float(m.group(1)), "p95": float(m.group(2)), "p99": float(m.group(3))},
+                        "analyze_us": {"p50": float(m.group(4)), "p95": float(m.group(5)), "p99": float(m.group(6))},
+                    }
+                c_kt = _run_kt_bench("core_text.jsonl", True)
+                n_kt = _run_kt_bench("extended_negatives.jsonl", False)
+                if c_kt and n_kt:
+                    kotlin_perf = {"core_257": c_kt, "extended_negatives": n_kt}
+        except Exception as exc:
+            print(f"[warn] kotlin bench skipped: {exc}", file=sys.stderr)
+
+    # Measure Python extract_code fast-path latency on core_257 + extended_negatives
+    def _bench_py_code(rows: List[dict], allow_alpha: bool) -> dict:
+        opts_l = Options(alphanumeric=allow_alpha)
+        ts = []
+        for r in rows:
+            t0 = time.perf_counter()
+            ext.extract_code(r["message"], opts_l)
+            ts.append((time.perf_counter() - t0) * 1e6)
+        ts.sort()
+        nl = len(ts)
+        return {"p50": round(ts[nl // 2], 2), "p95": round(ts[int(nl * 0.95)], 2), "p99": round(ts[int(nl * 0.99)], 2)}
+
+    py_core_code_us = _bench_py_code(core_rows, False)
+    py_neg_code_us = _bench_py_code(ext_neg_rows, True)
+
+    runtimes_perf = {
+        "python": {
+            "core_257": {"extractCode_us": py_core_code_us, "analyze_us": core_all["latency_us"]},
+            "extended_negatives": {"extractCode_us": py_neg_code_us, "analyze_us": ext_neg_res["latency_us"]},
+        }
+    }
+    if ext_js:
+        runtimes_perf["typescript"] = {
+            "runtime": ext_js["runtime"],
+            "sizes": ext_js["sizes"],
+            "core_257": {
+                "extractCode_us": ext_js["otpxtract_ts"]["core_257_extractCode_us"],
+                "analyze_us": ext_js["otpxtract_ts"]["core_257_analyze_us"],
+            },
+            "extended_negatives": {
+                "extractCode_us": ext_js["otpxtract_ts"]["extended_negatives_extractCode_us"],
+                "analyze_us": ext_js["otpxtract_ts"]["extended_negatives_analyze_us"],
+            },
+        }
+    if swift_perf:
+        runtimes_perf["swift"] = swift_perf
+    if kotlin_perf:
+        runtimes_perf["kotlin"] = kotlin_perf
+
+    baselines_out = {
+        name: {
+            sl: {
+                "fa": v["fa"],
+                "recall": round(v["recall"], 4),
+                "pos_correct": v["pos_correct"],
+                "pos_total": v["pos_total"],
+                "neg_total": v["neg_total"],
+                "p50_us": v["latency_us"]["p50"],
+                "p99_us": v["latency_us"]["p99"],
+            }
+            for sl, v in slices.items()
+        }
+        for name, slices in baselines.items()
+    }
+    if ext_js and ext_js.get("parse_otp_message"):
+        pom = ext_js["parse_otp_message"]
+        baselines_out["parse_otp_message"] = {
+            "size": pom.get("size"),
+            "core_257": pom["core_257"],
+            "extended_negatives": pom["extended_negatives"],
+            "alphanumeric_otp": pom["alphanumeric_otp"],
+            "email_html": pom["email_html"],
+            "realworld_messy": pom["realworld_messy"],
+            "codedrop_100": pom["codedrop_100"],
+            "codedrop_provider": pom["codedrop_provider"],
+        }
 
     report = {
         "model": {
@@ -224,6 +380,7 @@ def main() -> None:
             "ac_states": ext.model.automaton.num_states,
             "features": ext.model.feature_count,
         },
+        "runtimes_perf": runtimes_perf,
         "core_257": {
             "overall": core_all,
             "multilingual": core_ml,
@@ -233,6 +390,7 @@ def main() -> None:
         "extended_negatives": ext_neg_res,
         "alphanumeric_otp": alpha_res,
         "email_html": html_res,
+        "realworld_messy": rw_res,
         "codedrop_compat": {
             "code": cd_code_res,
             "provider": {
@@ -242,21 +400,7 @@ def main() -> None:
                 "sample_errors": svc_errors,
             },
         },
-        "baselines": {
-            name: {
-                sl: {
-                    "fa": v["fa"],
-                    "recall": round(v["recall"], 4),
-                    "pos_correct": v["pos_correct"],
-                    "pos_total": v["pos_total"],
-                    "neg_total": v["neg_total"],
-                    "p50_us": v["latency_us"]["p50"],
-                    "p99_us": v["latency_us"]["p99"],
-                }
-                for sl, v in slices.items()
-            }
-            for name, slices in baselines.items()
-        },
+        "baselines": baselines_out,
     }
 
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -268,23 +412,58 @@ def main() -> None:
         "",
         f"- **Model**: `model/model.otpx` ({len(model_bytes):,} B raw / **{model_gz:,} B gzip**)",
         f"- **Engine**: {ext.model.code_head.tree_count} monotonic integer trees, {ext.model.automaton.num_states:,} AC states, {ext.model.feature_count} u8 features",
+    ]
+    if "typescript" in runtimes_perf:
+        sz = runtimes_perf["typescript"]["sizes"]
+        md.append(
+            f"- **TypeScript Bundles**: `otpxtract/code` {sz['ts_code_min_bytes']:,} B min (**{sz['ts_code_gzip_bytes']:,} B gz**) · "
+            f"`otpxtract` full {sz['ts_index_min_bytes']:,} B min (**{sz['ts_index_gzip_bytes']:,} B gz**)"
+        )
+    md += [
         "",
         "## Cross-Solution Comparison",
         "",
-        "| Solution | Core 257 FA | Core 257 Recall | 3,359 Neg FA | Alphanum FA / Recall | HTML Email FA / Recall |",
-        "| :--- | ---: | ---: | ---: | ---: | ---: |",
+        "| Solution | Core 257 FA / Recall | 5,159 Neg FA | Alphanum (180) FA / Recall | HTML (120) FA / Recall | Messy (200) FA / Recall | Provider | Core p50 |",
+        "| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
-    for label, key in [
-        ("**OtpXtract (v1.0)**", "otpxtract_python"),
-        ("Keyword Regex Baseline", "keyword_regex"),
-        ("Naive Digit Regex", "naive_regex"),
-    ]:
-        b = report["baselines"][key]
+    ts_p50 = f"{runtimes_perf['typescript']['core_257']['extractCode_us']['p50']:.2f} µs (TS)" if "typescript" in runtimes_perf else f"{py_core_code_us['p50']:.1f} µs (Py)"
+    rows_cmp = [("**OtpXtract (v1.0)**", "otpxtract_python", f"{svc_acc*100:.1f}%", ts_p50)]
+    if "parse_otp_message" in baselines_out:
+        pom_b = baselines_out["parse_otp_message"]
+        rows_cmp.append((
+            "`parse-otp-message` (npm)",
+            "parse_otp_message",
+            f"{pom_b['codedrop_provider']['accuracy']*100:.1f}%",
+            f"{pom_b['core_257']['p50_us']:.2f} µs (JS)",
+        ))
+    rows_cmp.append(("Keyword Regex Baseline", "keyword_regex", "—", f"{baselines_out['keyword_regex']['core_257']['p50_us']:.2f} µs (Py)"))
+    rows_cmp.append(("Naive Digit Regex", "naive_regex", "—", f"{baselines_out['naive_regex']['core_257']['p50_us']:.2f} µs (Py)"))
+
+    for label, key, prov_s, lat_s in rows_cmp:
+        b = baselines_out[key]
         md.append(
-            f"| {label} | {b['core_257']['fa']} | {b['core_257']['recall']*100:.1f}% "
+            f"| {label} | {b['core_257']['fa']} / {b['core_257']['recall']*100:.1f}% "
             f"| {b['extended_negatives']['fa']} | {b['alphanumeric_otp']['fa']} / {b['alphanumeric_otp']['recall']*100:.1f}% "
-            f"| {b['email_html']['fa']} / {b['email_html']['recall']*100:.1f}% |"
+            f"| {b['email_html']['fa']} / {b['email_html']['recall']*100:.1f}% "
+            f"| {b['realworld_messy']['fa']} / {b['realworld_messy']['recall']*100:.1f}% | {prov_s} | {lat_s} |"
         )
+
+    md += [
+        "",
+        "## Multi-Runtime Latency (Apple Silicon)",
+        "",
+        "| Runtime | Core 257 `extractCode` p50 / p99 | Core 257 `analyze` p50 / p99 | 5,159 Neg `extractCode` p50 / p99 |",
+        "| :--- | ---: | ---: | ---: |",
+    ]
+    for rlabel, rkey in [("TypeScript (Bun)", "typescript"), ("Swift (Zero-Foundation)", "swift"), ("Kotlin (JVM)", "kotlin"), ("Python (Pure Stdlib)", "python")]:
+        if rkey in runtimes_perf:
+            rp = runtimes_perf[rkey]
+            md.append(
+                f"| {rlabel} | {rp['core_257']['extractCode_us']['p50']:.2f} / {rp['core_257']['extractCode_us']['p99']:.2f} µs "
+                f"| {rp['core_257']['analyze_us']['p50']:.2f} / {rp['core_257']['analyze_us']['p99']:.2f} µs "
+                f"| {rp['extended_negatives']['extractCode_us']['p50']:.2f} / {rp['extended_negatives']['extractCode_us']['p99']:.2f} µs |"
+            )
+
     md += [
         "",
         "## OtpXtract Slice Breakdown",
@@ -294,8 +473,9 @@ def main() -> None:
         f"- **Core Non-ZH/EN**: Recall={core_non_zh_en['pos_correct']}/{core_non_zh_en['pos_total']} ({core_non_zh_en['recall']*100:.1f}%)",
         f"- **Core Complex Distractor**: Recall={core_dist['pos_correct']}/{core_dist['pos_total']} ({core_dist['recall']*100:.1f}%)",
         f"- **Extended Negatives ({ext_neg_res['neg_total']:,})**: FA={ext_neg_res['fa']}, Uncertain={ext_neg_res['neg_uncertain']} ({ext_neg_res['neg_uncertain_rate']*100:.2f}%)",
-        f"- **Alphanumeric OTP**: FA={alpha_res['fa']}, Recall={alpha_res['pos_correct']}/{alpha_res['pos_total']} ({alpha_res['recall']*100:.1f}%)",
-        f"- **Raw HTML Emails**: FA={html_res['fa']}, Recall={html_res['pos_correct']}/{html_res['pos_total']} ({html_res['recall']*100:.1f}%)",
+        f"- **Alphanumeric OTP ({alpha_res['total']})**: FA={alpha_res['fa']}, Recall={alpha_res['pos_correct']}/{alpha_res['pos_total']} ({alpha_res['recall']*100:.1f}%)",
+        f"- **Raw HTML Emails ({html_res['total']})**: FA={html_res['fa']}, Recall={html_res['pos_correct']}/{html_res['pos_total']} ({html_res['recall']*100:.1f}%)",
+        f"- **Real-World Messy ({rw_res['total']})**: FA={rw_res['fa']}, Recall={rw_res['pos_correct']}/{rw_res['pos_total']} ({rw_res['recall']*100:.1f}%)",
         f"- **CodeDrop 100 CodeFixtures**: FA={cd_code_res['fa']}, Recall={cd_code_res['pos_correct']}/{cd_code_res['pos_total']} ({cd_code_res['recall']*100:.1f}%)",
         f"- **CodeDrop 67 ServiceFixtures**: Provider Accuracy={svc_correct}/{len(cd_svc_rows)} ({svc_acc*100:.1f}%)",
     ]

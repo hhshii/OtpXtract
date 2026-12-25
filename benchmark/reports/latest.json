@@ -1,11 +1,124 @@
 {
   "model": {
-    "raw_bytes": 34043,
-    "gzip_bytes": 16341,
-    "python_init_ms": 19.02,
+    "raw_bytes": 21984,
+    "gzip_bytes": 12643,
+    "python_init_ms": 21.16,
     "trees": 72,
-    "ac_states": 10630,
+    "ac_states": 10788,
     "features": 48
+  },
+  "runtimes_perf": {
+    "python": {
+      "core_257": {
+        "extractCode_us": {
+          "p50": 193.08,
+          "p95": 354.0,
+          "p99": 523.54
+        },
+        "analyze_us": {
+          "p50": 237.96,
+          "p95": 413.08,
+          "p99": 642.83
+        }
+      },
+      "extended_negatives": {
+        "extractCode_us": {
+          "p50": 214.62,
+          "p95": 333.63,
+          "p99": 460.0
+        },
+        "analyze_us": {
+          "p50": 229.04,
+          "p95": 344.13,
+          "p99": 484.58
+        }
+      }
+    },
+    "typescript": {
+      "runtime": "bun-1.5.0",
+      "sizes": {
+        "ts_index_min_bytes": 75823,
+        "ts_index_gzip_bytes": 35890,
+        "ts_code_min_bytes": 52323,
+        "ts_code_gzip_bytes": 25749
+      },
+      "core_257": {
+        "extractCode_us": {
+          "p50": 4.96,
+          "p95": 10.21,
+          "p99": 16.5
+        },
+        "analyze_us": {
+          "p50": 9.17,
+          "p95": 18.5,
+          "p99": 28.21
+        }
+      },
+      "extended_negatives": {
+        "extractCode_us": {
+          "p50": 4.12,
+          "p95": 7.33,
+          "p99": 9.87
+        },
+        "analyze_us": {
+          "p50": 5.5,
+          "p95": 9.79,
+          "p99": 12.42
+        }
+      }
+    },
+    "swift": {
+      "core_257": {
+        "extractCode_us": {
+          "p50": 5.08,
+          "p95": 8.54,
+          "p99": 12.17
+        },
+        "analyze_us": {
+          "p50": 12.21,
+          "p95": 24.46,
+          "p99": 31.96
+        }
+      },
+      "extended_negatives": {
+        "extractCode_us": {
+          "p50": 5.33,
+          "p95": 7.58,
+          "p99": 8.92
+        },
+        "analyze_us": {
+          "p50": 5.42,
+          "p95": 7.46,
+          "p99": 8.25
+        }
+      }
+    },
+    "kotlin": {
+      "core_257": {
+        "extractCode_us": {
+          "p50": 11.63,
+          "p95": 20.33,
+          "p99": 32.71
+        },
+        "analyze_us": {
+          "p50": 15.04,
+          "p95": 32.0,
+          "p99": 48.29
+        }
+      },
+      "extended_negatives": {
+        "extractCode_us": {
+          "p50": 3.5,
+          "p95": 5.08,
+          "p99": 6.38
+        },
+        "analyze_us": {
+          "p50": 3.42,
+          "p95": 4.75,
+          "p99": 5.96
+        }
+      }
+    }
   },
   "core_257": {
     "overall": {
@@ -21,9 +134,9 @@
       "neg_uncertain": 0,
       "neg_uncertain_rate": 0.0,
       "latency_us": {
-        "p50": 278.25,
-        "p95": 453.79,
-        "p99": 626.67
+        "p50": 237.96,
+        "p95": 413.08,
+        "p99": 642.83
       },
       "sample_errors": [
         {
@@ -68,9 +181,9 @@
       "neg_uncertain": 0,
       "neg_uncertain_rate": 0.0,
       "latency_us": {
-        "p50": 284.58,
-        "p95": 422.08,
-        "p99": 477.92
+        "p50": 246.54,
+        "p95": 390.42,
+        "p99": 454.96
       },
       "sample_errors": [
         {
@@ -115,9 +228,9 @@
       "neg_uncertain": 0,
       "neg_uncertain_rate": 0.0,
       "latency_us": {
-        "p50": 392.58,
-        "p95": 1034.04,
-        "p99": 1324.67
+        "p50": 332.75,
+        "p95": 665.21,
+        "p99": 1275.0
       },
       "sample_errors": []
     },
@@ -134,9 +247,9 @@
       "neg_uncertain": 0,
       "neg_uncertain_rate": 0.0,
       "latency_us": {
-        "p50": 297.88,
-        "p95": 468.46,
-        "p99": 504.21
+        "p50": 237.71,
+        "p95": 411.08,
+        "p99": 454.58
       },
       "sample_errors": [
         {
@@ -161,59 +274,78 @@
     }
   },
   "extended_negatives": {
-    "total": 3359,
+    "total": 5159,
     "pos_total": 0,
     "pos_correct": 0,
     "recall": 1.0,
     "pos_uncertain": 0,
-    "neg_total": 3359,
+    "neg_total": 5159,
     "fa": 0,
     "neg_fa": 0,
     "wrong_code_fa": 0,
     "neg_uncertain": 4,
-    "neg_uncertain_rate": 0.0011908306043465317,
+    "neg_uncertain_rate": 0.0007753440589261484,
     "latency_us": {
-      "p50": 265.21,
-      "p95": 341.21,
-      "p99": 360.33
+      "p50": 229.04,
+      "p95": 344.13,
+      "p99": 484.58
     },
     "sample_errors": []
   },
   "alphanumeric_otp": {
-    "total": 45,
-    "pos_total": 25,
-    "pos_correct": 25,
+    "total": 180,
+    "pos_total": 100,
+    "pos_correct": 100,
     "recall": 1.0,
     "pos_uncertain": 0,
-    "neg_total": 20,
+    "neg_total": 80,
     "fa": 0,
     "neg_fa": 0,
     "wrong_code_fa": 0,
     "neg_uncertain": 0,
     "neg_uncertain_rate": 0.0,
     "latency_us": {
-      "p50": 248.33,
-      "p95": 324.79,
-      "p99": 408.08
+      "p50": 233.62,
+      "p95": 404.12,
+      "p99": 436.54
     },
     "sample_errors": []
   },
   "email_html": {
-    "total": 22,
-    "pos_total": 12,
-    "pos_correct": 12,
+    "total": 120,
+    "pos_total": 70,
+    "pos_correct": 70,
     "recall": 1.0,
     "pos_uncertain": 0,
-    "neg_total": 10,
+    "neg_total": 50,
     "fa": 0,
     "neg_fa": 0,
     "wrong_code_fa": 0,
     "neg_uncertain": 0,
     "neg_uncertain_rate": 0.0,
     "latency_us": {
-      "p50": 442.17,
-      "p95": 660.63,
-      "p99": 800.38
+      "p50": 351.13,
+      "p95": 614.79,
+      "p99": 706.0
+    },
+    "sample_errors": []
+  },
+  "realworld_messy": {
+    "total": 200,
+    "pos_total": 110,
+    "pos_correct": 110,
+    "recall": 1.0,
+    "pos_uncertain": 0,
+    "neg_total": 90,
+    "fa": 0,
+    "neg_fa": 0,
+    "wrong_code_fa": 0,
+    "neg_uncertain": 0,
+    "neg_uncertain_rate": 0.0,
+    "latency_us": {
+      "p50": 257.38,
+      "p95": 514.5,
+      "p99": 619.75
     },
     "sample_errors": []
   },
@@ -231,9 +363,9 @@
       "neg_uncertain": 0,
       "neg_uncertain_rate": 0.0,
       "latency_us": {
-        "p50": 198.5,
-        "p95": 296.21,
-        "p99": 560.5
+        "p50": 183.54,
+        "p95": 275.46,
+        "p99": 418.17
       },
       "sample_errors": [
         {
@@ -284,35 +416,44 @@
         "pos_correct": 141,
         "pos_total": 144,
         "neg_total": 113,
-        "p50_us": 278.25,
-        "p99_us": 626.67
+        "p50_us": 237.96,
+        "p99_us": 642.83
       },
       "extended_negatives": {
         "fa": 0,
         "recall": 1.0,
         "pos_correct": 0,
         "pos_total": 0,
-        "neg_total": 3359,
-        "p50_us": 265.21,
-        "p99_us": 360.33
+        "neg_total": 5159,
+        "p50_us": 229.04,
+        "p99_us": 484.58
       },
       "alphanumeric_otp": {
         "fa": 0,
         "recall": 1.0,
-        "pos_correct": 25,
-        "pos_total": 25,
-        "neg_total": 20,
-        "p50_us": 248.33,
-        "p99_us": 408.08
+        "pos_correct": 100,
+        "pos_total": 100,
+        "neg_total": 80,
+        "p50_us": 233.62,
+        "p99_us": 436.54
       },
       "email_html": {
         "fa": 0,
         "recall": 1.0,
-        "pos_correct": 12,
-        "pos_total": 12,
-        "neg_total": 10,
-        "p50_us": 442.17,
-        "p99_us": 800.38
+        "pos_correct": 70,
+        "pos_total": 70,
+        "neg_total": 50,
+        "p50_us": 351.13,
+        "p99_us": 706.0
+      },
+      "realworld_messy": {
+        "fa": 0,
+        "recall": 1.0,
+        "pos_correct": 110,
+        "pos_total": 110,
+        "neg_total": 90,
+        "p50_us": 257.38,
+        "p99_us": 619.75
       }
     },
     "naive_regex": {
@@ -322,35 +463,44 @@
         "pos_correct": 105,
         "pos_total": 144,
         "neg_total": 113,
-        "p50_us": 0.83,
-        "p99_us": 4.42
+        "p50_us": 0.79,
+        "p99_us": 1.71
       },
       "extended_negatives": {
-        "fa": 2186,
+        "fa": 3863,
         "recall": 1.0,
         "pos_correct": 0,
         "pos_total": 0,
-        "neg_total": 3359,
+        "neg_total": 5159,
         "p50_us": 0.75,
-        "p99_us": 1.42
+        "p99_us": 2.21
       },
       "alphanumeric_otp": {
-        "fa": 3,
+        "fa": 29,
         "recall": 0.0,
         "pos_correct": 0,
-        "pos_total": 25,
-        "neg_total": 20,
-        "p50_us": 0.92,
-        "p99_us": 1.33
+        "pos_total": 100,
+        "neg_total": 80,
+        "p50_us": 1.12,
+        "p99_us": 1.71
       },
       "email_html": {
-        "fa": 12,
-        "recall": 0.6667,
-        "pos_correct": 8,
-        "pos_total": 12,
-        "neg_total": 10,
-        "p50_us": 2.63,
-        "p99_us": 7.12
+        "fa": 63,
+        "recall": 0.5857,
+        "pos_correct": 41,
+        "pos_total": 70,
+        "neg_total": 50,
+        "p50_us": 2.46,
+        "p99_us": 5.88
+      },
+      "realworld_messy": {
+        "fa": 137,
+        "recall": 0.3727,
+        "pos_correct": 41,
+        "pos_total": 110,
+        "neg_total": 90,
+        "p50_us": 0.83,
+        "p99_us": 16.67
       }
     },
     "keyword_regex": {
@@ -360,35 +510,127 @@
         "pos_correct": 41,
         "pos_total": 144,
         "neg_total": 113,
-        "p50_us": 4.13,
+        "p50_us": 4.08,
         "p99_us": 9.54
       },
       "extended_negatives": {
-        "fa": 1109,
+        "fa": 1164,
         "recall": 1.0,
         "pos_correct": 0,
         "pos_total": 0,
-        "neg_total": 3359,
-        "p50_us": 3.67,
-        "p99_us": 7.54
+        "neg_total": 5159,
+        "p50_us": 5.12,
+        "p99_us": 11.87
       },
       "alphanumeric_otp": {
-        "fa": 0,
+        "fa": 1,
         "recall": 0.0,
         "pos_correct": 0,
-        "pos_total": 25,
-        "neg_total": 20,
-        "p50_us": 4.17,
-        "p99_us": 5.71
+        "pos_total": 100,
+        "neg_total": 80,
+        "p50_us": 5.04,
+        "p99_us": 8.46
       },
       "email_html": {
-        "fa": 6,
-        "recall": 0.3333,
-        "pos_correct": 4,
-        "pos_total": 12,
-        "neg_total": 10,
-        "p50_us": 9.96,
-        "p99_us": 16.67
+        "fa": 17,
+        "recall": 0.4143,
+        "pos_correct": 29,
+        "pos_total": 70,
+        "neg_total": 50,
+        "p50_us": 8.54,
+        "p99_us": 19.08
+      },
+      "realworld_messy": {
+        "fa": 40,
+        "recall": 0.4,
+        "pos_correct": 44,
+        "pos_total": 110,
+        "neg_total": 90,
+        "p50_us": 3.75,
+        "p99_us": 102.17
+      }
+    },
+    "parse_otp_message": {
+      "size": {
+        "min_bytes": 24895,
+        "gzip_bytes": 7241
+      },
+      "core_257": {
+        "fa": 138,
+        "neg_fa": 110,
+        "wrong_code_fa": 28,
+        "recall": 0.7431,
+        "pos_correct": 107,
+        "pos_total": 144,
+        "neg_total": 113,
+        "p50_us": 13.83,
+        "p95_us": 27.38,
+        "p99_us": 42.42
+      },
+      "extended_negatives": {
+        "fa": 4673,
+        "neg_fa": 4673,
+        "wrong_code_fa": 0,
+        "recall": 1,
+        "pos_correct": 0,
+        "pos_total": 0,
+        "neg_total": 5159,
+        "p50_us": 10.67,
+        "p95_us": 19.92,
+        "p99_us": 24.75
+      },
+      "alphanumeric_otp": {
+        "fa": 79,
+        "neg_fa": 67,
+        "wrong_code_fa": 12,
+        "recall": 0.61,
+        "pos_correct": 61,
+        "pos_total": 100,
+        "neg_total": 80,
+        "p50_us": 14.42,
+        "p95_us": 24.29,
+        "p99_us": 26.17
+      },
+      "email_html": {
+        "fa": 62,
+        "neg_fa": 44,
+        "wrong_code_fa": 18,
+        "recall": 0.6857,
+        "pos_correct": 48,
+        "pos_total": 70,
+        "neg_total": 50,
+        "p50_us": 22.54,
+        "p95_us": 41.38,
+        "p99_us": 52.71
+      },
+      "realworld_messy": {
+        "fa": 97,
+        "neg_fa": 78,
+        "wrong_code_fa": 19,
+        "recall": 0.3364,
+        "pos_correct": 37,
+        "pos_total": 110,
+        "neg_total": 90,
+        "p50_us": 9.87,
+        "p95_us": 21.17,
+        "p99_us": 148.12
+      },
+      "codedrop_100": {
+        "fa": 39,
+        "neg_fa": 35,
+        "wrong_code_fa": 4,
+        "recall": 0.7049,
+        "pos_correct": 43,
+        "pos_total": 61,
+        "neg_total": 39,
+        "p50_us": 5.04,
+        "p95_us": 14.54,
+        "p99_us": 18.71
+      },
+      "codedrop_provider": {
+        "total": 58,
+        "correct": 4,
+        "accuracy": 0.069
       }
     }
   }

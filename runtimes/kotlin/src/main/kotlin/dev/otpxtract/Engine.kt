@@ -173,8 +173,11 @@ class Extractor(val model: OtpModel) {
         }
 
         val allowAlpha = options.alphanumeric ?: model.defaultAlphanumeric
+        if ((!allowAlpha && doc.digitCount < 4) || doc.digitCount == 0) {
+            return Analysis(Decision.REJECT, null, null, 0.0, emptyList(), listOf("no_candidates"), null)
+        }
         val hits = scanLexicon(doc, model.automaton)
-        val webMatches = scanWebOtp(doc)
+        val webMatches = if (doc.hasAt && doc.hasHash) scanWebOtp(doc) else emptyList()
         val candidates = scanCandidates(doc, hits, allowAlpha)
 
         if (candidates.isEmpty()) {
@@ -295,14 +298,116 @@ class Extractor(val model: OtpModel) {
     }
 
     fun extract(text: String, options: Options = Options()): ExtractResult? = analyze(text, options).result
-    fun extractCode(text: String, options: Options = Options()): String? = analyze(text, options).result?.code
+    fun extractCode(text: String, options: Options = Options()): String? {
+        val isHtml = options.format == InputFormat.HTML || (options.format == InputFormat.AUTO && looksLikeHtml(text))
+        val maxLen = options.maxLength ?: if (isHtml) 262144 else 4096
+        if (text.codePointCount(0, text.length) > maxLen) return null
+        val doc = if (isHtml) {
+            val (plain, styles) = streamHtmlToText(text)
+            if (plain.codePointCount(0, plain.length) > 16384) return null
+            canonicalize(plain, model.cann, styles)
+        } else {
+            canonicalize(text, model.cann)
+        }
+        if (doc.cps.isEmpty()) return null
+        var allBare = true
+        for (i in doc.cps.indices) {
+            if (doc.classes[i] != ModelConstants.CC_DIGIT && doc.cps[i] != 32 && doc.cps[i] != 45) { allBare = false; break }
+        }
+        if (allBare) {
+            if (!options.allowBareCode) return null
+            val digits = StringBuilder()
+            var sc0 = 0
+            for (i in doc.cps.indices) {
+                if (doc.classes[i] == ModelConstants.CC_DIGIT) {
+                    val sc = doc.digitScripts[i]
+                    if (sc0 == 0) sc0 = sc else if (sc != sc0) return null
+                    digits.append(doc.cps[i].toChar())
+                }
+            }
+            return if (digits.length in 4..8) digits.toString() else null
+        }
+
+        val allowAlpha = options.alphanumeric ?: model.defaultAlphanumeric
+        if ((!allowAlpha && doc.digitCount < 4) || doc.digitCount == 0) return null
+
+        val hits = scanLexicon(doc, model.automaton)
+        val webMatches = if (doc.hasAt && doc.hasHash) scanWebOtp(doc) else emptyList()
+        val candidates = scanCandidates(doc, hits, allowAlpha)
+        val nCand = candidates.size
+        if (nCand == 0 || nCand > model.thresholds.maxCandidates * 2) return null
+
+        val (vetoes, featMatrix) = computeVetoesAndFeatures(
+            doc, candidates, hits, webMatches, model.sameClauseMaxWidth, model.crossClauseMaxWidth,
+        )
+        val thr = model.thresholds
+        var webCode: String? = null
+        if (webMatches.isNotEmpty()) {
+            val first = webMatches[0].code
+            for (k in 1 until webMatches.size) if (webMatches[k].code != first) return null
+            webCode = first
+        }
+        fun hasAny(tf: IntArray): Boolean =
+            tf[FeatIdx.SAME_STRONG_LR] > 0 || tf[FeatIdx.SAME_SHORT_L] > 0 || tf[FeatIdx.SAME_SHORT_R] > 0 ||
+                tf[FeatIdx.SAME_WEAK_L] > 0 || tf[FeatIdx.SAME_WEAK_R] > 0 || tf[FeatIdx.SAME_AUTH_L] > 0 ||
+                tf[FeatIdx.SAME_AUTH_R] > 0 || tf[FeatIdx.SAME_CHANGE_CONTACT_L] > 0 || tf[FeatIdx.CROSS_STRONG] > 0 ||
+                tf[FeatIdx.CROSS_AUTH] > 0 || tf[FeatIdx.CROSS_REF_LABEL_L] > 0 || tf[FeatIdx.HAS_BRACKET_LABEL_R] > 0 ||
+                tf[FeatIdx.IS_WEBOTP] > 0 || tf[FeatIdx.HAS_BRAND_PREFIX] > 0
+        fun hasAlpha(tf: IntArray): Boolean =
+            tf[FeatIdx.SAME_STRONG_LR] > 0 || tf[FeatIdx.SAME_SHORT_L] > 0 || tf[FeatIdx.SAME_SHORT_R] > 0 ||
+                tf[FeatIdx.SAME_AUTH_L] > 0 || tf[FeatIdx.SAME_AUTH_R] > 0 || tf[FeatIdx.CROSS_STRONG] > 0 ||
+                tf[FeatIdx.HAS_BRACKET_LABEL_R] > 0
+
+        if (nCand == 1) {
+            val c = candidates[0]
+            if (webCode != null) return if (c.code == webCode) webCode else null
+            if (vetoes[0] != 0) return null
+            val tf = featMatrix[0]
+            if (tf[FeatIdx.IS_ALTERNATIVE] == 1 || !hasAny(tf)) return null
+            if (c.isAlphanumeric && !hasAlpha(tf)) return null
+            val lg = model.codeHead.scoreQ10(tf)
+            val acceptT = if (c.isAlphanumeric) thr.acceptLogitAlphaQ10 else thr.acceptLogitQ10
+            return if (lg >= acceptT) c.code else null
+        }
+
+        data class BestEntry(var maxLg: Int, var bestIdx: Int, var anyAlt: Boolean, var isAlpha: Boolean, var minVeto: Int)
+        val bestByCode = LinkedHashMap<String, BestEntry>(nCand)
+        for (idx in 0 until nCand) {
+            val c = candidates[idx]; val v = vetoes[idx]
+            val lg = if (v != 0) Int.MIN_VALUE else model.codeHead.scoreQ10(featMatrix[idx])
+            val alt = featMatrix[idx][FeatIdx.IS_ALTERNATIVE] == 1
+            val prev = bestByCode[c.code]
+            if (prev == null) bestByCode[c.code] = BestEntry(lg, idx, alt, c.isAlphanumeric, v)
+            else {
+                if (lg > prev.maxLg) { prev.maxLg = lg; prev.bestIdx = idx; prev.isAlpha = c.isAlphanumeric }
+                prev.anyAlt = prev.anyAlt || alt
+                prev.minVeto = minOf(prev.minVeto, v)
+            }
+        }
+        if (webCode != null) {
+            if (bestByCode.entries.any { (ck, e) -> ck != webCode && e.minVeto == 0 && e.maxLg >= thr.conflictLogitQ10 }) return null
+            return if (bestByCode.containsKey(webCode)) webCode else null
+        }
+        val ranked = bestByCode.entries.sortedWith(compareByDescending<Map.Entry<String, BestEntry>> { it.value.maxLg }.thenBy { it.value.bestIdx })
+        val topCode = ranked[0].key; val top = ranked[0].value
+        val secondLg = if (ranked.size > 1) ranked[1].value.maxLg else Int.MIN_VALUE
+        if (top.minVeto != 0 || top.anyAlt) return null
+        val tf = featMatrix[top.bestIdx]
+        if (!hasAny(tf)) return null
+        if (top.isAlpha && !hasAlpha(tf)) return null
+        val acceptT = if (top.isAlpha) thr.acceptLogitAlphaQ10 else thr.acceptLogitQ10
+        if (top.maxLg < acceptT) return null
+        if (secondLg >= thr.acceptLogitQ10 || (ranked.size > 1 && top.maxLg == secondLg)) return null
+        if (secondLg >= thr.conflictLogitQ10 || (thr.minMarginQ10 > 0 && secondLg != Int.MIN_VALUE && top.maxLg.toLong() - secondLg.toLong() < thr.minMarginQ10.toLong())) return null
+        return topCode
+    }
     fun extractHtml(html: String, options: Options = Options()): ExtractResult? = extract(html, options.copy(format = InputFormat.HTML))
     fun analyzeHtml(html: String, options: Options = Options()): Analysis = analyze(html, options.copy(format = InputFormat.HTML))
 }
 
 object OtpXtract {
     val shared: Extractor by lazy {
-        Extractor.fromBytes(decodeBase64Chunks(EmbeddedModel.base64Chunks))
+        Extractor.fromBytes(decompressLzss(decodeBase64Chunks(EmbeddedModel.lzBase64Chunks)))
     }
 
     fun extractCode(text: String, options: Options = Options()): String? = shared.extractCode(text, options)

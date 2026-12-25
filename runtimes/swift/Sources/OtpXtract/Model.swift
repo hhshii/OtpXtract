@@ -77,6 +77,34 @@ func decodeBase64(_ s: String) -> [UInt8] {
     return out
 }
 
+func decompressLzss(_ data: [UInt8]) throws -> [UInt8] {
+    guard data.count >= 4 else { throw OtpXtractError.invalidModel("LZSS truncated") }
+    let outLen = Int(readU32(data, 0))
+    var out = [UInt8](repeating: 0, count: outLen)
+    var inp = 4
+    var op = 0
+    while op < outLen {
+        guard inp < data.count else { throw OtpXtractError.invalidModel("LZSS flags truncated") }
+        let flags = data[inp]; inp += 1
+        var bit = 0
+        while bit < 8 && op < outLen {
+            if (flags & UInt8(1 << bit)) == 0 {
+                out[op] = data[inp]; inp += 1; op += 1
+            } else {
+                let tok = Int(data[inp]) | (Int(data[inp + 1]) << 8)
+                inp += 2
+                let dist = (tok >> 4) + 1
+                let mlen = (tok & 0x0F) + 3
+                let src = op - dist
+                for k in 0..<mlen { out[op + k] = out[src + k] }
+                op += mlen
+            }
+            bit += 1
+        }
+    }
+    return out
+}
+
 private let crcTable: [UInt32] = {
     var t = [UInt32](repeating: 0, count: 256)
     for i in 0..<256 {
@@ -136,62 +164,92 @@ final class CannTables: Sendable {
     let asciiWidth: [UInt8]
     let asciiFold: [UInt32]
     let asciiDrop: [Bool]
+    let asciiLut: [UInt32]
 
     init(payload: [UInt8]) throws {
         var off = 0
-        guard off + 2 <= payload.count else { throw OtpXtractError.invalidModel("CANN truncated") }
-        let rangeCount = Int(readU16(payload, off)); off += 2
-        guard off + rangeCount * 8 <= payload.count else { throw OtpXtractError.invalidModel("CANN class truncated") }
+        let plen = payload.count
+        func readUleb() throws -> UInt32 {
+            var v: UInt32 = 0
+            var sh: UInt32 = 0
+            while true {
+                guard off < plen else { throw OtpXtractError.invalidModel("CANN ULEB truncated") }
+                let b = payload[off]; off += 1
+                v |= UInt32(b & 0x7F) << sh
+                if (b & 0x80) == 0 { return v }
+                sh += 7
+            }
+        }
+        func readSleb() throws -> Int32 {
+            let u = try readUleb()
+            return Int32(bitPattern: (u >> 1) ^ (0 &- (u & 1)))
+        }
+
+        let rangeCount = Int(try readUleb())
         var cs = [UInt32](); cs.reserveCapacity(rangeCount)
         var ce = [UInt32](); ce.reserveCapacity(rangeCount)
         var cv = [UInt8](); cv.reserveCapacity(rangeCount)
         var cw = [UInt8](); cw.reserveCapacity(rangeCount)
+        var prev: UInt32 = 0
         for _ in 0..<rangeCount {
-            cs.append(readU24(payload, off))
-            ce.append(readU24(payload, off + 3))
-            cv.append(payload[off + 6])
-            cw.append(payload[off + 7])
-            off += 8
+            let s = prev + (try readUleb())
+            let e = s + (try readUleb())
+            guard off < plen else { throw OtpXtractError.invalidModel("CANN class truncated") }
+            let packed = payload[off]; off += 1
+            cs.append(s); ce.append(e)
+            cv.append(packed >> 2); cw.append(packed & 3)
+            prev = e
         }
 
-        let dropCount = Int(readU16(payload, off)); off += 2
+        let dropCount = Int(try readUleb())
         var ds = [UInt32](); ds.reserveCapacity(dropCount)
         var de = [UInt32](); de.reserveCapacity(dropCount)
+        prev = 0
         for _ in 0..<dropCount {
-            ds.append(readU24(payload, off))
-            de.append(readU24(payload, off + 3))
-            off += 6
+            let s = prev + (try readUleb())
+            let e = s + (try readUleb())
+            ds.append(s); de.append(e)
+            prev = e
         }
 
-        let ndCount = Int(readU16(payload, off)); off += 2
+        let ndCount = Int(try readUleb())
         var nz = [UInt32](); nz.reserveCapacity(ndCount)
         var ns = [UInt8](); ns.reserveCapacity(ndCount)
+        prev = 0
         for _ in 0..<ndCount {
-            nz.append(readU24(payload, off))
-            ns.append(payload[off + 3])
-            off += 4
+            let z = prev + (try readUleb())
+            guard off < plen else { throw OtpXtractError.invalidModel("CANN nd truncated") }
+            let sid = payload[off]; off += 1
+            nz.append(z); ns.append(sid)
+            prev = z
         }
 
-        let frCount = Int(readU16(payload, off)); off += 2
+        let frCount = Int(try readUleb())
         var frs = [UInt32](); frs.reserveCapacity(frCount)
         var fre = [UInt32](); fre.reserveCapacity(frCount)
         var frst = [UInt8](); frst.reserveCapacity(frCount)
         var frd = [Int32](); frd.reserveCapacity(frCount)
+        prev = 0
         for _ in 0..<frCount {
-            frs.append(readU24(payload, off))
-            fre.append(readU24(payload, off + 3))
-            frst.append(payload[off + 6])
-            frd.append(readI32(payload, off + 8))
-            off += 12
+            let s = prev + (try readUleb())
+            let e = s + (try readUleb())
+            guard off < plen else { throw OtpXtractError.invalidModel("CANN foldRun truncated") }
+            let st = payload[off]; off += 1
+            let d = try readSleb()
+            frs.append(s); fre.append(e); frst.append(st); frd.append(d)
+            prev = s
         }
 
-        let fsCount = Int(readU16(payload, off)); off += 2
+        let fsCount = Int(try readUleb())
         var fss = [UInt32](); fss.reserveCapacity(fsCount)
         var fsd = [UInt32](); fsd.reserveCapacity(fsCount)
+        prev = 0
         for _ in 0..<fsCount {
-            fss.append(readU24(payload, off))
-            fsd.append(readU24(payload, off + 3))
-            off += 6
+            let src = prev + (try readUleb())
+            let dd = try readSleb()
+            let dst = UInt32(Int64(src) + Int64(dd))
+            fss.append(src); fsd.append(dst)
+            prev = src
         }
 
         var aClass = [UInt8](repeating: ModelConstants.ccOther, count: 128)
@@ -217,6 +275,20 @@ final class CannTables: Sendable {
                 aWidth[cp] = cw[i]
             }
         }
+        var aLut = [UInt32](repeating: 0, count: 128)
+        for cp in 0..<128 {
+            var kind: UInt32 = 0
+            var f = aFold[cp]
+            var cc = aClass[Int(f)]
+            var w = aWidth[Int(f)]
+            let up: UInt32 = (cp >= 65 && cp <= 90) ? 1 : 0
+            if cp == 0x0D { kind = 4; f = 0x0A; cc = ModelConstants.ccNewline; w = 1 }
+            else if aDrop[cp] { kind = 1 }
+            else if cp == 0x20 || cp == 0x09 || cc == ModelConstants.ccSpace { kind = 2; f = 0x20; cc = ModelConstants.ccSpace; w = 1 }
+            else if cp == 0x0A { kind = 3; f = 0x0A; cc = ModelConstants.ccNewline; w = 1 }
+            else if cp >= 48 && cp <= 57 { kind = 5; f = UInt32(cp); cc = ModelConstants.ccDigit; w = 1 }
+            aLut[cp] = (f & 0xFF) | (UInt32(cc) << 8) | (UInt32(w & 3) << 16) | (up << 18) | (kind << 20)
+        }
 
         self.classStarts = cs; self.classEnds = ce; self.classVals = cv; self.classWidths = cw
         self.dropStarts = ds; self.dropEnds = de
@@ -224,6 +296,7 @@ final class CannTables: Sendable {
         self.foldRunStarts = frs; self.foldRunEnds = fre; self.foldRunStrides = frst; self.foldRunDeltas = frd
         self.foldSingleSrcs = fss; self.foldSingleDsts = fsd
         self.asciiClass = aClass; self.asciiWidth = aWidth; self.asciiFold = aFold; self.asciiDrop = aDrop
+        self.asciiLut = aLut
     }
 
     @inline(__always) func isDrop(_ cp: UInt32) -> Bool {
@@ -240,6 +313,7 @@ final class CannTables: Sendable {
 
     @inline(__always) func ndDigit(_ cp: UInt32) -> (Int, UInt8) {
         if cp >= 48 && cp <= 57 { return (Int(cp - 48), 1) }
+        if cp < 0x0660 { return (-1, 0) }
         if cp >= 0xFF10 && cp <= 0xFF19 { return (Int(cp - 0xFF10), 2) }
         var lo = 0, hi = ndZeros.count - 1
         while lo <= hi {
@@ -325,13 +399,20 @@ final class ACAutomaton: Sendable {
 
         var prevTerm: [UInt8] = []
         for _ in 0..<entryCount {
-            guard off + 8 <= payload.count else { throw OtpXtractError.invalidModel("LEXI entry truncated") }
+            guard off + 3 <= payload.count else { throw OtpXtractError.invalidModel("LEXI entry truncated") }
             let plen = Int(payload[off])
             let slen = Int(payload[off + 1])
-            let cpLen = payload[off + 2]
-            let flags = payload[off + 3]
-            let catMask = readU32(payload, off + 4)
-            off += 8
+            let meta = payload[off + 2]
+            off += 3
+            let flags: UInt8 = (meta & 0x80) != 0 ? 1 : 0
+            let catMask: UInt32
+            if (meta & 0x40) == 0 {
+                catMask = UInt32(1) << UInt32(meta & 0x3F)
+            } else {
+                guard off + 3 <= payload.count else { throw OtpXtractError.invalidModel("LEXI mask truncated") }
+                catMask = readU24(payload, off)
+                off += 3
+            }
             guard plen <= prevTerm.count && off + slen <= payload.count else {
                 throw OtpXtractError.invalidModel("LEXI term bounds")
             }
@@ -341,6 +422,8 @@ final class ACAutomaton: Sendable {
             if slen > 0 { term.append(contentsOf: payload[off..<(off + slen)]) }
             off += slen
             prevTerm = term
+            var cpLen: UInt8 = 0
+            for b in term { if (b & 0xC0) != 0x80 { cpLen &+= 1 } }
 
             var state = 0
             for b in term {
@@ -539,19 +622,27 @@ final class TreeHead: Sendable {
 
     func scoreQ10(_ features: [UInt8]) -> Int32 {
         var total = baseLogitQ10
-        for root32 in treeOffsets {
-            let root = Int(root32)
-            var node = root
-            while true {
-                let fi = featIdx[node]
-                if fi == 0xFF {
-                    total &+= rightOrLeaf[node]
-                    break
-                }
-                if features[Int(fi)] <= threshold[node] {
-                    node += 1
-                } else {
-                    node = root + Int(rightOrLeaf[node])
+        features.withUnsafeBufferPointer { fBuf in
+            featIdx.withUnsafeBufferPointer { fiBuf in
+                threshold.withUnsafeBufferPointer { thBuf in
+                    rightOrLeaf.withUnsafeBufferPointer { rolBuf in
+                        for root32 in treeOffsets {
+                            let root = Int(root32)
+                            var node = root
+                            while true {
+                                let fi = fiBuf[node]
+                                if fi == 0xFF {
+                                    total &+= rolBuf[node]
+                                    break
+                                }
+                                if fBuf[Int(fi)] <= thBuf[node] {
+                                    node &+= 1
+                                } else {
+                                    node = root &+ Int(rolBuf[node])
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -648,17 +739,16 @@ public final class OtpModel: Sendable {
             var thr: [UInt8] = []
             var rol: [Int32] = []
             for _ in 0..<treeCount {
-                let nodeCount = Int(readU16(treeBuf, toff)); toff += 2
+                let nodeCount = Int(treeBuf[toff]); toff += 1
                 tOffsets.append(Int32(fIdx.count))
                 for _ in 0..<nodeCount {
                     let fi = treeBuf[toff]
-                    let th = treeBuf[toff + 1]
                     if fi == 0xFF {
-                        fIdx.append(0xFF); thr.append(0); rol.append(Int32(readI16(treeBuf, toff + 2)))
+                        fIdx.append(0xFF); thr.append(0); rol.append(Int32(readI16(treeBuf, toff + 1)))
                     } else {
-                        fIdx.append(fi); thr.append(th); rol.append(Int32(readU16(treeBuf, toff + 2)))
+                        fIdx.append(fi); thr.append(treeBuf[toff + 1]); rol.append(Int32(treeBuf[toff + 2]))
                     }
-                    toff += 4
+                    toff += 3
                 }
             }
             if headId == 0 {

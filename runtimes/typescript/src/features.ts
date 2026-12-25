@@ -113,10 +113,13 @@ export const F_HTML_PROMINENCE = 45;
 export const F_HTML_IN_LINK = 46;
 export const F_IS_SENDER_HEADER = 47;
 
-const PURE_SEP_CPS = new Set([
-  32, 9, 10, 40, 91, 34, 39, 35, 61, 45, 58,
-  0x2014, 0x3010, 0x300c, 0x300e, 0xff1a,
-]);
+function isPureSep(cp: number): boolean {
+  return (
+    cp === 32 || cp === 9 || cp === 10 || cp === 40 || cp === 91 || cp === 34 || cp === 39 ||
+    cp === 35 || cp === 61 || cp === 45 || cp === 58 ||
+    cp === 0x2014 || cp === 0x3010 || cp === 0x300c || cp === 0x300e || cp === 0xff1a
+  );
+}
 
 function widthDist(doc: CanonDoc, a: number, b: number): number {
   return b <= a ? 0 : doc.prefixWidth[b] - doc.prefixWidth[a];
@@ -129,7 +132,7 @@ function closeness(wDist: number, maxWidth: number): number {
 
 function allPureSep(doc: CanonDoc, s: number, e: number): boolean {
   const cps = doc.cps;
-  for (let k = s; k < e; k++) if (!PURE_SEP_CPS.has(cps[k])) return false;
+  for (let k = s; k < e; k++) if (!isPureSep(cps[k])) return false;
   return true;
 }
 
@@ -215,8 +218,8 @@ function computeCrossRightEnd(doc: CanonDoc, candEnd: number, nextBound: number,
 
 function isConnectorBetween(doc: CanonDoc, s: number, e: number, copulaSpans: Array<[number, number]>): boolean {
   const cps = doc.cps;
-  while (s < e && PURE_SEP_CPS.has(cps[s])) s++;
-  while (e > s && PURE_SEP_CPS.has(cps[e - 1])) e--;
+  while (s < e && isPureSep(cps[s])) s++;
+  while (e > s && isPureSep(cps[e - 1])) e--;
   if (s >= e) return true;
   for (let i = 0; i < copulaSpans.length; i++) {
     if (copulaSpans[i][0] === s && copulaSpans[i][1] === e) return true;
@@ -331,7 +334,7 @@ export function computeVetoesAndFeatures(
     if (h.catId === CAT_COPULA) copulaSpans.push([h.startCp, h.endCp]);
     else if (h.catId === CAT_ALTERNATIVE) altSpans.push([h.startCp, h.endCp]);
   }
-  const webCodes = new Set(webMatches.map((w) => w.code));
+  const webCodes = webMatches.length > 0 ? new Set(webMatches.map((w) => w.code)) : null;
 
   const leftStarts = new Int32Array(candCount);
   const rightEnds = new Int32Array(candCount);
@@ -448,8 +451,11 @@ export function computeVetoesAndFeatures(
   }
 
   // Pass 2: 48-dim u8 features
-  const valueCounts = new Map<string, number>();
-  for (const c of candidates) valueCounts.set(c.code, (valueCounts.get(c.code) ?? 0) + 1);
+  let valueCounts: Map<string, number> | null = null;
+  if (candCount > 1) {
+    valueCounts = new Map<string, number>();
+    for (const c of candidates) valueCounts.set(c.code, (valueCounts.get(c.code) ?? 0) + 1);
+  }
 
   const isTldHit = (h: LexiconHit): boolean =>
     h.startCp >= 2 && doc.cps[h.startCp - 1] === 46 &&
@@ -474,8 +480,8 @@ export function computeVetoesAndFeatures(
     f[F_IS_SIX_DIGITS] = !cand.isAlphanumeric && cand.code.length === 6 ? 1 : 0;
     f[F_IS_GROUPED] = cand.isGrouped ? 1 : 0;
     f[F_CANDIDATE_COUNT] = Math.min(8, candCount);
-    f[F_IS_REPEATED] = (valueCounts.get(cand.code) ?? 0) > 1 ? 1 : 0;
-    f[F_IS_WEBOTP] = webCodes.has(cand.code) ? 1 : 0;
+    f[F_IS_REPEATED] = valueCounts !== null && (valueCounts.get(cand.code) ?? 0) > 1 ? 1 : 0;
+    f[F_IS_WEBOTP] = webCodes !== null && webCodes.has(cand.code) ? 1 : 0;
     f[F_HAS_BRAND_PREFIX] = cand.brandPrefix !== null ? 1 : 0;
     f[F_IS_FIRST_CLAUSE] = ls === 0 ? 1 : 0;
 

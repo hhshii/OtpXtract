@@ -267,7 +267,7 @@ func computeVetoesAndFeatures(
         if h.catId == ModelConstants.catCopula { copulaSpans.append((h.startCp, h.endCp)) }
         else if h.catId == ModelConstants.catAlternative { altSpans.append((h.startCp, h.endCp)) }
     }
-    let webCodes = Set(webMatches.map(\.code))
+    let webCodes: Set<String> = webMatches.isEmpty ? [] : Set(webMatches.map(\.code))
 
     var leftStarts = [Int](repeating: 0, count: candCount)
     var rightEnds = [Int](repeating: 0, count: candCount)

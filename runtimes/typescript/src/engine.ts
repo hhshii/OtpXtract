@@ -1,22 +1,9 @@
 // OtpXtract Engine: layered public API (extractCode / extract / analyze + HTML + safe LLM escalation).
 
 import { CanonDoc, canonicalize, streamHtmlToText } from "./canon.js";
+import { extractCodeFromDoc, hasAlphaOtpEvidence, hasAnyOtpEvidence } from "./core.js";
 import {
-  F_CROSS_AUTH,
-  F_CROSS_REF_LABEL_L,
-  F_CROSS_STRONG,
-  F_HAS_BRACKET_LABEL_R,
-  F_HAS_BRAND_PREFIX,
   F_IS_ALTERNATIVE,
-  F_IS_WEBOTP,
-  F_SAME_AUTH_L,
-  F_SAME_AUTH_R,
-  F_SAME_CHANGE_CONTACT_L,
-  F_SAME_SHORT_L,
-  F_SAME_SHORT_R,
-  F_SAME_STRONG_LR,
-  F_SAME_WEAK_L,
-  F_SAME_WEAK_R,
   VETO_NAMES,
   computeVetoesAndFeatures,
 } from "./features.js";
@@ -27,9 +14,10 @@ import {
   CC_OTHER_LETTER,
   OtpModel,
   decodeBase64,
+  decompressLzss,
   loadModel,
 } from "./model.js";
-import { MODEL_BASE64 } from "./model.gen.js";
+import { MODEL_LZ_BASE64 } from "./model.gen.js";
 import { Candidate, LexiconHit, WebOtpMatch, scanCandidates, scanLexicon, scanWebOtp } from "./scanner.js";
 import { extractDomain, extractExpiresIn, extractIntent, extractProvider } from "./structured.js";
 
@@ -226,8 +214,12 @@ export class Extractor {
     }
 
     const allowAlpha = opts.alphanumeric === undefined ? this.model.defaultAlphanumeric : opts.alphanumeric;
+    if ((!allowAlpha && doc.digitCount < 4) || doc.digitCount === 0) {
+      return this.makeAnalysis("reject", null, null, 0, [], ["no_candidates"], null);
+    }
+
     const hits = scanLexicon(doc, this.model.automaton);
-    const webMatches = scanWebOtp(doc);
+    const webMatches = doc.hasAt && doc.hasHash ? scanWebOtp(doc) : [];
     const candidates = scanCandidates(doc, hits, allowAlpha);
 
     if (candidates.length === 0) {
@@ -319,24 +311,12 @@ export class Extractor {
     }
 
     const tf = featMatrix[top.bestIdx];
-    const hasAnyEvidence =
-      tf[F_SAME_STRONG_LR] > 0 || tf[F_SAME_SHORT_L] > 0 || tf[F_SAME_SHORT_R] > 0 ||
-      tf[F_SAME_WEAK_L] > 0 || tf[F_SAME_WEAK_R] > 0 || tf[F_SAME_AUTH_L] > 0 ||
-      tf[F_SAME_AUTH_R] > 0 || tf[F_SAME_CHANGE_CONTACT_L] > 0 || tf[F_CROSS_STRONG] > 0 ||
-      tf[F_CROSS_AUTH] > 0 || tf[F_CROSS_REF_LABEL_L] > 0 || tf[F_HAS_BRACKET_LABEL_R] > 0 ||
-      tf[F_IS_WEBOTP] > 0 || tf[F_HAS_BRAND_PREFIX] > 0;
-    if (!hasAnyEvidence) {
+    if (!hasAnyOtpEvidence(tf)) {
       return this.makeAnalysis("reject", null, null, 0, candAnalyses, ["no_otp_evidence"], null);
     }
 
-    if (top.isAlpha) {
-      const hasAlphaEvidence =
-        tf[F_SAME_STRONG_LR] > 0 || tf[F_SAME_SHORT_L] > 0 || tf[F_SAME_SHORT_R] > 0 ||
-        tf[F_SAME_AUTH_L] > 0 || tf[F_SAME_AUTH_R] > 0 || tf[F_CROSS_STRONG] > 0 ||
-        tf[F_HAS_BRACKET_LABEL_R] > 0;
-      if (!hasAlphaEvidence) {
-        return this.makeAnalysis("reject", null, null, 0, candAnalyses, ["insufficient_alpha_evidence"], null);
-      }
+    if (top.isAlpha && !hasAlphaOtpEvidence(tf)) {
+      return this.makeAnalysis("reject", null, null, 0, candAnalyses, ["insufficient_alpha_evidence"], null);
     }
 
     const acceptT = top.isAlpha ? thr.acceptLogitAlphaQ10 : thr.acceptLogitQ10;
@@ -401,7 +381,20 @@ export class Extractor {
   }
 
   extractCode(text: string, options?: Options): string | null {
-    return this.analyze(text, options).result?.code ?? null;
+    const opts = options ?? {};
+    const fmt = opts.format ?? "text";
+    const isHtml = fmt === "html" || (fmt === "auto" && looksLikeHtml(text));
+    const maxLen = opts.maxLength ?? (isHtml ? 262144 : 4096);
+    if (text.length > maxLen) return null;
+    let doc: CanonDoc;
+    if (isHtml) {
+      const { text: plain, styles } = streamHtmlToText(text);
+      if (plain.length > 16384) return null;
+      doc = canonicalize(plain, this.model.cann, styles);
+    } else {
+      doc = canonicalize(text, this.model.cann);
+    }
+    return extractCodeFromDoc(doc, this.model, Boolean(opts.allowBareCode), opts.alphanumeric);
   }
 
   extractHtml(html: string, options?: Options): ExtractResult | null {
@@ -417,7 +410,7 @@ let defaultInst: Extractor | null = null;
 
 export function getDefaultExtractor(): Extractor {
   if (!defaultInst) {
-    defaultInst = Extractor.fromBytes(decodeBase64(MODEL_BASE64));
+    defaultInst = Extractor.fromBytes(decompressLzss(decodeBase64(MODEL_LZ_BASE64)));
   }
   return defaultInst;
 }

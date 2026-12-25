@@ -233,8 +233,12 @@ class Extractor:
 
         allow_alpha = self.model.default_alphanumeric if opts.alphanumeric is None else opts.alphanumeric
 
+        # Fast-reject when no numeric/alphanumeric candidate can possibly exist
+        if (not allow_alpha and doc.digit_count < 4) or doc.digit_count == 0:
+            return Analysis("reject", None, None, 0.0, (), ("no_candidates",), None)
+
         hits = scan_lexicon(doc, self.model.automaton)
-        web_matches = scan_webotp(doc)
+        web_matches = scan_webotp(doc) if (doc.has_at and doc.has_hash) else []
         candidates = scan_candidates(doc, hits, allow_alphanumeric=allow_alpha)
 
         if not candidates:
@@ -403,8 +407,102 @@ class Extractor:
         return self.analyze(text, options).result
 
     def extract_code(self, text: str, options: Optional[Options] = None) -> Optional[str]:
-        res = self.analyze(text, options).result
-        return res.code if res is not None else None
+        opts = options or Options()
+        is_html = opts.format == "html" or (opts.format == "auto" and _looks_like_html(text))
+        max_len = opts.max_length if opts.max_length is not None else (262144 if is_html else 4096)
+        if len(text) > max_len:
+            return None
+        if is_html:
+            plain, styles = stream_html_to_text(text)
+            if len(plain) > 16384:
+                return None
+            doc = canonicalize(plain, self.model.cann, styles)
+        else:
+            doc = canonicalize(text, self.model.cann)
+        if not doc.cps:
+            return None
+        all_bare = True
+        for cp, cc in zip(doc.cps, doc.classes):
+            if cc != CC_DIGIT and cp != 32 and cp != 45:
+                all_bare = False
+                break
+        if all_bare:
+            if not opts.allow_bare_code:
+                return None
+            digits = "".join(chr(cp) for cp, cc in zip(doc.cps, doc.classes) if cc == CC_DIGIT)
+            scripts = {s for s, cc in zip(doc.digit_scripts, doc.classes) if cc == CC_DIGIT}
+            return digits if len(scripts) == 1 and 4 <= len(digits) <= 8 else None
+
+        allow_alpha = self.model.default_alphanumeric if opts.alphanumeric is None else opts.alphanumeric
+        if (not allow_alpha and doc.digit_count < 4) or doc.digit_count == 0:
+            return None
+
+        hits = scan_lexicon(doc, self.model.automaton)
+        web_matches = scan_webotp(doc) if (doc.has_at and doc.has_hash) else []
+        candidates = scan_candidates(doc, hits, allow_alphanumeric=allow_alpha)
+        if not candidates or len(candidates) > self.model.thresholds.max_candidates * 2:
+            return None
+
+        vetoes, feat_matrix = compute_vetoes_and_features(
+            doc, candidates, hits, web_matches,
+            same_clause_max_w=self.model.same_clause_max_width,
+            cross_clause_max_w=self.model.cross_clause_max_width,
+        )
+        head = self.model.code_head
+        logits = [INT32_MIN if vetoes[i] != 0 else head.score_q10(feat_matrix[i]) for i in range(len(candidates))]
+        web_codes = sorted({w.code for w in web_matches}) if web_matches else []
+        if len(web_codes) > 1:
+            return None
+
+        best_by_code: Dict[str, Tuple[int, int, bool, bool, int]] = {}
+        for idx, cand in enumerate(candidates):
+            lg = logits[idx]
+            alt = feat_matrix[idx][F_IS_ALTERNATIVE] == 1
+            v = vetoes[idx]
+            prev = best_by_code.get(cand.code)
+            if prev is None:
+                best_by_code[cand.code] = (lg, idx, alt, cand.is_alphanumeric, v)
+            else:
+                p_lg, p_idx, p_alt, p_alpha, p_v = prev
+                if lg > p_lg:
+                    best_by_code[cand.code] = (lg, idx, p_alt or alt, cand.is_alphanumeric, min(p_v, v))
+                else:
+                    best_by_code[cand.code] = (p_lg, p_idx, p_alt or alt, p_alpha, min(p_v, v))
+
+        thr = self.model.thresholds
+        if len(web_codes) == 1:
+            wcode = web_codes[0]
+            for code_k, (lg, _, _, _, v) in best_by_code.items():
+                if code_k != wcode and v == 0 and lg >= thr.conflict_logit_q10:
+                    return None
+            return wcode if wcode in best_by_code else None
+
+        ranked = sorted(best_by_code.items(), key=lambda kv: (-kv[1][0], kv[1][1]))
+        top_code, (top_lg, top_idx, top_alt, top_alpha, top_v) = ranked[0]
+        second_lg = ranked[1][1][0] if len(ranked) > 1 else INT32_MIN
+        if top_v != 0 or top_alt:
+            return None
+        tf = feat_matrix[top_idx]
+        if not (
+            tf[F_SAME_STRONG_LR] or tf[F_SAME_SHORT_L] or tf[F_SAME_SHORT_R]
+            or tf[F_SAME_WEAK_L] or tf[F_SAME_WEAK_R] or tf[F_SAME_AUTH_L] or tf[F_SAME_AUTH_R]
+            or tf[F_SAME_CHANGE_CONTACT_L] or tf[F_CROSS_STRONG] or tf[F_CROSS_AUTH]
+            or tf[F_CROSS_REF_LABEL_L] or tf[F_HAS_BRACKET_LABEL_R] or tf[F_IS_WEBOTP] or tf[F_HAS_BRAND_PREFIX]
+        ):
+            return None
+        if top_alpha and not (
+            tf[F_SAME_STRONG_LR] or tf[F_SAME_SHORT_L] or tf[F_SAME_SHORT_R]
+            or tf[F_SAME_AUTH_L] or tf[F_SAME_AUTH_R] or tf[F_CROSS_STRONG] or tf[F_HAS_BRACKET_LABEL_R]
+        ):
+            return None
+        accept_t = thr.accept_logit_alpha_q10 if top_alpha else thr.accept_logit_q10
+        if top_lg < accept_t:
+            return None
+        if second_lg >= thr.accept_logit_q10 or (len(ranked) > 1 and top_lg == second_lg):
+            return None
+        if second_lg >= thr.conflict_logit_q10 or (thr.min_margin_q10 > 0 and second_lg != INT32_MIN and top_lg - second_lg < thr.min_margin_q10):
+            return None
+        return top_code
 
     def extract_html(self, html: str, options: Optional[Options] = None) -> Optional[ExtractResult]:
         base = options or Options()

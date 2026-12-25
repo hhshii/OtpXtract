@@ -76,6 +76,30 @@ export function decodeBase64(b64: string): Uint8Array {
   return out;
 }
 
+export function decompressLzss(data: Uint8Array): Uint8Array {
+  if (data.length < 4) throw new Error("LZSS truncated");
+  const outLen = u32(data, 0);
+  const out = new Uint8Array(outLen);
+  let inp = 4, op = 0;
+  while (op < outLen) {
+    const flags = data[inp++];
+    for (let bit = 0; bit < 8 && op < outLen; bit++) {
+      if ((flags & (1 << bit)) === 0) {
+        out[op++] = data[inp++];
+      } else {
+        const tok = data[inp] | (data[inp + 1] << 8);
+        inp += 2;
+        const dist = (tok >> 4) + 1;
+        const mlen = (tok & 0x0f) + 3;
+        const src = op - dist;
+        for (let k = 0; k < mlen; k++) out[op + k] = out[src + k];
+        op += mlen;
+      }
+    }
+  }
+  return out;
+}
+
 // IEEE CRC-32
 const CRC_TABLE = new Uint32Array(256);
 for (let i = 0; i < 256; i++) {
@@ -132,60 +156,93 @@ export class CannTables {
   readonly asciiWidth = new Uint8Array(128);
   readonly asciiFold = new Int32Array(128);
   readonly asciiDrop = new Uint8Array(128);
+  // Packed per-ASCII fast entry:
+  // bits 0..7: folded cp | bits 8..15: charClass | bits 16..17: width | bit 18: isUpper | bits 20..22: kind
+  // kind: 0=normal, 1=drop, 2=space, 3=newline, 4=cr, 5=digit
+  readonly asciiLut = new Uint32Array(128);
 
   constructor(payload: Uint8Array) {
     let off = 0;
-    const rangeCount = u16(payload, off); off += 2;
+    const readUleb = (): number => {
+      let v = 0, sh = 0;
+      while (true) {
+        const b = payload[off++];
+        v |= (b & 0x7f) << sh;
+        if ((b & 0x80) === 0) return v >>> 0;
+        sh += 7;
+      }
+    };
+    const readSleb = (): number => {
+      const u = readUleb();
+      return (u >>> 1) ^ -(u & 1);
+    };
+
+    const rangeCount = readUleb();
     this.classStarts = new Int32Array(rangeCount);
     this.classEnds = new Int32Array(rangeCount);
     this.classVals = new Uint8Array(rangeCount);
     this.classWidths = new Uint8Array(rangeCount);
+    let prev = 0;
     for (let i = 0; i < rangeCount; i++) {
-      this.classStarts[i] = u24(payload, off);
-      this.classEnds[i] = u24(payload, off + 3);
-      this.classVals[i] = payload[off + 6];
-      this.classWidths[i] = payload[off + 7];
-      off += 8;
+      const s = prev + readUleb();
+      const e = s + readUleb();
+      const cw = payload[off++];
+      this.classStarts[i] = s;
+      this.classEnds[i] = e;
+      this.classVals[i] = cw >> 2;
+      this.classWidths[i] = cw & 3;
+      prev = e;
     }
 
-    const dropCount = u16(payload, off); off += 2;
+    const dropCount = readUleb();
     this.dropStarts = new Int32Array(dropCount);
     this.dropEnds = new Int32Array(dropCount);
+    prev = 0;
     for (let i = 0; i < dropCount; i++) {
-      this.dropStarts[i] = u24(payload, off);
-      this.dropEnds[i] = u24(payload, off + 3);
-      off += 6;
+      const s = prev + readUleb();
+      const e = s + readUleb();
+      this.dropStarts[i] = s;
+      this.dropEnds[i] = e;
+      prev = e;
     }
 
-    const ndCount = u16(payload, off); off += 2;
+    const ndCount = readUleb();
     this.ndZeros = new Int32Array(ndCount);
     this.ndScripts = new Uint8Array(ndCount);
+    prev = 0;
     for (let i = 0; i < ndCount; i++) {
-      this.ndZeros[i] = u24(payload, off);
-      this.ndScripts[i] = payload[off + 3];
-      off += 4;
+      const z = prev + readUleb();
+      this.ndZeros[i] = z;
+      this.ndScripts[i] = payload[off++];
+      prev = z;
     }
 
-    const frCount = u16(payload, off); off += 2;
+    const frCount = readUleb();
     this.foldRunStarts = new Int32Array(frCount);
     this.foldRunEnds = new Int32Array(frCount);
     this.foldRunStrides = new Uint8Array(frCount);
     this.foldRunDeltas = new Int32Array(frCount);
+    prev = 0;
     for (let i = 0; i < frCount; i++) {
-      this.foldRunStarts[i] = u24(payload, off);
-      this.foldRunEnds[i] = u24(payload, off + 3);
-      this.foldRunStrides[i] = payload[off + 6];
-      this.foldRunDeltas[i] = i32(payload, off + 8);
-      off += 12;
+      const s = prev + readUleb();
+      const e = s + readUleb();
+      this.foldRunStarts[i] = s;
+      this.foldRunEnds[i] = e;
+      this.foldRunStrides[i] = payload[off++];
+      this.foldRunDeltas[i] = readSleb();
+      prev = s;
     }
 
-    const fsCount = u16(payload, off); off += 2;
+    const fsCount = readUleb();
     this.foldSingleSrcs = new Int32Array(fsCount);
     this.foldSingleDsts = new Int32Array(fsCount);
+    prev = 0;
     for (let i = 0; i < fsCount; i++) {
-      this.foldSingleSrcs[i] = u24(payload, off);
-      this.foldSingleDsts[i] = u24(payload, off + 3);
-      off += 6;
+      const src = prev + readUleb();
+      const dst = src + readSleb();
+      this.foldSingleSrcs[i] = src;
+      this.foldSingleDsts[i] = dst;
+      prev = src;
     }
 
     this.asciiWidth.fill(1);
@@ -213,6 +270,16 @@ export class CannTables {
         this.asciiWidth[cp] = w;
       }
     }
+    for (let cp = 0; cp < 128; cp++) {
+      let kind = 0, f = this.asciiFold[cp], cc = this.asciiClass[f], w = this.asciiWidth[f];
+      const up = cp >= 65 && cp <= 90 ? 1 : 0;
+      if (cp === 0x0d) { kind = 4; f = 0x0a; cc = CC_NEWLINE; w = 1; }
+      else if (this.asciiDrop[cp]) { kind = 1; }
+      else if (cp === 0x20 || cp === 0x09 || cc === CC_SPACE) { kind = 2; f = 0x20; cc = CC_SPACE; w = 1; }
+      else if (cp === 0x0a) { kind = 3; f = 0x0a; cc = CC_NEWLINE; w = 1; }
+      else if (cp >= 48 && cp <= 57) { kind = 5; f = cp; cc = CC_DIGIT; w = 1; }
+      this.asciiLut[cp] = (f & 0xff) | ((cc & 0xff) << 8) | ((w & 3) << 16) | (up << 18) | (kind << 20);
+    }
   }
 
   isDrop(cp: number): boolean {
@@ -231,6 +298,7 @@ export class CannTables {
   // Returns (digit << 8) | scriptId, or -1 if non-digit
   ndDigitPacked(cp: number): number {
     if (cp >= 48 && cp <= 57) return ((cp - 48) << 8) | 1;
+    if (cp < 0x0660) return -1;
     if (cp >= 0xff10 && cp <= 0xff19) return ((cp - 0xff10) << 8) | 2;
     const zeros = this.ndZeros;
     let lo = 0, hi = zeros.length - 1;
@@ -319,15 +387,23 @@ export class ACAutomaton {
     for (let e = 0; e < entryCount; e++) {
       const plen = payload[off];
       const slen = payload[off + 1];
-      const cpLen = payload[off + 2];
-      const flags = payload[off + 3];
-      const catMask = u32(payload, off + 4);
-      off += 8;
+      const meta = payload[off + 2];
+      off += 3;
+      const flags = (meta & 0x80) !== 0 ? 1 : 0;
+      let catMask: number;
+      if ((meta & 0x40) === 0) {
+        catMask = (1 << (meta & 0x3f)) >>> 0;
+      } else {
+        catMask = u24(payload, off);
+        off += 3;
+      }
       const term = new Uint8Array(plen + slen);
       if (plen > 0) term.set(prevTerm.subarray(0, plen), 0);
       term.set(payload.subarray(off, off + slen), plen);
       off += slen;
       prevTerm = term;
+      let cpLen = 0;
+      for (let i = 0; i < term.length; i++) if ((term[i] & 0xc0) !== 0x80) cpLen++;
 
       let state = 0;
       for (let i = 0; i < term.length; i++) {
@@ -636,21 +712,20 @@ export function loadModel(data: Uint8Array): OtpModel {
     const threshold: number[] = [];
     const rightOrLeaf: number[] = [];
     for (let t = 0; t < treeCount; t++) {
-      const nodeCount = u16(treeBuf, toff); toff += 2;
+      const nodeCount = treeBuf[toff++];
       treeOffsets.push(featIdx.length);
       for (let li = 0; li < nodeCount; li++) {
         const fi = treeBuf[toff];
-        const thr = treeBuf[toff + 1];
         if (fi === 0xff) {
           featIdx.push(0xff);
           threshold.push(0);
-          rightOrLeaf.push(i16(treeBuf, toff + 2));
+          rightOrLeaf.push(i16(treeBuf, toff + 1));
         } else {
           featIdx.push(fi);
-          threshold.push(thr);
-          rightOrLeaf.push(u16(treeBuf, toff + 2));
+          threshold.push(treeBuf[toff + 1]);
+          rightOrLeaf.push(treeBuf[toff + 2]);
         }
-        toff += 4;
+        toff += 3;
       }
     }
     if (headId === 0) {

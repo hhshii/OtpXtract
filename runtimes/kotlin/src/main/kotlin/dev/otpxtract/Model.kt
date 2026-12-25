@@ -78,6 +78,33 @@ internal fun decodeBase64Chunks(chunks: Array<String>): ByteArray {
     return out
 }
 
+internal fun decompressLzss(data: ByteArray): ByteArray {
+    require(data.size >= 4) { "LZSS truncated" }
+    val outLen = u32(data, 0).toInt()
+    val out = ByteArray(outLen)
+    var inp = 4
+    var op = 0
+    while (op < outLen) {
+        val flags = data[inp++].toInt() and 0xFF
+        var bit = 0
+        while (bit < 8 && op < outLen) {
+            if ((flags and (1 shl bit)) == 0) {
+                out[op++] = data[inp++]
+            } else {
+                val tok = (data[inp].toInt() and 0xFF) or ((data[inp + 1].toInt() and 0xFF) shl 8)
+                inp += 2
+                val dist = (tok ushr 4) + 1
+                val mlen = (tok and 0x0F) + 3
+                val src = op - dist
+                for (k in 0 until mlen) out[op + k] = out[src + k]
+                op += mlen
+            }
+            bit++
+        }
+    }
+    return out
+}
+
 private val CRC_TABLE = IntArray(256) { i ->
     var c = i
     repeat(8) {
@@ -121,60 +148,84 @@ internal class CannTables(payload: ByteArray) {
     private val asciiWidth = IntArray(128) { 1 }
     private val asciiFold = IntArray(128) { cp -> if (cp in 65..90) cp + 32 else cp }
     private val asciiDrop = BooleanArray(128)
+    val asciiLut = IntArray(128)
 
     init {
         var off = 0
-        val rangeCount = u16(payload, off); off += 2
+        fun readUleb(): Int {
+            var v = 0; var sh = 0
+            while (true) {
+                val b = u8(payload, off++)
+                v = v or ((b and 0x7F) shl sh)
+                if ((b and 0x80) == 0) return v
+                sh += 7
+            }
+        }
+        fun readSleb(): Int {
+            val u = readUleb()
+            return (u ushr 1) xor -(u and 1)
+        }
+
+        val rangeCount = readUleb()
         classStarts = IntArray(rangeCount)
         classEnds = IntArray(rangeCount)
         classVals = IntArray(rangeCount)
         classWidths = IntArray(rangeCount)
+        var prev = 0
         for (i in 0 until rangeCount) {
-            classStarts[i] = u24(payload, off)
-            classEnds[i] = u24(payload, off + 3)
-            classVals[i] = u8(payload, off + 6)
-            classWidths[i] = u8(payload, off + 7)
-            off += 8
+            val s = prev + readUleb()
+            val e = s + readUleb()
+            val cw = u8(payload, off++)
+            classStarts[i] = s; classEnds[i] = e
+            classVals[i] = cw ushr 2; classWidths[i] = cw and 3
+            prev = e
         }
 
-        val dropCount = u16(payload, off); off += 2
+        val dropCount = readUleb()
         dropStarts = IntArray(dropCount)
         dropEnds = IntArray(dropCount)
+        prev = 0
         for (i in 0 until dropCount) {
-            dropStarts[i] = u24(payload, off)
-            dropEnds[i] = u24(payload, off + 3)
-            off += 6
+            val s = prev + readUleb()
+            val e = s + readUleb()
+            dropStarts[i] = s; dropEnds[i] = e
+            prev = e
         }
 
-        val ndCount = u16(payload, off); off += 2
+        val ndCount = readUleb()
         ndZeros = IntArray(ndCount)
         ndScripts = IntArray(ndCount)
+        prev = 0
         for (i in 0 until ndCount) {
-            ndZeros[i] = u24(payload, off)
-            ndScripts[i] = u8(payload, off + 3)
-            off += 4
+            val z = prev + readUleb()
+            ndZeros[i] = z; ndScripts[i] = u8(payload, off++)
+            prev = z
         }
 
-        val frCount = u16(payload, off); off += 2
+        val frCount = readUleb()
         foldRunStarts = IntArray(frCount)
         foldRunEnds = IntArray(frCount)
         foldRunStrides = IntArray(frCount)
         foldRunDeltas = IntArray(frCount)
+        prev = 0
         for (i in 0 until frCount) {
-            foldRunStarts[i] = u24(payload, off)
-            foldRunEnds[i] = u24(payload, off + 3)
-            foldRunStrides[i] = u8(payload, off + 6)
-            foldRunDeltas[i] = i32(payload, off + 8)
-            off += 12
+            val s = prev + readUleb()
+            val e = s + readUleb()
+            foldRunStarts[i] = s; foldRunEnds[i] = e
+            foldRunStrides[i] = u8(payload, off++)
+            foldRunDeltas[i] = readSleb()
+            prev = s
         }
 
-        val fsCount = u16(payload, off); off += 2
+        val fsCount = readUleb()
         foldSingleSrcs = IntArray(fsCount)
         foldSingleDsts = IntArray(fsCount)
+        prev = 0
         for (i in 0 until fsCount) {
-            foldSingleSrcs[i] = u24(payload, off)
-            foldSingleDsts[i] = u24(payload, off + 3)
-            off += 6
+            val src = prev + readUleb()
+            val dst = src + readSleb()
+            foldSingleSrcs[i] = src; foldSingleDsts[i] = dst
+            prev = src
         }
 
         for (i in 0 until dropCount) {
@@ -193,6 +244,18 @@ internal class CannTables(payload: ByteArray) {
                 asciiWidth[cp] = classWidths[i]
             }
         }
+        for (cp in 0 until 128) {
+            var kind = 0; var f = asciiFold[cp]; var cc = asciiClass[f]; var w = asciiWidth[f]
+            val up = if (cp in 65..90) 1 else 0
+            when {
+                cp == 0x0D -> { kind = 4; f = 0x0A; cc = ModelConstants.CC_NEWLINE; w = 1 }
+                asciiDrop[cp] -> { kind = 1 }
+                cp == 0x20 || cp == 0x09 || cc == ModelConstants.CC_SPACE -> { kind = 2; f = 0x20; cc = ModelConstants.CC_SPACE; w = 1 }
+                cp == 0x0A -> { kind = 3; f = 0x0A; cc = ModelConstants.CC_NEWLINE; w = 1 }
+                cp in 48..57 -> { kind = 5; f = cp; cc = ModelConstants.CC_DIGIT; w = 1 }
+            }
+            asciiLut[cp] = (f and 0xFF) or ((cc and 0xFF) shl 8) or ((w and 3) shl 16) or (up shl 18) or (kind shl 20)
+        }
     }
 
     fun isDrop(cp: Int): Boolean {
@@ -209,6 +272,7 @@ internal class CannTables(payload: ByteArray) {
 
     fun ndDigitPacked(cp: Int): Int {
         if (cp in 48..57) return ((cp - 48) shl 8) or 1
+        if (cp < 0x0660) return -1
         if (cp in 0xFF10..0xFF19) return ((cp - 0xFF10) shl 8) or 2
         var lo = 0; var hi = ndZeros.size - 1
         while (lo <= hi) {
@@ -288,15 +352,23 @@ internal class ACAutomaton(payload: ByteArray) {
         for (e in 0 until entryCount) {
             val plen = u8(payload, off)
             val slen = u8(payload, off + 1)
-            val cpLen = u8(payload, off + 2)
-            val flags = u8(payload, off + 3)
-            val catMask = i32(payload, off + 4)
-            off += 8
+            val meta = u8(payload, off + 2)
+            off += 3
+            val flags = if ((meta and 0x80) != 0) 1 else 0
+            val catMask = if ((meta and 0x40) == 0) {
+                1 shl (meta and 0x3F)
+            } else {
+                val m = u24(payload, off)
+                off += 3
+                m
+            }
             val term = ByteArray(plen + slen)
             if (plen > 0) prevTerm.copyInto(term, 0, 0, plen)
             if (slen > 0) payload.copyInto(term, plen, off, off + slen)
             off += slen
             prevTerm = term
+            var cpLen = 0
+            for (rawB in term) if ((rawB.toInt() and 0xC0) != 0x80) cpLen++
 
             var state = 0
             for (rawB in term) {
@@ -567,17 +639,16 @@ class OtpModel private constructor(
                 val thr = ArrayList<Int>()
                 val rol = ArrayList<Int>()
                 for (t in 0 until treeCount) {
-                    val nodeCount = u16(treeBuf, toff); toff += 2
+                    val nodeCount = u8(treeBuf, toff++)
                     tOffsets.add(fIdx.size)
                     for (li in 0 until nodeCount) {
                         val fi = u8(treeBuf, toff)
-                        val th = u8(treeBuf, toff + 1)
                         if (fi == 0xFF) {
-                            fIdx.add(0xFF); thr.add(0); rol.add(i16(treeBuf, toff + 2))
+                            fIdx.add(0xFF); thr.add(0); rol.add(i16(treeBuf, toff + 1))
                         } else {
-                            fIdx.add(fi); thr.add(th); rol.add(u16(treeBuf, toff + 2))
+                            fIdx.add(fi); thr.add(u8(treeBuf, toff + 1)); rol.add(u8(treeBuf, toff + 2))
                         }
-                        toff += 4
+                        toff += 3
                     }
                 }
                 if (headId == 0) {

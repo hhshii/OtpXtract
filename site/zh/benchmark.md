@@ -9,13 +9,18 @@
 ## 本地一键复现
 
 ```bash
-# 1. 运行全量评测（OtpXtract vs 正则基线，覆盖 3,680+ 条样本）
+# 1. 安装外部开源对比基线并构建 TS / Swift 运行时
+cd benchmark && bun install && cd ..
+cd runtimes/typescript && bun run build && cd ../..
+swift build -c release
+
+# 2. 运行全量头对头评测（OtpXtract 四端 vs parse-otp-message 与正则基线）
 python3 benchmark/run.py
 
-# 2. 运行发版级质量门禁检查
+# 3. 运行发版级精度、体积与延迟门禁检查
 python3 benchmark/check_gates.py
 
-# 3. 验证四端逐位一致与差分模糊测试
+# 4. 验证四端逐位一致与差分模糊测试
 python3 conformance/verify.py --name ts-node --cmd "node runtimes/typescript/dist/cli.js --jsonl" --fuzz 2000
 python3 conformance/verify.py --name swift   --cmd ".build/release/otpxtract-cli --jsonl" --fuzz 2000
 ```

@@ -1,10 +1,10 @@
 # Getting Started
 
-OtpXtract ships native, zero-dependency runtimes for **TypeScript**, **Swift**, **Python**, and **Kotlin**, backed by a single deterministic `model.otpx` binary (~16.3 KB gzipped).
+OtpXtract ships native, zero-dependency runtimes for **TypeScript**, **Swift**, **Python**, and **Kotlin**, backed by a single deterministic `model.otpx` binary (~12.5 KB gzipped).
 
 ## TypeScript / JavaScript
 
-Works synchronously in browsers, Cloudflare Workers, Node.js, Bun, Deno, and React Native (Hermes).
+Works synchronously in browsers, Cloudflare Workers, Node.js, Bun, Deno, and React Native (Hermes). Use `"otpxtract/code"` (~25 KB gzipped, model included) if you only need plain-text `extractCode`, or `"otpxtract"` (~34.8 KB gzipped) for full structured metadata and HTML emails.
 
 ```ts
 import { extractCode, extract, analyze } from "otpxtract";

@@ -46,11 +46,12 @@ def main() -> None:
     ]
     inputs.extend(edge_cases)
 
-    # 2. All core_text (257), alphanumeric (45), html (22), codedrop_compat (100 code + 58 svc)
+    # 2. All core_text (257), alphanumeric (180), html (120), realworld_messy (200), codedrop_compat (100 code + 58 svc)
     for fname, default_fmt, default_alpha in [
         ("core_text.jsonl", "text", False),
         ("alphanumeric_otp.jsonl", "text", True),
         ("email_html.jsonl", "html", True),
+        ("realworld_messy.jsonl", "text", True),
         ("codedrop_compat.jsonl", "text", True),
     ]:
         p = ROOT / "benchmark" / "corpus" / fname

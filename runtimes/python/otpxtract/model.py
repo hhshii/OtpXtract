@@ -83,6 +83,59 @@ def _read_u24(buf: bytes, off: int) -> int:
     return buf[off] | (buf[off + 1] << 8) | (buf[off + 2] << 16)
 
 
+def _read_uleb(buf: bytes, off: int) -> Tuple[int, int]:
+    v = 0
+    shift = 0
+    n = len(buf)
+    while True:
+        if off >= n:
+            raise ValueError("ULEB128 truncated")
+        b = buf[off]
+        off += 1
+        v |= (b & 0x7F) << shift
+        if (b & 0x80) == 0:
+            return v, off
+        shift += 7
+
+
+def _read_sleb(buf: bytes, off: int) -> Tuple[int, int]:
+    u, off = _read_uleb(buf, off)
+    return (u >> 1) ^ -(u & 1), off
+
+
+def decompress_lzss(data: bytes) -> bytes:
+    """Decompress deterministic LZSS stream (4096-byte window, 3..18-byte matches)."""
+    if len(data) < 4:
+        raise ValueError("LZSS stream truncated")
+    (out_len,) = struct.unpack_from("<I", data, 0)
+    out = bytearray(out_len)
+    inp = 4
+    n = len(data)
+    op = 0
+    while op < out_len:
+        if inp >= n:
+            raise ValueError("LZSS flags truncated")
+        flags = data[inp]
+        inp += 1
+        for bit in range(8):
+            if op >= out_len:
+                break
+            if (flags & (1 << bit)) == 0:
+                out[op] = data[inp]
+                inp += 1
+                op += 1
+            else:
+                tok = data[inp] | (data[inp + 1] << 8)
+                inp += 2
+                dist = (tok >> 4) + 1
+                mlen = (tok & 0x0F) + 3
+                src = op - dist
+                for k in range(mlen):
+                    out[op + k] = out[src + k]
+                op += mlen
+    return bytes(out)
+
+
 @dataclass(frozen=True)
 class CannTables:
     # Sorted non-overlapping ranges: (start, end, char_class, width)
@@ -109,6 +162,9 @@ class CannTables:
     ascii_width: Tuple[int, ...]
     ascii_fold: Tuple[int, ...]
     ascii_drop: Tuple[bool, ...]
+    # Fast per-ASCII tuple: (kind, folded_cp, char_class, width, is_upper)
+    # kind: 0=normal, 1=drop, 2=space, 3=newline, 4=cr, 5=digit
+    ascii_lut: Tuple[Tuple[int, int, int, int, bool], ...]
 
     def is_drop(self, cp: int) -> bool:
         if cp < 128:
@@ -129,6 +185,8 @@ class CannTables:
         """Return (digit 0..9, script_id 1..68) or (-1, 0)."""
         if 48 <= cp <= 57:
             return (cp - 48, 1)
+        if cp < 0x0660:
+            return (-1, 0)
         if 0xFF10 <= cp <= 0xFF19:
             return (cp - 0xFF10, 2)
         zeros = self.nd_zeros
@@ -325,124 +383,104 @@ class OtpModel:
 
 def _parse_cann(payload: bytes) -> CannTables:
     off = 0
-    n_len = len(payload)
-    if off + 2 > n_len:
-        raise ValueError("CANN truncated")
-    (range_count,) = struct.unpack_from("<H", payload, off)
-    off += 2
-    if off + range_count * 8 > n_len:
-        raise ValueError("CANN class ranges truncated")
+    range_count, off = _read_uleb(payload, off)
     c_starts: List[int] = []
     c_ends: List[int] = []
     c_vals: List[int] = []
     c_widths: List[int] = []
-    prev_end = -1
-    for _ in range(range_count):
-        s = _read_u24(payload, off)
-        e = _read_u24(payload, off + 3)
-        cc = payload[off + 6]
-        w = payload[off + 7]
-        off += 8
-        if s > e or e > 0x10FFFF or s <= prev_end:
+    prev = 0
+    for i in range(range_count):
+        ds, off = _read_uleb(payload, off)
+        dl, off = _read_uleb(payload, off)
+        cw = payload[off]
+        off += 1
+        s = prev + ds
+        e = s + dl
+        cc = cw >> 2
+        w = cw & 3
+        if s > e or e > 0x10FFFF or (i > 0 and s <= prev):
             raise ValueError(f"CANN invalid class range {s:#x}..{e:#x}")
-        prev_end = e
+        prev = e
         c_starts.append(s)
         c_ends.append(e)
         c_vals.append(cc)
         c_widths.append(w)
 
-    (drop_count,) = struct.unpack_from("<H", payload, off)
-    off += 2
-    if off + drop_count * 6 > n_len:
-        raise ValueError("CANN drop ranges truncated")
+    drop_count, off = _read_uleb(payload, off)
     d_starts: List[int] = []
     d_ends: List[int] = []
-    prev_end = -1
-    for _ in range(drop_count):
-        s = _read_u24(payload, off)
-        e = _read_u24(payload, off + 3)
-        off += 6
-        if s > e or e > 0x10FFFF or s <= prev_end:
+    prev = 0
+    for i in range(drop_count):
+        ds, off = _read_uleb(payload, off)
+        dl, off = _read_uleb(payload, off)
+        s = prev + ds
+        e = s + dl
+        if s > e or e > 0x10FFFF or (i > 0 and s <= prev):
             raise ValueError("CANN invalid drop range")
-        prev_end = e
+        prev = e
         d_starts.append(s)
         d_ends.append(e)
 
-    (nd_count,) = struct.unpack_from("<H", payload, off)
-    off += 2
-    if off + nd_count * 4 > n_len:
-        raise ValueError("CANN nd blocks truncated")
+    nd_count, off = _read_uleb(payload, off)
     nd_zeros: List[int] = []
     nd_scripts: List[int] = []
-    prev_z = -1
-    for _ in range(nd_count):
-        z = _read_u24(payload, off)
-        sid = payload[off + 3]
-        off += 4
-        if z <= prev_z or z + 9 > 0x10FFFF:
+    prev = 0
+    for i in range(nd_count):
+        dz, off = _read_uleb(payload, off)
+        sid = payload[off]
+        off += 1
+        z = prev + dz
+        if (i > 0 and z <= prev) or z + 9 > 0x10FFFF:
             raise ValueError("CANN invalid nd block")
-        prev_z = z
+        prev = z
         nd_zeros.append(z)
         nd_scripts.append(sid)
 
-    (fold_run_count,) = struct.unpack_from("<H", payload, off)
-    off += 2
-    if off + fold_run_count * 12 > n_len:
-        raise ValueError("CANN fold runs truncated")
+    fold_run_count, off = _read_uleb(payload, off)
     fr_starts: List[int] = []
     fr_ends: List[int] = []
     fr_strides: List[int] = []
     fr_deltas: List[int] = []
+    prev = 0
     for _ in range(fold_run_count):
-        s = _read_u24(payload, off)
-        e = _read_u24(payload, off + 3)
-        stride = payload[off + 6]
-        (delta,) = struct.unpack_from("<i", payload, off + 8)
-        off += 12
+        ds, off = _read_uleb(payload, off)
+        dl, off = _read_uleb(payload, off)
+        stride = payload[off]
+        off += 1
+        delta, off = _read_sleb(payload, off)
+        s = prev + ds
+        e = s + dl
         if s > e or stride == 0:
             raise ValueError("CANN invalid fold run")
+        prev = s
         fr_starts.append(s)
         fr_ends.append(e)
         fr_strides.append(stride)
         fr_deltas.append(delta)
 
-    (fold_single_count,) = struct.unpack_from("<H", payload, off)
-    off += 2
-    if off + fold_single_count * 6 > n_len:
-        raise ValueError("CANN fold singles truncated")
+    fold_single_count, off = _read_uleb(payload, off)
     fs_srcs: List[int] = []
     fs_dsts: List[int] = []
-    prev_s = -1
-    for _ in range(fold_single_count):
-        src = _read_u24(payload, off)
-        dst = _read_u24(payload, off + 3)
-        off += 6
-        if src <= prev_s or dst > 0x10FFFF:
+    prev = 0
+    for i in range(fold_single_count):
+        ds, off = _read_uleb(payload, off)
+        dd, off = _read_sleb(payload, off)
+        src = prev + ds
+        dst = src + dd
+        if (i > 0 and src <= prev) or dst < 0 or dst > 0x10FFFF:
             raise ValueError("CANN invalid fold single")
-        prev_s = src
+        prev = src
         fs_srcs.append(src)
         fs_dsts.append(dst)
 
     # Precompute ASCII 0..127 fast tables
-    dummy = CannTables(
-        tuple(c_starts), tuple(c_ends), tuple(c_vals), tuple(c_widths),
-        tuple(d_starts), tuple(d_ends),
-        tuple(nd_zeros), tuple(nd_scripts),
-        tuple(fr_starts), tuple(fr_ends), tuple(fr_strides), tuple(fr_deltas),
-        tuple(fs_srcs), tuple(fs_dsts),
-        tuple([0] * 128), tuple([1] * 128), tuple(range(128)), tuple([False] * 128),
-    )
     ascii_drop = [False] * 128
     for s, e in zip(d_starts, d_ends):
         if s >= 128:
             break
         for cp in range(s, min(e, 127) + 1):
             ascii_drop[cp] = True
-    ascii_fold = list(range(128))
-    for cp in range(128):
-        # Apply linear fold & single fold to ASCII
-        if 65 <= cp <= 90:
-            ascii_fold[cp] = cp + 32
+    ascii_fold = [cp + 32 if 65 <= cp <= 90 else cp for cp in range(128)]
     for s, d in zip(fs_srcs, fs_dsts):
         if s < 128:
             ascii_fold[s] = d
@@ -455,6 +493,25 @@ def _parse_cann(payload: bytes) -> CannTables:
             ascii_class[cp] = cc
             ascii_width[cp] = w
 
+    ascii_lut: List[Tuple[int, int, int, int, bool]] = []
+    for cp in range(128):
+        if cp == 0x0D:
+            ascii_lut.append((4, 0x0A, CC_NEWLINE, 1, False))
+        elif ascii_drop[cp]:
+            ascii_lut.append((1, cp, CC_OTHER, 0, False))
+        elif cp == 0x20 or cp == 0x09:
+            ascii_lut.append((2, 0x20, CC_SPACE, 1, False))
+        elif cp == 0x0A:
+            ascii_lut.append((3, 0x0A, CC_NEWLINE, 1, False))
+        elif 48 <= cp <= 57:
+            ascii_lut.append((5, cp, CC_DIGIT, 1, False))
+        else:
+            f = ascii_fold[cp]
+            cc = ascii_class[f]
+            w = ascii_width[f]
+            kind = 2 if cc == CC_SPACE else 0
+            ascii_lut.append((kind, f, cc, w, 65 <= cp <= 90))
+
     return CannTables(
         tuple(c_starts), tuple(c_ends), tuple(c_vals), tuple(c_widths),
         tuple(d_starts), tuple(d_ends),
@@ -462,6 +519,7 @@ def _parse_cann(payload: bytes) -> CannTables:
         tuple(fr_starts), tuple(fr_ends), tuple(fr_strides), tuple(fr_deltas),
         tuple(fs_srcs), tuple(fs_dsts),
         tuple(ascii_class), tuple(ascii_width), tuple(ascii_fold), tuple(ascii_drop),
+        tuple(ascii_lut),
     )
 
 
@@ -483,10 +541,20 @@ def _build_ac_from_lexi(payload: bytes) -> ACAutomaton:
 
     prev_bytes = b""
     for _ in range(entry_count):
-        if off + 8 > len(payload):
+        if off + 3 > len(payload):
             raise ValueError("LEXI entry header truncated")
-        plen, slen, cp_len, flags, cat_mask = struct.unpack_from("<BBBBI", payload, off)
-        off += 8
+        plen = payload[off]
+        slen = payload[off + 1]
+        meta = payload[off + 2]
+        off += 3
+        flags = 1 if (meta & 0x80) else 0
+        if (meta & 0x40) == 0:
+            cat_mask = 1 << (meta & 0x3F)
+        else:
+            if off + 3 > len(payload):
+                raise ValueError("LEXI multi-cat mask truncated")
+            cat_mask = _read_u24(payload, off)
+            off += 3
         if plen > len(prev_bytes) or plen + slen > 255 or off + slen > len(payload):
             raise ValueError("LEXI entry out of bounds")
         term = prev_bytes[:plen] + payload[off : off + slen]
@@ -494,6 +562,10 @@ def _build_ac_from_lexi(payload: bytes) -> ACAutomaton:
         if term <= prev_bytes and prev_bytes:
             raise ValueError("LEXI entries not strictly sorted")
         prev_bytes = term
+        cp_len = 0
+        for b in term:
+            if (b & 0xC0) != 0x80:
+                cp_len += 1
 
         state = 0
         for b in term:
@@ -660,24 +732,24 @@ def _parse_tree_section(payload: bytes, feature_count: int) -> TreeHead:
         threshold: List[int] = []
         right_or_leaf: List[int] = []
         for _ in range(tree_count):
-            if off + 2 > len(payload):
+            if off + 1 > len(payload):
                 raise ValueError("TREE nodeCount truncated")
-            (node_count,) = struct.unpack_from("<H", payload, off)
-            off += 2
-            if node_count == 0 or off + node_count * 4 > len(payload):
+            node_count = payload[off]
+            off += 1
+            if node_count == 0 or off + node_count * 3 > len(payload):
                 raise ValueError("TREE nodes truncated")
             base_idx = len(feat_idx)
             tree_offsets.append(base_idx)
             for local_i in range(node_count):
                 fi = payload[off]
-                thr = payload[off + 1]
                 if fi == 0xFF:
-                    (leaf_val,) = struct.unpack_from("<h", payload, off + 2)
+                    (leaf_val,) = struct.unpack_from("<h", payload, off + 1)
                     feat_idx.append(0xFF)
                     threshold.append(0)
                     right_or_leaf.append(leaf_val)
                 else:
-                    (right_off,) = struct.unpack_from("<H", payload, off + 2)
+                    thr = payload[off + 1]
+                    right_off = payload[off + 2]
                     if fi >= feature_count:
                         raise ValueError(f"TREE featIdx {fi} >= {feature_count}")
                     if local_i + 1 >= node_count or right_off <= local_i or right_off >= node_count:
@@ -685,7 +757,7 @@ def _parse_tree_section(payload: bytes, feature_count: int) -> TreeHead:
                     feat_idx.append(fi)
                     threshold.append(thr)
                     right_or_leaf.append(right_off)
-                off += 4
+                off += 3
         if head_id == 0:
             code_head = TreeHead(
                 head_id=head_id,

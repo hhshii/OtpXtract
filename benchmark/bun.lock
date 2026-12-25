@@ -1,0 +1,17 @@
+{
+  "lockfileVersion": 2,
+  "configVersion": 1,
+  "workspaces": {
+    "": {
+      "name": "otpxtract-benchmark-harness",
+      "devDependencies": {
+        "parse-otp-message": "latest",
+      },
+    },
+  },
+  "packages": {
+    "parse-otp-message": ["parse-otp-message@1.0.2", "https://registry.npmmirror.com/parse-otp-message/-/parse-otp-message-1.0.2.tgz", { "dependencies": { "stopwords": "^0.0.9" } }, "sha512-rhcHM1UJ7lcYOMH0qWpr4IcY3dqtqaJYs4+i35kGY6ommhEyVPf8Gg+SO6USPZhT+vawUzBcQr0aAZXsSBbWnA=="],
+
+    "stopwords": ["stopwords@0.0.9", "https://registry.npmmirror.com/stopwords/-/stopwords-0.0.9.tgz", {}, "sha512-2OF7/9f5buXrBB8De5ZAC9+g5nIw9SRx9ZsL3Qpz6znSfPEihOmaMnwJxXehynZ9AfRNroHIKEIcsEmRywVXVQ=="],
+  }
+}

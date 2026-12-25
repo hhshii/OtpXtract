@@ -253,8 +253,11 @@ public final class Extractor: Sendable {
         }
 
         let allowAlpha = options.alphanumeric ?? model.defaultAlphanumeric
+        if (!allowAlpha && doc.digitCount < 4) || doc.digitCount == 0 {
+            return Analysis(decision: .reject, result: nil, bestGuess: nil, confidence: 0, candidates: [], reasons: ["no_candidates"], escalation: nil)
+        }
         let hits = scanLexicon(doc, automaton: model.automaton)
-        let webMatches = scanWebOtp(doc)
+        let webMatches = (doc.hasAt && doc.hasHash) ? scanWebOtp(doc) : []
         let candidates = scanCandidates(doc, lexHits: hits, allowAlphanumeric: allowAlpha)
 
         if candidates.isEmpty {
@@ -406,7 +409,120 @@ public final class Extractor: Sendable {
     }
 
     public func extractCode(_ text: String, options: Options = Options()) -> String? {
-        analyze(text, options: options).result?.code
+        let isHtml = options.format == .html || (options.format == .auto && looksLikeHtml(text))
+        let maxLen = options.maxLength ?? (isHtml ? 262144 : 4096)
+        if text.utf8.count > maxLen * 4 && text.unicodeScalars.count > maxLen { return nil }
+
+        let doc: CanonDoc
+        if isHtml {
+            let (plain, styles) = streamHtmlToText(text)
+            if plain.unicodeScalars.count > 16384 { return nil }
+            doc = canonicalize(plain, cann: model.cann, perScalarStyles: styles)
+        } else {
+            if text.unicodeScalars.count > maxLen { return nil }
+            doc = canonicalize(text, cann: model.cann)
+        }
+        let n = doc.cps.count
+        if n == 0 { return nil }
+
+        var allBare = true
+        for i in 0..<n {
+            if doc.classes[i] != ModelConstants.ccDigit && doc.cps[i] != 32 && doc.cps[i] != 45 { allBare = false; break }
+        }
+        if allBare {
+            guard options.allowBareCode else { return nil }
+            var dBytes: [UInt8] = []
+            var sc0: UInt8 = 0
+            for i in 0..<n where doc.classes[i] == ModelConstants.ccDigit {
+                let sc = doc.digitScripts[i]
+                if sc0 == 0 { sc0 = sc } else if sc != sc0 { return nil }
+                dBytes.append(UInt8(doc.cps[i]))
+            }
+            return (dBytes.count >= 4 && dBytes.count <= 8) ? String(decoding: dBytes, as: UTF8.self) : nil
+        }
+
+        let allowAlpha = options.alphanumeric ?? model.defaultAlphanumeric
+        if (!allowAlpha && doc.digitCount < 4) || doc.digitCount == 0 { return nil }
+
+        let hits = scanLexicon(doc, automaton: model.automaton)
+        let webMatches = (doc.hasAt && doc.hasHash) ? scanWebOtp(doc) : []
+        let candidates = scanCandidates(doc, lexHits: hits, allowAlphanumeric: allowAlpha)
+        let nCand = candidates.count
+        if nCand == 0 || nCand > model.thresholds.maxCandidates * 2 { return nil }
+
+        let (vetoes, featMatrix) = computeVetoesAndFeatures(
+            doc, candidates: candidates, hits: hits, webMatches: webMatches,
+            sameClauseMaxW: model.sameClauseMaxWidth, crossClauseMaxW: model.crossClauseMaxWidth
+        )
+        let thr = model.thresholds
+
+        var webCode: String? = nil
+        if !webMatches.isEmpty {
+            let first = webMatches[0].code
+            for k in 1..<webMatches.count { if webMatches[k].code != first { return nil } }
+            webCode = first
+        }
+
+        @inline(__always) func hasAnyEvidence(_ tf: [UInt8]) -> Bool {
+            tf[FeatIdx.sameStrongLR] > 0 || tf[FeatIdx.sameShortL] > 0 || tf[FeatIdx.sameShortR] > 0 ||
+            tf[FeatIdx.sameWeakL] > 0 || tf[FeatIdx.sameWeakR] > 0 || tf[FeatIdx.sameAuthL] > 0 ||
+            tf[FeatIdx.sameAuthR] > 0 || tf[FeatIdx.sameChangeContactL] > 0 || tf[FeatIdx.crossStrong] > 0 ||
+            tf[FeatIdx.crossAuth] > 0 || tf[FeatIdx.crossRefLabelL] > 0 || tf[FeatIdx.hasBracketLabelR] > 0 ||
+            tf[FeatIdx.isWebOtp] > 0 || tf[FeatIdx.hasBrandPrefix] > 0
+        }
+        @inline(__always) func hasAlphaEvidence(_ tf: [UInt8]) -> Bool {
+            tf[FeatIdx.sameStrongLR] > 0 || tf[FeatIdx.sameShortL] > 0 || tf[FeatIdx.sameShortR] > 0 ||
+            tf[FeatIdx.sameAuthL] > 0 || tf[FeatIdx.sameAuthR] > 0 || tf[FeatIdx.crossStrong] > 0 ||
+            tf[FeatIdx.hasBracketLabelR] > 0
+        }
+
+        if nCand == 1 {
+            let c = candidates[0]
+            if let wc = webCode { return c.code == wc ? wc : nil }
+            if vetoes[0] != 0 { return nil }
+            let tf = featMatrix[0]
+            if tf[FeatIdx.isAlternative] == 1 || !hasAnyEvidence(tf) { return nil }
+            if c.isAlphanumeric && !hasAlphaEvidence(tf) { return nil }
+            let lg = model.codeHead.scoreQ10(tf)
+            let acceptT = c.isAlphanumeric ? thr.acceptLogitAlphaQ10 : thr.acceptLogitQ10
+            return lg >= acceptT ? c.code : nil
+        }
+
+        struct BestEntry { var maxLg: Int32; var bestIdx: Int; var anyAlt: Bool; var isAlpha: Bool; var minVeto: UInt32 }
+        var bestByCode: [String: BestEntry] = [:]
+        bestByCode.reserveCapacity(nCand)
+        for idx in 0..<nCand {
+            let c = candidates[idx], v = vetoes[idx]
+            let lg: Int32 = v != 0 ? Int32.min : model.codeHead.scoreQ10(featMatrix[idx])
+            let alt = featMatrix[idx][FeatIdx.isAlternative] == 1
+            if var prev = bestByCode[c.code] {
+                if lg > prev.maxLg { prev.maxLg = lg; prev.bestIdx = idx; prev.isAlpha = c.isAlphanumeric }
+                prev.anyAlt = prev.anyAlt || alt
+                prev.minVeto = min(prev.minVeto, v)
+                bestByCode[c.code] = prev
+            } else {
+                bestByCode[c.code] = BestEntry(maxLg: lg, bestIdx: idx, anyAlt: alt, isAlpha: c.isAlphanumeric, minVeto: v)
+            }
+        }
+        if let wc = webCode {
+            for (ck, e) in bestByCode where ck != wc && e.minVeto == 0 && e.maxLg >= thr.conflictLogitQ10 { return nil }
+            return bestByCode[wc] != nil ? wc : nil
+        }
+        let ranked = bestByCode.sorted {
+            if $0.value.maxLg != $1.value.maxLg { return $0.value.maxLg > $1.value.maxLg }
+            return $0.value.bestIdx < $1.value.bestIdx
+        }
+        let topCode = ranked[0].key, top = ranked[0].value
+        let secondLg: Int32 = ranked.count > 1 ? ranked[1].value.maxLg : Int32.min
+        if top.minVeto != 0 || top.anyAlt { return nil }
+        let tf = featMatrix[top.bestIdx]
+        if !hasAnyEvidence(tf) { return nil }
+        if top.isAlpha && !hasAlphaEvidence(tf) { return nil }
+        let acceptT = top.isAlpha ? thr.acceptLogitAlphaQ10 : thr.acceptLogitQ10
+        if top.maxLg < acceptT { return nil }
+        if secondLg >= thr.acceptLogitQ10 || (ranked.count > 1 && top.maxLg == secondLg) { return nil }
+        if secondLg >= thr.conflictLogitQ10 || (thr.minMarginQ10 > 0 && secondLg != Int32.min && Int64(top.maxLg) - Int64(secondLg) < Int64(thr.minMarginQ10)) { return nil }
+        return topCode
     }
 
     public func extractHtml(_ html: String, options: Options = Options()) -> ExtractResult? {
@@ -422,7 +538,7 @@ public final class Extractor: Sendable {
 
 public enum OTPX {
     public static let shared: Extractor = {
-        let bytes = decodeBase64(EmbeddedModel.base64)
+        let bytes = try! decompressLzss(decodeBase64(EmbeddedModel.lzBase64))
         return try! Extractor(modelBytes: bytes)
     }()
 

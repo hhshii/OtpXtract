@@ -1,6 +1,6 @@
 # `.otpx` Binary Model Format Specification (v1)
 
-The `.otpx` binary container holds all Unicode tables, pre-canonicalized lexicon patterns, feature metadata, quantized GBDT forests, and integer decision thresholds in a single little-endian file (~25 KB raw / ~10–14 KB gzipped).
+The `.otpx` binary container holds all Unicode tables, pre-canonicalized lexicon patterns, feature metadata, quantized GBDT forests, and integer decision thresholds in a single little-endian file (~21.8 KB raw / ~12.4 KB gzipped).
 
 ---
 
@@ -36,19 +36,19 @@ Each entry:
 
 ### 3.1 `CANN` — Canonicalization & Unicode Character Class Tables
 
-Payload layout:
-1. `u16 rangeCount`: Character class + width ranges, sorted by `start`:
-   - Each entry (8 bytes): `start: u24` (3B LE), `end: u24` (3B LE, inclusive), `charClass: u8`, `width: u8` (`0 | 1 | 2`).
-2. `u16 dropRangeCount`: Codepoint ranges dropped (1 -> 0) by Canon, sorted by `start`:
-   - Each entry (6 bytes): `start: u24`, `end: u24` (inclusive).
-3. `u16 ndCount`: Unicode `Nd` decimal digit block starts (68 entries, sorted):
-   - Each entry (4 bytes): `zeroCp: u24` (represents `zeroCp .. zeroCp + 9`), `scriptId: u8` (`1..68`).
-4. `u16 foldRunCount`: Strided linear case/de-diacritic folding runs, sorted by `start`:
-   - Each entry (12 bytes): `start: u24`, `end: u24` (inclusive), `stride: u8`, `reserved: u8`, `delta: i32` (maps `cp -> cp + delta` when `(cp - start) % stride == 0`).
-5. `u16 foldSingleCount`: Individual 1 -> 1 codepoint mappings (sorted by `src`):
-   - Each entry (6 bytes): `src: u24`, `dst: u24`.
+Uses delta + ULEB128 / zigzag-SLEB128 varint encoding for compact storage:
+1. `uleb rangeCount`: Character class + width ranges, sorted by `start` (`prev = 0`):
+   - Each entry: `uleb(start - prev)`, `uleb(end - start)`, `u8((charClass << 2) | width)`, then `prev = end`.
+2. `uleb dropRangeCount`: Codepoint ranges dropped (1 -> 0) by Canon, sorted by `start` (`prev = 0`):
+   - Each entry: `uleb(start - prev)`, `uleb(end - start)`, then `prev = end`.
+3. `uleb ndCount`: Unicode `Nd` decimal digit block starts (68 entries, sorted, `prev = 0`):
+   - Each entry: `uleb(zeroCp - prev)`, `u8(scriptId)` (`1..68`), then `prev = zeroCp`.
+4. `uleb foldRunCount`: Strided linear case/de-diacritic folding runs, sorted by `start` (`prev = 0`):
+   - Each entry: `uleb(start - prev)`, `uleb(end - start)`, `u8(stride)`, `sleb(delta)` (zigzag-encoded), then `prev = start`.
+5. `uleb foldSingleCount`: Individual 1 -> 1 codepoint mappings, sorted by `src` (`prev = 0`):
+   - Each entry: `uleb(src - prev)`, `sleb(dst - src)`, then `prev = src`.
 
-Runtime lookup uses binary search over each sorted table (with a fast ASCII lookup table `0..127` precomputed once at model load time for O(1) ASCII hot path).
+Runtime lookup uses binary search over each sorted table, with a precomputed ASCII `0..127` fast lookup table and a `cp < 0x0660` fast-reject in `ndDigit`.
 
 ### 3.2 `LEXI` — Pre-Canonicalized Sorted Prefix-Compressed Lexicon
 
@@ -60,10 +60,11 @@ Payload layout:
 3. Repeated `entryCount` times:
    - `prefixLen: u8` — number of leading UTF-8 bytes shared with the previous entry
    - `suffixLen: u8` — number of new UTF-8 suffix bytes following
-   - `cpLen: u8` — canonical codepoint length of the full entry
-   - `flags: u8` — Bit 0: `WORD_BOUNDARY`
-   - `catMask: u32` — bitmask of category IDs (`0..31`)
+   - `meta: u8`:
+     - Bit 7 (`0x80`): `WORD_BOUNDARY` flag
+     - Bit 6 (`0x40`): `0` = single category (`catMask = 1 << (meta & 0x3F)`); `1` = multi-category, followed immediately by `u24` LE `catMask` (3 bytes)
    - `suffixBytes: [u8; suffixLen]`
+   - Canonical `cpLen` is computed at load time by counting UTF-8 non-continuation bytes (`(b & 0xC0) != 0x80`).
 
 ### 3.3 `FEAT` — Feature Schema Contract
 
@@ -84,10 +85,10 @@ Payload layout:
    - `baseLogitQ10: i32` (initial logit scaled by `1024`)
    - `maxAbsSum: u32` (compiler-proven upper bound `< 2^31`)
    - For each tree:
-     - `nodeCount: u16`
-     - Preorder node array (`nodeCount × 4` bytes):
-       - **Internal node**: `featIdx: u8` (`0..254`), `threshold: u8`, `rightOffset: u16` (index of right child relative to tree root; left child is always `current + 1`)
-       - **Leaf node**: `featIdx: u8 = 0xFF`, `pad: u8 = 0`, `valueQ10: i16` (leaf logit contribution × `1024`)
+     - `nodeCount: u8` (`1..255`)
+     - Preorder node array (`nodeCount × 3` bytes):
+       - **Internal node**: `featIdx: u8` (`0..254`), `threshold: u8`, `rightOffset: u8` (index of right child relative to tree root; left child is always `current + 1`)
+       - **Leaf node**: `featIdx: u8 = 0xFF`, `valueQ10: i16` (LE signed 16-bit leaf logit contribution × `1024`)
 
 ### 3.5 `DECI` — Calibrated Integer Logit Thresholds
 

@@ -24,18 +24,21 @@ STYLE_ISOLATED_BLOCK = 1 << 4
 STYLE_CODE_TAG = 1 << 5
 
 
-@dataclass(frozen=True)
+@dataclass
 class CanonDoc:
-    cps: Tuple[int, ...]           # Canonicalized codepoints
-    classes: Tuple[int, ...]       # charClass per canonical codepoint
-    widths: Tuple[int, ...]        # width (0, 1, 2) per canonical codepoint
-    digit_scripts: Tuple[int, ...] # 0 if non-digit, else 1..68
-    src_start: Tuple[int, ...]     # Source codepoint start index
-    src_end: Tuple[int, ...]       # Source codepoint end index (exclusive)
-    raw_upper: Tuple[bool, ...]    # True if original source cp was ASCII uppercase A-Z
-    style_bits: Tuple[int, ...]    # HTML style bits (0 for plain text)
-    prefix_width: Tuple[int, ...]  # Prefix sum of widths (len = len(cps) + 1)
+    cps: List[int]                 # Canonicalized codepoints
+    classes: List[int]             # charClass per canonical codepoint
+    widths: List[int]              # width (0, 1, 2) per canonical codepoint
+    digit_scripts: List[int]       # 0 if non-digit, else 1..68
+    src_start: List[int]           # Source codepoint start index
+    src_end: List[int]             # Source codepoint end index (exclusive)
+    raw_upper: List[bool]          # True if original source cp was ASCII uppercase A-Z
+    style_bits: List[int]          # HTML style bits (0 for plain text)
+    prefix_width: List[int]        # Prefix sum of widths (len = len(cps) + 1)
     source_text: str               # Original plain text (or extracted HTML text)
+    digit_count: int = 0
+    has_at: bool = False
+    has_hash: bool = False
 
 
 def canonicalize(
@@ -53,112 +56,103 @@ def canonicalize(
     raw_upper: List[bool] = []
     style_bits: List[int] = []
 
+    ascii_lut = cann.ascii_lut
     is_drop = cann.is_drop
     nd_digit = cann.nd_digit
     fold_cp = cann.fold_cp
     classify = cann.classify
 
+    cps_app = cps.append
+    cls_app = classes.append
+    wid_app = widths.append
+    dsc_app = digit_scripts.append
+    sst_app = src_start.append
+    sen_app = src_end.append
+    rup_app = raw_upper.append
+    stb_app = style_bits.append
+
+    has_styles = per_cp_styles is not None
+    digit_count = 0
+    has_at = False
+    has_hash = False
     n = len(text)
     for i in range(n):
         orig_cp = ord(text[i])
-        st = per_cp_styles[i] if per_cp_styles is not None else 0
+        st = per_cp_styles[i] if has_styles else 0  # type: ignore[index]
 
-        # Normalize CR / CRLF
-        if orig_cp == 0x0D:
-            if i + 1 < n and ord(text[i + 1]) == 0x0A:
+        if orig_cp < 128:
+            kind, folded, cc, w, is_up = ascii_lut[orig_cp]
+            if kind == 0:
+                if folded == 64:
+                    has_at = True
+                elif folded == 35:
+                    has_hash = True
+                cps_app(folded); cls_app(cc); wid_app(w); dsc_app(0)
+                sst_app(i); sen_app(i + 1); rup_app(is_up); stb_app(st)
                 continue
-            orig_cp = 0x0A
+            if kind == 5:
+                digit_count += 1
+                cps_app(folded); cls_app(CC_DIGIT); wid_app(1); dsc_app(1)
+                sst_app(i); sen_app(i + 1); rup_app(False); stb_app(st)
+                continue
+            if kind == 2:
+                if not cps or classes[-1] == CC_SPACE or classes[-1] == CC_NEWLINE:
+                    continue
+                cps_app(0x20); cls_app(CC_SPACE); wid_app(1); dsc_app(0)
+                sst_app(i); sen_app(i + 1); rup_app(False); stb_app(st)
+                continue
+            if kind == 1:
+                continue
+            if kind == 4:
+                if i + 1 < n and ord(text[i + 1]) == 0x0A:
+                    continue
+            if cps and classes[-1] == CC_SPACE:
+                cps.pop(); classes.pop(); widths.pop(); digit_scripts.pop()
+                src_start.pop(); src_end.pop(); raw_upper.pop(); style_bits.pop()
+            if not cps:
+                continue
+            cps_app(0x0A); cls_app(CC_NEWLINE); wid_app(1); dsc_app(0)
+            sst_app(i); sen_app(i + 1); rup_app(False); stb_app(st)
+            continue
 
         if is_drop(orig_cp):
             continue
 
-        # Check horizontal whitespace (ASCII space/tab or Unicode Zs via class)
-        if orig_cp == 0x20 or orig_cp == 0x09 or orig_cp == 0x00A0 or orig_cp == 0x1680 or (0x2000 <= orig_cp <= 0x200A) or orig_cp == 0x202F or orig_cp == 0x205F or orig_cp == 0x3000:
+        if orig_cp == 0x00A0 or orig_cp == 0x1680 or (0x2000 <= orig_cp <= 0x200A) or orig_cp == 0x202F or orig_cp == 0x205F or orig_cp == 0x3000:
             if not cps or classes[-1] == CC_SPACE or classes[-1] == CC_NEWLINE:
                 continue
-            cps.append(0x20)
-            classes.append(CC_SPACE)
-            widths.append(1)
-            digit_scripts.append(0)
-            src_start.append(i)
-            src_end.append(i + 1)
-            raw_upper.append(False)
-            style_bits.append(st)
+            cps_app(0x20); cls_app(CC_SPACE); wid_app(1); dsc_app(0)
+            sst_app(i); sen_app(i + 1); rup_app(False); stb_app(st)
             continue
 
-        if orig_cp == 0x0A:
-            # Strip trailing horizontal space right before newline
-            if cps and classes[-1] == CC_SPACE:
-                cps.pop()
-                classes.pop()
-                widths.pop()
-                digit_scripts.pop()
-                src_start.pop()
-                src_end.pop()
-                raw_upper.pop()
-                style_bits.pop()
-            if not cps:
-                continue
-            cps.append(0x0A)
-            classes.append(CC_NEWLINE)
-            widths.append(1)
-            digit_scripts.append(0)
-            src_start.append(i)
-            src_end.append(i + 1)
-            raw_upper.append(False)
-            style_bits.append(st)
-            continue
-
-        # Check Nd decimal digits before general folding
         d_val, d_script = nd_digit(orig_cp)
         if d_val >= 0:
-            cps.append(48 + d_val)
-            classes.append(CC_DIGIT)
-            widths.append(1)
-            digit_scripts.append(d_script)
-            src_start.append(i)
-            src_end.append(i + 1)
-            raw_upper.append(False)
-            style_bits.append(st)
+            digit_count += 1
+            cps_app(48 + d_val); cls_app(CC_DIGIT); wid_app(1); dsc_app(d_script)
+            sst_app(i); sen_app(i + 1); rup_app(False); stb_app(st)
             continue
 
-        is_up = (65 <= orig_cp <= 90) or (0xFF21 <= orig_cp <= 0xFF3A)
+        is_up = 0xFF21 <= orig_cp <= 0xFF3A
         folded = fold_cp(orig_cp)
         cc, w = classify(folded)
         if cc == CC_SPACE:
             if not cps or classes[-1] == CC_SPACE or classes[-1] == CC_NEWLINE:
                 continue
-            cps.append(0x20)
-            classes.append(CC_SPACE)
-            widths.append(1)
-            digit_scripts.append(0)
-            src_start.append(i)
-            src_end.append(i + 1)
-            raw_upper.append(False)
-            style_bits.append(st)
+            cps_app(0x20); cls_app(CC_SPACE); wid_app(1); dsc_app(0)
+            sst_app(i); sen_app(i + 1); rup_app(False); stb_app(st)
             continue
 
-        cps.append(folded)
-        classes.append(cc)
-        widths.append(w)
-        digit_scripts.append(0)
-        src_start.append(i)
-        src_end.append(i + 1)
-        raw_upper.append(is_up)
-        style_bits.append(st)
+        if folded == 64:
+            has_at = True
+        elif folded == 35:
+            has_hash = True
+        cps_app(folded); cls_app(cc); wid_app(w); dsc_app(0)
+        sst_app(i); sen_app(i + 1); rup_app(is_up); stb_app(st)
 
-    # Strip trailing space/newline
     while cps and (classes[-1] == CC_SPACE or classes[-1] == CC_NEWLINE):
-        cps.pop()
-        classes.pop()
-        widths.pop()
-        digit_scripts.pop()
-        src_start.pop()
-        src_end.pop()
-        raw_upper.pop()
-        style_bits.pop()
+        cps.pop(); classes.pop(); widths.pop(); digit_scripts.pop()
+        src_start.pop(); src_end.pop(); raw_upper.pop(); style_bits.pop()
 
-    # Build prefix width sum for O(1) weighted distance queries
     pw = [0] * (len(widths) + 1)
     acc = 0
     for idx, w in enumerate(widths):
@@ -166,16 +160,19 @@ def canonicalize(
         pw[idx + 1] = acc
 
     return CanonDoc(
-        cps=tuple(cps),
-        classes=tuple(classes),
-        widths=tuple(widths),
-        digit_scripts=tuple(digit_scripts),
-        src_start=tuple(src_start),
-        src_end=tuple(src_end),
-        raw_upper=tuple(raw_upper),
-        style_bits=tuple(style_bits),
-        prefix_width=tuple(pw),
+        cps=cps,
+        classes=classes,
+        widths=widths,
+        digit_scripts=digit_scripts,
+        src_start=src_start,
+        src_end=src_end,
+        raw_upper=raw_upper,
+        style_bits=style_bits,
+        prefix_width=pw,
         source_text=text,
+        digit_count=digit_count,
+        has_at=has_at,
+        has_hash=has_hash,
     )
 
 
@@ -213,9 +210,23 @@ _NAMED_ENTITIES = {
     "ecirc": "\u00EA",
     "aacute": "\u00E1",
     "agrave": "\u00E0",
+    "acirc": "\u00E2",
+    "atilde": "\u00E3",
+    "Atilde": "\u00C3",
     "oacute": "\u00F3",
+    "ograve": "\u00F2",
+    "ocirc": "\u00F4",
+    "otilde": "\u00F5",
+    "Otilde": "\u00D5",
     "uacute": "\u00FA",
+    "ugrave": "\u00F9",
+    "ucirc": "\u00FB",
     "iacute": "\u00ED",
+    "igrave": "\u00EC",
+    "icirc": "\u00EE",
+    "yacute": "\u00FD",
+    "oslash": "\u00F8",
+    "aring": "\u00E5",
     "ntilde": "\u00F1",
     "ccedil": "\u00E7",
     "Eacute": "\u00C9",

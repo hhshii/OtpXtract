@@ -22,119 +22,141 @@ internal class CanonDoc(
     val styleBits: IntArray,
     val prefixWidth: IntArray,
     val sourceText: String,
+    val digitCount: Int,
+    val hasAt: Boolean,
+    val hasHash: Boolean,
 )
 
 internal fun canonicalize(text: String, cann: CannTables, perCpStyles: IntArray? = null): CanonDoc {
     val n = text.length
-    val cps = ArrayList<Int>(n)
-    val classes = ArrayList<Int>(n)
-    val widths = ArrayList<Int>(n)
-    val digitScripts = ArrayList<Int>(n)
-    val srcStart = ArrayList<Int>(n)
-    val srcEnd = ArrayList<Int>(n)
-    val u16Start = ArrayList<Int>(n)
-    val u16End = ArrayList<Int>(n)
-    val rawUpper = ArrayList<Boolean>(n)
-    val styleBits = ArrayList<Int>(n)
+    val cps = IntArray(n)
+    val classes = IntArray(n)
+    val widths = IntArray(n)
+    val digitScripts = IntArray(n)
+    val srcStart = IntArray(n)
+    val srcEnd = IntArray(n)
+    val u16Start = IntArray(n)
+    val u16End = IntArray(n)
+    val rawUpper = BooleanArray(n)
+    val styleBits = IntArray(n)
 
-    fun popLast() {
-        val last = cps.size - 1
-        cps.removeAt(last); classes.removeAt(last); widths.removeAt(last); digitScripts.removeAt(last)
-        srcStart.removeAt(last); srcEnd.removeAt(last); u16Start.removeAt(last); u16End.removeAt(last)
-        rawUpper.removeAt(last); styleBits.removeAt(last)
-    }
-
+    val asciiLut = cann.asciiLut
+    var len = 0
     var u16Idx = 0
     var cpIdx = 0
+    var digitCount = 0
+    var hasAt = false
+    var hasHash = false
+
     while (u16Idx < n) {
-        var origCp = text.codePointAt(u16Idx)
-        val step = Character.charCount(origCp)
-        val curCpIdx = cpIdx
-        val curU16S = u16Idx
-        val curU16E = u16Idx + step
-        val st = if (perCpStyles != null && curCpIdx < perCpStyles.size) perCpStyles[curCpIdx] else 0
+        val c0 = text[u16Idx].code
+        val st = if (perCpStyles != null && cpIdx < perCpStyles.size) perCpStyles[cpIdx] else 0
 
-        u16Idx += step
-        cpIdx += 1
-
-        if (origCp == 0x0D) {
-            if (u16Idx < n && text[u16Idx].code == 0x0A) continue
-            origCp = 0x0A
-        }
-        if (cann.isDrop(origCp)) continue
-
-        if (origCp == 0x20 || origCp == 0x09 || origCp == 0x00A0 || origCp == 0x1680 ||
-            (origCp in 0x2000..0x200A) || origCp == 0x202F || origCp == 0x205F || origCp == 0x3000) {
-            if (classes.isEmpty() || classes[classes.size - 1] == ModelConstants.CC_SPACE || classes[classes.size - 1] == ModelConstants.CC_NEWLINE) {
-                continue
+        if (c0 < 128) {
+            val entry = asciiLut[c0]
+            val kind = entry ushr 20
+            val curCpIdx = cpIdx++
+            val curU16 = u16Idx++
+            when (kind) {
+                0 -> {
+                    val f = entry and 0xFF
+                    if (f == 64) hasAt = true else if (f == 35) hasHash = true
+                    cps[len] = f; classes[len] = (entry ushr 8) and 0xFF; widths[len] = (entry ushr 16) and 3
+                    digitScripts[len] = 0; srcStart[len] = curCpIdx; srcEnd[len] = curCpIdx + 1
+                    u16Start[len] = curU16; u16End[len] = curU16 + 1
+                    rawUpper[len] = ((entry ushr 18) and 1) != 0; styleBits[len] = st
+                    len++
+                }
+                5 -> {
+                    digitCount++
+                    cps[len] = c0; classes[len] = ModelConstants.CC_DIGIT; widths[len] = 1
+                    digitScripts[len] = 1; srcStart[len] = curCpIdx; srcEnd[len] = curCpIdx + 1
+                    u16Start[len] = curU16; u16End[len] = curU16 + 1
+                    rawUpper[len] = false; styleBits[len] = st
+                    len++
+                }
+                2 -> {
+                    if (len > 0 && classes[len - 1] != ModelConstants.CC_SPACE && classes[len - 1] != ModelConstants.CC_NEWLINE) {
+                        cps[len] = 0x20; classes[len] = ModelConstants.CC_SPACE; widths[len] = 1
+                        digitScripts[len] = 0; srcStart[len] = curCpIdx; srcEnd[len] = curCpIdx + 1
+                        u16Start[len] = curU16; u16End[len] = curU16 + 1
+                        rawUpper[len] = false; styleBits[len] = st
+                        len++
+                    }
+                }
+                3, 4 -> {
+                    if (kind == 4 && u16Idx < n && text[u16Idx].code == 0x0A) continue
+                    if (len > 0 && classes[len - 1] == ModelConstants.CC_SPACE) len--
+                    if (len > 0) {
+                        cps[len] = 0x0A; classes[len] = ModelConstants.CC_NEWLINE; widths[len] = 1
+                        digitScripts[len] = 0; srcStart[len] = curCpIdx; srcEnd[len] = curCpIdx + 1
+                        u16Start[len] = curU16; u16End[len] = curU16 + 1
+                        rawUpper[len] = false; styleBits[len] = st
+                        len++
+                    }
+                }
             }
-            cps.add(0x20); classes.add(ModelConstants.CC_SPACE); widths.add(1); digitScripts.add(0)
-            srcStart.add(curCpIdx); srcEnd.add(curCpIdx + 1); u16Start.add(curU16S); u16End.add(curU16E)
-            rawUpper.add(false); styleBits.add(st)
             continue
         }
 
-        if (origCp == 0x0A) {
-            if (classes.isNotEmpty() && classes[classes.size - 1] == ModelConstants.CC_SPACE) popLast()
-            if (cps.isEmpty()) continue
-            cps.add(0x0A); classes.add(ModelConstants.CC_NEWLINE); widths.add(1); digitScripts.add(0)
-            srcStart.add(curCpIdx); srcEnd.add(curCpIdx + 1); u16Start.add(curU16S); u16End.add(curU16E)
-            rawUpper.add(false); styleBits.add(st)
+        val origCp = text.codePointAt(u16Idx)
+        val step = Character.charCount(origCp)
+        val curCpIdx = cpIdx++
+        val curU16S = u16Idx
+        u16Idx += step
+
+        if (cann.isDrop(origCp)) continue
+
+        if (origCp == 0x00A0 || origCp == 0x1680 ||
+            (origCp in 0x2000..0x200A) || origCp == 0x202F || origCp == 0x205F || origCp == 0x3000) {
+            if (len == 0 || classes[len - 1] == ModelConstants.CC_SPACE || classes[len - 1] == ModelConstants.CC_NEWLINE) continue
+            cps[len] = 0x20; classes[len] = ModelConstants.CC_SPACE; widths[len] = 1; digitScripts[len] = 0
+            srcStart[len] = curCpIdx; srcEnd[len] = curCpIdx + 1; u16Start[len] = curU16S; u16End[len] = u16Idx
+            rawUpper[len] = false; styleBits[len] = st; len++
             continue
         }
 
         val nd = cann.ndDigitPacked(origCp)
         if (nd >= 0) {
-            cps.add(48 + (nd ushr 8)); classes.add(ModelConstants.CC_DIGIT); widths.add(1); digitScripts.add(nd and 0xFF)
-            srcStart.add(curCpIdx); srcEnd.add(curCpIdx + 1); u16Start.add(curU16S); u16End.add(curU16E)
-            rawUpper.add(false); styleBits.add(st)
+            digitCount++
+            cps[len] = 48 + (nd ushr 8); classes[len] = ModelConstants.CC_DIGIT; widths[len] = 1; digitScripts[len] = nd and 0xFF
+            srcStart[len] = curCpIdx; srcEnd[len] = curCpIdx + 1; u16Start[len] = curU16S; u16End[len] = u16Idx
+            rawUpper[len] = false; styleBits[len] = st; len++
             continue
         }
 
-        val isUp = (origCp in 65..90) || (origCp in 0xFF21..0xFF3A)
+        val isUp = origCp in 0xFF21..0xFF3A
         val folded = cann.foldCp(origCp)
         val packed = cann.classifyPacked(folded)
         val cc = packed ushr 8
         val w = packed and 0xFF
         if (cc == ModelConstants.CC_SPACE) {
-            if (classes.isEmpty() || classes[classes.size - 1] == ModelConstants.CC_SPACE || classes[classes.size - 1] == ModelConstants.CC_NEWLINE) {
-                continue
-            }
-            cps.add(0x20); classes.add(ModelConstants.CC_SPACE); widths.add(1); digitScripts.add(0)
-            srcStart.add(curCpIdx); srcEnd.add(curCpIdx + 1); u16Start.add(curU16S); u16End.add(curU16E)
-            rawUpper.add(false); styleBits.add(st)
+            if (len == 0 || classes[len - 1] == ModelConstants.CC_SPACE || classes[len - 1] == ModelConstants.CC_NEWLINE) continue
+            cps[len] = 0x20; classes[len] = ModelConstants.CC_SPACE; widths[len] = 1; digitScripts[len] = 0
+            srcStart[len] = curCpIdx; srcEnd[len] = curCpIdx + 1; u16Start[len] = curU16S; u16End[len] = u16Idx
+            rawUpper[len] = false; styleBits[len] = st; len++
             continue
         }
 
-        cps.add(folded); classes.add(cc); widths.add(w); digitScripts.add(0)
-        srcStart.add(curCpIdx); srcEnd.add(curCpIdx + 1); u16Start.add(curU16S); u16End.add(curU16E)
-        rawUpper.add(isUp); styleBits.add(st)
+        if (folded == 64) hasAt = true else if (folded == 35) hasHash = true
+        cps[len] = folded; classes[len] = cc; widths[len] = w; digitScripts[len] = 0
+        srcStart[len] = curCpIdx; srcEnd[len] = curCpIdx + 1; u16Start[len] = curU16S; u16End[len] = u16Idx
+        rawUpper[len] = isUp; styleBits[len] = st; len++
     }
 
-    while (classes.isNotEmpty() && (classes[classes.size - 1] == ModelConstants.CC_SPACE || classes[classes.size - 1] == ModelConstants.CC_NEWLINE)) {
-        popLast()
-    }
+    while (len > 0 && (classes[len - 1] == ModelConstants.CC_SPACE || classes[len - 1] == ModelConstants.CC_NEWLINE)) len--
 
-    val sz = cps.size
-    val pw = IntArray(sz + 1)
+    val pw = IntArray(len + 1)
     var acc = 0
-    for (i in 0 until sz) {
+    for (i in 0 until len) {
         acc += widths[i]
         pw[i + 1] = acc
     }
     return CanonDoc(
-        IntArray(sz) { cps[it] },
-        IntArray(sz) { classes[it] },
-        IntArray(sz) { widths[it] },
-        IntArray(sz) { digitScripts[it] },
-        IntArray(sz) { srcStart[it] },
-        IntArray(sz) { srcEnd[it] },
-        IntArray(sz) { u16Start[it] },
-        IntArray(sz) { u16End[it] },
-        BooleanArray(sz) { rawUpper[it] },
-        IntArray(sz) { styleBits[it] },
-        pw,
-        text,
+        cps.copyOf(len), classes.copyOf(len), widths.copyOf(len), digitScripts.copyOf(len),
+        srcStart.copyOf(len), srcEnd.copyOf(len), u16Start.copyOf(len), u16End.copyOf(len),
+        rawUpper.copyOf(len), styleBits.copyOf(len), pw, text,
+        digitCount, hasAt, hasHash,
     )
 }
 
@@ -147,8 +169,10 @@ private val NAMED_ENTITIES = mapOf(
     "auml" to "\u00E4", "ouml" to "\u00F6", "uuml" to "\u00FC",
     "Auml" to "\u00C4", "Ouml" to "\u00D6", "Uuml" to "\u00DC", "szlig" to "\u00DF",
     "eacute" to "\u00E9", "egrave" to "\u00E8", "ecirc" to "\u00EA",
-    "aacute" to "\u00E1", "agrave" to "\u00E0", "oacute" to "\u00F3",
-    "uacute" to "\u00FA", "iacute" to "\u00ED", "ntilde" to "\u00F1",
+    "aacute" to "\u00E1", "agrave" to "\u00E0", "acirc" to "\u00E2", "atilde" to "\u00E3", "Atilde" to "\u00C3",
+    "oacute" to "\u00F3", "ograve" to "\u00F2", "ocirc" to "\u00F4", "otilde" to "\u00F5", "Otilde" to "\u00D5",
+    "uacute" to "\u00FA", "ugrave" to "\u00F9", "ucirc" to "\u00FB", "iacute" to "\u00ED", "igrave" to "\u00EC",
+    "icirc" to "\u00EE", "yacute" to "\u00FD", "oslash" to "\u00F8", "aring" to "\u00E5", "ntilde" to "\u00F1",
     "ccedil" to "\u00E7", "Eacute" to "\u00C9",
 )
 

@@ -50,6 +50,7 @@ export function scanLexicon(doc: CanonDoc, automaton: ACAutomaton): LexiconHit[]
   if (n === 0) return [];
 
   const hits: LexiconHit[] = [];
+  const rootNext = automaton.rootNext;
   const outStart = automaton.outStart;
   const outCatMask = automaton.outCatMask;
   const outCpLen = automaton.outCpLen;
@@ -59,16 +60,19 @@ export function scanLexicon(doc: CanonDoc, automaton: ACAutomaton): LexiconHit[]
   for (let i = 0; i < n; i++) {
     const cp = cps[i];
     if (cp < 0x80) {
-      state = automaton.step(state, cp);
+      state = state === 0 ? rootNext[cp] : automaton.step(state, cp);
     } else if (cp < 0x800) {
-      state = automaton.step(state, 0xc0 | (cp >> 6));
+      const b0 = 0xc0 | (cp >> 6);
+      state = state === 0 ? rootNext[b0] : automaton.step(state, b0);
       state = automaton.step(state, 0x80 | (cp & 0x3f));
     } else if (cp < 0x10000) {
-      state = automaton.step(state, 0xe0 | (cp >> 12));
+      const b0 = 0xe0 | (cp >> 12);
+      state = state === 0 ? rootNext[b0] : automaton.step(state, b0);
       state = automaton.step(state, 0x80 | ((cp >> 6) & 0x3f));
       state = automaton.step(state, 0x80 | (cp & 0x3f));
     } else {
-      state = automaton.step(state, 0xf0 | (cp >> 18));
+      const b0 = 0xf0 | (cp >> 18);
+      state = state === 0 ? rootNext[b0] : automaton.step(state, b0);
       state = automaton.step(state, 0x80 | ((cp >> 12) & 0x3f));
       state = automaton.step(state, 0x80 | ((cp >> 6) & 0x3f));
       state = automaton.step(state, 0x80 | (cp & 0x3f));

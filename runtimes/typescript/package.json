@@ -12,6 +12,11 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "require": "./dist/index.cjs"
+    },
+    "./code": {
+      "types": "./dist/code.d.ts",
+      "import": "./dist/code.js",
+      "require": "./dist/code.cjs"
     }
   },
   "bin": {
@@ -22,7 +27,7 @@
     "README.md"
   ],
   "scripts": {
-    "build": "bun build src/index.ts --outfile dist/index.js --target browser --format esm --minify && bun build src/index.ts --outfile dist/index.cjs --target node --format cjs --minify && bun build src/cli.ts --outfile dist/cli.js --target node --format esm"
+    "build": "bun build src/index.ts --outfile dist/index.js --target browser --format esm --minify && bun build src/index.ts --outfile dist/index.cjs --target node --format cjs --minify && bun build src/code.ts --outfile dist/code.js --target browser --format esm --minify && bun build src/code.ts --outfile dist/code.cjs --target node --format cjs --minify && bun build src/cli.ts --outfile dist/cli.js --target node --format esm"
   },
   "keywords": [
     "otp",

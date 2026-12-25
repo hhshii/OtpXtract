@@ -41,6 +41,8 @@ def main() -> int:
 
     al = report["alphanumeric_otp"]
     gal = gates["alphanumeric_otp"]
+    if al["total"] < gal["min_samples"]:
+        failures.append(f"alphanumeric.total={al['total']} < {gal['min_samples']}")
     if al["fa"] > gal["max_fa"]:
         failures.append(f"alphanumeric.fa={al['fa']} > {gal['max_fa']}")
     if al["recall"] < gal["min_recall"]:
@@ -48,10 +50,21 @@ def main() -> int:
 
     ht = report["email_html"]
     ght = gates["email_html"]
+    if ht["total"] < ght["min_samples"]:
+        failures.append(f"email_html.total={ht['total']} < {ght['min_samples']}")
     if ht["fa"] > ght["max_fa"]:
         failures.append(f"email_html.fa={ht['fa']} > {ght['max_fa']}")
     if ht["recall"] < ght["min_recall"]:
         failures.append(f"email_html.recall={ht['recall']:.4f} < {ght['min_recall']}")
+
+    rw = report["realworld_messy"]
+    grw = gates["realworld_messy"]
+    if rw["total"] < grw["min_samples"]:
+        failures.append(f"realworld_messy.total={rw['total']} < {grw['min_samples']}")
+    if rw["fa"] > grw["max_fa"]:
+        failures.append(f"realworld_messy.fa={rw['fa']} > {grw['max_fa']}")
+    if rw["recall"] < grw["min_recall"]:
+        failures.append(f"realworld_messy.recall={rw['recall']:.4f} < {grw['min_recall']}")
 
     cd = report["codedrop_compat"]
     gcd = gates["codedrop_compat"]
@@ -62,8 +75,26 @@ def main() -> int:
     if cd["provider"]["accuracy"] < gcd["min_provider_accuracy"]:
         failures.append(f"codedrop.provider.acc={cd['provider']['accuracy']:.4f} < {gcd['min_provider_accuracy']}")
 
-    if report["model"]["gzip_bytes"] > gates["model_budget"]["max_otpx_gzip_bytes"]:
-        failures.append(f"model.gzip_bytes={report['model']['gzip_bytes']} > {gates['model_budget']['max_otpx_gzip_bytes']}")
+    mb = gates["model_budget"]
+    if report["model"]["raw_bytes"] > mb["max_otpx_raw_bytes"]:
+        failures.append(f"model.raw_bytes={report['model']['raw_bytes']} > {mb['max_otpx_raw_bytes']}")
+    if report["model"]["gzip_bytes"] > mb["max_otpx_gzip_bytes"]:
+        failures.append(f"model.gzip_bytes={report['model']['gzip_bytes']} > {mb['max_otpx_gzip_bytes']}")
+
+    rp = report.get("runtimes_perf", {})
+    if "typescript" in rp:
+        ts_sz = rp["typescript"]["sizes"]
+        if ts_sz["ts_code_gzip_bytes"] > mb["max_ts_code_gzip_bytes"]:
+            failures.append(f"ts_code_gzip_bytes={ts_sz['ts_code_gzip_bytes']} > {mb['max_ts_code_gzip_bytes']}")
+        if ts_sz["ts_index_gzip_bytes"] > mb["max_ts_index_gzip_bytes"]:
+            failures.append(f"ts_index_gzip_bytes={ts_sz['ts_index_gzip_bytes']} > {mb['max_ts_index_gzip_bytes']}")
+        ts_p50 = rp["typescript"]["core_257"]["extractCode_us"]["p50"]
+        if ts_p50 > mb["max_ts_extract_code_p50_us"]:
+            failures.append(f"ts_extract_code_p50_us={ts_p50} > {mb['max_ts_extract_code_p50_us']}")
+    if "swift" in rp:
+        sw_p50 = rp["swift"]["core_257"]["extractCode_us"]["p50"]
+        if sw_p50 > mb["max_swift_extract_code_p50_us"]:
+            failures.append(f"swift_extract_code_p50_us={sw_p50} > {mb['max_swift_extract_code_p50_us']}")
 
     if failures:
         print("QUALITY GATES FAILED:")

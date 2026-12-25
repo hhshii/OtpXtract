@@ -1,0 +1,8 @@
+{
+  "name": "otpxtract-benchmark-harness",
+  "private": true,
+  "description": "External open-source OTP baseline comparison harness (not part of any OtpXtract runtime)",
+  "devDependencies": {
+    "parse-otp-message": "latest"
+  }
+}

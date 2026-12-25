@@ -11,17 +11,24 @@
       "max_uncertain_neg": 0
     },
     "extended_negatives": {
-      "min_samples": 3000,
+      "min_samples": 5000,
       "max_fa": 0,
-      "max_uncertain_rate": 0.005
+      "max_uncertain_rate": 0.003
     },
     "alphanumeric_otp": {
-      "max_fa": 0,
-      "min_recall": 0.92
-    },
-    "email_html": {
+      "min_samples": 150,
       "max_fa": 0,
       "min_recall": 0.95
+    },
+    "email_html": {
+      "min_samples": 100,
+      "max_fa": 0,
+      "min_recall": 0.95
+    },
+    "realworld_messy": {
+      "min_samples": 180,
+      "max_fa": 0,
+      "min_recall": 0.97
     },
     "codedrop_compat": {
       "max_code_fa": 0,
@@ -29,7 +36,12 @@
       "min_provider_accuracy": 0.85
     },
     "model_budget": {
-      "max_otpx_gzip_bytes": 18000
+      "max_otpx_raw_bytes": 24000,
+      "max_otpx_gzip_bytes": 14000,
+      "max_ts_code_gzip_bytes": 28000,
+      "max_ts_index_gzip_bytes": 38000,
+      "max_ts_extract_code_p50_us": 10.0,
+      "max_swift_extract_code_p50_us": 10.0
     }
   }
 }

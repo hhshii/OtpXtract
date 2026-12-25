@@ -40,31 +40,49 @@ let isBench = args.contains("--bench")
 let ext = OTPX.shared
 
 if isBench {
-    // Microbenchmark cold-cache latency in microseconds
-    let samples = [
-        "【中国移动】您的认证码是０１４２７５，5分钟内有效，请勿泄露。",
-        "Your GitHub verification code is 482917. Expires in 10 minutes.",
-        "Order #918265. Your bank OTP is 014275. Ref: 4242.",
-        "Building lobby door code is 1389 for deliveries today.",
-        "Your verification code is A7K9M2. Valid for 5 minutes.",
-        "Verification code for your card ending in 4321: 904812.",
-    ]
-    for s in samples { _ = ext.analyze(s) }
-    var times: [Double] = []
-    times.reserveCapacity(6000)
-    for _ in 0..<1000 {
+    // Microbenchmark warm-cache latency in microseconds (analyze + extractCode)
+    let samples: [String]
+    if let idx = args.firstIndex(of: "--bench-file"), idx + 1 < args.count,
+       let raw = try? String(contentsOfFile: args[idx + 1], encoding: .utf8) {
+        let dec = JSONDecoder()
+        struct Row: Decodable { let message: String }
+        samples = raw.split(separator: "\n").compactMap { line in
+            guard let d = line.data(using: .utf8), let r = try? dec.decode(Row.self, from: d) else { return nil }
+            return r.message
+        }
+    } else {
+        samples = [
+            "【中国移动】您的认证码是０１４２７５，5分钟内有效，请勿泄露。",
+            "Your GitHub verification code is 482917. Expires in 10 minutes.",
+            "Order #918265. Your bank OTP is 014275. Ref: 4242.",
+            "Building lobby door code is 1389 for deliveries today.",
+            "Your verification code is A7K9M2. Valid for 5 minutes.",
+            "Verification code for your card ending in 4321: 904812.",
+        ]
+    }
+    let noAlpha = args.contains("--no-alpha")
+    let opts = Options(alphanumeric: noAlpha ? false : nil)
+    for _ in 0..<5 { for s in samples { _ = ext.analyze(s, options: opts); _ = ext.extractCode(s, options: opts) } }
+    let reps = samples.count > 200 ? 10 : 1000
+    var tAna: [Double] = []; tAna.reserveCapacity(samples.count * reps)
+    var tCode: [Double] = []; tCode.reserveCapacity(samples.count * reps)
+    for _ in 0..<reps {
         for s in samples {
             let t0 = DispatchTime.now().uptimeNanoseconds
-            _ = ext.analyze(s)
-            let dt = DispatchTime.now().uptimeNanoseconds - t0
-            times.append(Double(dt) / 1000.0)
+            _ = ext.extractCode(s, options: opts)
+            let t1 = DispatchTime.now().uptimeNanoseconds
+            _ = ext.analyze(s, options: opts)
+            let t2 = DispatchTime.now().uptimeNanoseconds
+            tCode.append(Double(t1 - t0) / 1000.0)
+            tAna.append(Double(t2 - t1) / 1000.0)
         }
     }
-    times.sort()
-    let p50 = times[times.count / 2]
-    let p95 = times[Int(Double(times.count) * 0.95)]
-    let p99 = times[Int(Double(times.count) * 0.99)]
-    print(String(format: "swift_latency_us: p50=%.2f p95=%.2f p99=%.2f", p50, p95, p99))
+    tCode.sort(); tAna.sort()
+    print(String(
+        format: "swift_extractCode_us: p50=%.2f p95=%.2f p99=%.2f | swift_analyze_us: p50=%.2f p95=%.2f p99=%.2f",
+        tCode[tCode.count / 2], tCode[Int(Double(tCode.count) * 0.95)], tCode[Int(Double(tCode.count) * 0.99)],
+        tAna[tAna.count / 2], tAna[Int(Double(tAna.count) * 0.95)], tAna[Int(Double(tAna.count) * 0.99)]
+    ))
     exit(0)
 }
 

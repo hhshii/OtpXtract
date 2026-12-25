@@ -76,6 +76,7 @@ def scan_lexicon(doc: CanonDoc, automaton: ACAutomaton) -> List[LexiconHit]:
         return []
 
     hits: List[LexiconHit] = []
+    root_next = automaton.root_next
     step = automaton.step
     out_start = automaton.out_start
     out_cat_mask = automaton.out_cat_mask
@@ -86,16 +87,19 @@ def scan_lexicon(doc: CanonDoc, automaton: ACAutomaton) -> List[LexiconHit]:
     for i in range(n):
         cp = cps[i]
         if cp < 0x80:
-            state = step(state, cp)
+            state = root_next[cp] if state == 0 else step(state, cp)
         elif cp < 0x800:
-            state = step(state, 0xC0 | (cp >> 6))
+            b0 = 0xC0 | (cp >> 6)
+            state = root_next[b0] if state == 0 else step(state, b0)
             state = step(state, 0x80 | (cp & 0x3F))
         elif cp < 0x10000:
-            state = step(state, 0xE0 | (cp >> 12))
+            b0 = 0xE0 | (cp >> 12)
+            state = root_next[b0] if state == 0 else step(state, b0)
             state = step(state, 0x80 | ((cp >> 6) & 0x3F))
             state = step(state, 0x80 | (cp & 0x3F))
         else:
-            state = step(state, 0xF0 | (cp >> 18))
+            b0 = 0xF0 | (cp >> 18)
+            state = root_next[b0] if state == 0 else step(state, b0)
             state = step(state, 0x80 | ((cp >> 12) & 0x3F))
             state = step(state, 0x80 | ((cp >> 6) & 0x3F))
             state = step(state, 0x80 | (cp & 0x3F))

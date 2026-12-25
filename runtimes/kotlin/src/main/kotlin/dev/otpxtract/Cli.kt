@@ -82,15 +82,31 @@ private class MiniJson(private val s: String) {
         skipWs()
         return when (s[i]) {
             '"' -> parseString()
+            '[' -> parseArray()
+            '{' -> parseObject()
             't' -> { i += 4; true }
             'f' -> { i += 5; false }
             'n' -> { i += 4; null }
             else -> {
                 val st = i
-                while (i < s.length && s[i] !in ",} \t\r\n") i++
+                while (i < s.length && s[i] !in ",}] \t\r\n") i++
                 s.substring(st, i).toLongOrNull() ?: s.substring(st, i)
             }
         }
+    }
+    private fun parseArray(): List<Any?> {
+        require(s[i] == '['); i++
+        val list = ArrayList<Any?>()
+        skipWs()
+        if (i < s.length && s[i] == ']') { i++; return list }
+        while (i < s.length) {
+            list.add(parseValue())
+            skipWs()
+            if (s[i] == ',') { i++; continue }
+            if (s[i] == ']') { i++; break }
+            error("Unexpected char ${s[i]} at $i")
+        }
+        return list
     }
     private fun parseString(): String {
         require(s[i] == '"'); i++
@@ -124,6 +140,48 @@ private class MiniJson(private val s: String) {
 fun main(args: Array<String>) {
     val ext = OtpXtract.shared
     val out = PrintWriter(OutputStreamWriter(System.out, Charsets.UTF_8), true)
+    if (args.contains("--bench")) {
+        val fIdx = args.indexOf("--bench-file")
+        val noAlpha = args.contains("--no-alpha")
+        val opts = Options(alphanumeric = if (noAlpha) false else null)
+        val samples = if (fIdx >= 0 && fIdx + 1 < args.size) {
+            java.io.File(args[fIdx + 1]).readLines(Charsets.UTF_8)
+                .filter { it.isNotBlank() }
+                .map { MiniJson(it).parseObject()["message"] as String }
+        } else {
+            listOf(
+                "【中国移动】您的认证码是０１４２７５，5分钟内有效，请勿泄露。",
+                "Your GitHub verification code is 482917. Expires in 10 minutes.",
+                "Building lobby door code is 1389 for deliveries today.",
+            )
+        }
+        repeat(15) { for (s in samples) { ext.extractCode(s, opts); ext.analyze(s, opts) } }
+        val reps = if (samples.size > 200) 10 else 1000
+        val tCode = DoubleArray(samples.size * reps)
+        val tAna = DoubleArray(samples.size * reps)
+        var k = 0
+        repeat(reps) {
+            for (s in samples) {
+                val t0 = System.nanoTime()
+                ext.extractCode(s, opts)
+                val t1 = System.nanoTime()
+                ext.analyze(s, opts)
+                val t2 = System.nanoTime()
+                tCode[k] = (t1 - t0) / 1000.0
+                tAna[k] = (t2 - t1) / 1000.0
+                k++
+            }
+        }
+        tCode.sort(); tAna.sort()
+        val n = tCode.size
+        out.println(String.format(
+            "kotlin_extractCode_us: p50=%.2f p95=%.2f p99=%.2f | kotlin_analyze_us: p50=%.2f p95=%.2f p99=%.2f",
+            tCode[n / 2], tCode[(n * 0.95).toInt()], tCode[(n * 0.99).toInt()],
+            tAna[n / 2], tAna[(n * 0.95).toInt()], tAna[(n * 0.99).toInt()],
+        ))
+        out.flush()
+        return
+    }
     if (args.contains("--jsonl")) {
         val br = BufferedReader(InputStreamReader(System.`in`, Charsets.UTF_8))
         while (true) {

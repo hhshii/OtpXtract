@@ -180,6 +180,29 @@ private func simpleLower(_ s: String) -> String {
 
 private let trimLSet: Set<UInt32> = Set(" \t:：-—·•.,;\"'()[]【】「」『』<>".unicodeScalars.map(\.value))
 private let trimRSet: Set<UInt32> = Set(" \t:：-—·•.,;\"'()[]【】「」『』<>的の의".unicodeScalars.map(\.value))
+private let trailingFillersScalars: [[Unicode.Scalar]] = trailingFillers.map { Array($0.unicodeScalars) }
+private let bracketPairsScalars: [([Unicode.Scalar], [Unicode.Scalar])] = bracketPairs.map { (Array($0.0.unicodeScalars), Array($0.1.unicodeScalars)) }
+private let endBracketScalars: [([Unicode.Scalar], [Unicode.Scalar])] = [("【", "】"), ("［", "］")].map { (Array($0.0.unicodeScalars), Array($0.1.unicodeScalars)) }
+private let prepWordsList: [(String, Int)] = [
+    "for logging in to ", "for signing in to ", "for login to ", "for sign in to ",
+    "to log in to ", "to sign in to ", "to log into ", "to verify your ",
+    "for your ", "for ", "from ", "of ", "pour ", "para ", "per ", "fur ", "für ",
+    "do ", "da ", "di ", "de ", "dla ", "для ", "от ", "cua ", "của ", "untuk ", "من ",
+].map { ($0, $0.unicodeScalars.count) }
+private let copulaStopSet: Set<String> = ["is", "was", "are", "est", "ist", "es", "e", "è", "é", "to", "la", "là", "adalah", "هو", "है"]
+private let afterStopCharsSet: Set<UInt32> = Set("\n。，,;；!！?？:".unicodeScalars.map(\.value))
+private let leftSepValsSet: Set<UInt32> = Set("\n。，,、:：;；（(【[】]）)".unicodeScalars.map(\.value))
+private let leftPrefsList: [(String, Int)] = ["为您的", "為您的", "是您的", "您的", "你的", "为", "為", "是", "正在登录", "正在登入", "欢迎登录", "はあなたの", "あなたの"].map { ($0, $0.unicodeScalars.count) }
+private let leftSufsScalars: [[Unicode.Scalar]] = ["'s", "’s", "的", "の", "의", "登录", "登入", "登錄", "短信", "簡訊", "支付", "注册", "註冊", "账号", "帳號", "动态", "動態", "安全", "身份", "一次性", "验证", "驗證", "认证", "認證", "校验", "校驗"].map { Array($0.unicodeScalars) }
+private let enStopSet: Set<UInt32> = Set("\n.,;!?:".unicodeScalars.map(\.value))
+private let zhStopSet: Set<UInt32> = Set("\n，,、。：: ".unicodeScalars.map(\.value))
+private let actEnScalars: [[Unicode.Scalar]] = ["to sign in to ", "to log in to ", "to log into ", "for logging in to ", "for signing in to "].map { Array($0.unicodeScalars) }
+private let actZhScalars: [[Unicode.Scalar]] = ["正在登录", "正在登入", "正在登錄", "欢迎登录", "欢迎使用"].map { Array($0.unicodeScalars) }
+private let intentResetBytes: [[UInt8]] = ["reset password", "reset your password", "重置密码", "修改密码", "找回密码", "找回账号", "密码重置", "account recovery", "账户恢复", "アカウント復旧"].map { Array($0.utf8) }
+private let intentPayBytes: [[UInt8]] = ["payment", "transfer", "purchase", "debit", "支付", "转账", "付款", "消费", "还款", "扣款", "交易"].map { Array($0.utf8) }
+private let intentRegBytes: [[UInt8]] = ["register", "sign up", "sign-up", "signup", "activate", "activation", "注册", "開戶", "开户", "激活"].map { Array($0.utf8) }
+private let intentBindBytes: [[UInt8]] = ["绑定", "改绑", "新号码", "bind", "link phone", "link email"].map { Array($0.utf8) }
+private let intentLoginBytes: [[UInt8]] = ["sign in", "sign-in", "log in", "log-in", "login", "signin", "登录", "登入", "로그인", "ログイン", "connexion", "anmeldung", "inicio de sesion", "вход", "giris", "เข้าสู่ระบบ", "تسجيل الدخول"].map { Array($0.utf8) }
 
 private func cleanProviderCandidate(_ raw: String, _ winningCode: String?) -> String? {
     var sc = Array(scalarTrimWS(foldFullwidthStr(raw)).unicodeScalars)
@@ -189,16 +212,18 @@ private func cleanProviderCandidate(_ raw: String, _ winningCode: String?) -> St
     var s = scalarTrimWS(scalarsToString(sc, a, b))
     sc = Array(s.unicodeScalars)
     if sc.isEmpty || sc.count > 36 { return nil }
-    if asciiContains(s, "@") || asciiContains(s, "://") || asciiContains(simpleLower(s), "www.") { return nil }
-
     var low = simpleLower(s)
-    for f in trailingFillers {
-        let fSc = Array(f.unicodeScalars)
-        let lowSc = Array(low.unicodeScalars)
+    let sBytes = Array(s.utf8)
+    let lowBytes = Array(low.utf8)
+    if bytesContains(sBytes, [64]) || bytesContains(sBytes, [58, 47, 47]) || bytesContains(lowBytes, [119, 119, 119, 46]) { return nil }
+
+    var lowSc = Array(low.unicodeScalars)
+    for fSc in trailingFillersScalars {
         if hasSuffixScalars(lowSc, fSc) && sc.count > fSc.count + 1 {
             s = scalarTrimWS(scalarsToString(sc, 0, sc.count - fSc.count))
             sc = Array(s.unicodeScalars)
             low = simpleLower(s)
+            lowSc = Array(low.unicodeScalars)
         }
     }
     if sc.isEmpty || sc.count > 32 { return nil }
@@ -260,8 +285,7 @@ private func extractFromBrackets(_ section: String, _ winningCode: String?) -> S
     var foundAny = true
     while foundAny && pos < n {
         foundAny = false
-        for (op, cl) in bracketPairs {
-            let opSc = Array(op.unicodeScalars), clSc = Array(cl.unicodeScalars)
+        for (opSc, clSc) in bracketPairsScalars {
             if hasPrefixScalars(sc, opSc, at: pos) {
                 let end = indexOfScalars(sc, clSc, from: pos + opSc.count)
                 if end > pos + opSc.count && end - pos <= 40 {
@@ -278,8 +302,7 @@ private func extractFromBrackets(_ section: String, _ winningCode: String?) -> S
     var trimEnd = n
     while trimEnd > 0 && isWS(sc[trimEnd - 1].value) { trimEnd -= 1 }
     let trimmed = Array(sc[0..<trimEnd])
-    for (op, cl) in [("【", "】"), ("［", "］")] {
-        let opSc = Array(op.unicodeScalars), clSc = Array(cl.unicodeScalars)
+    for (opSc, clSc) in endBracketScalars {
         if hasSuffixScalars(trimmed, clSc) {
             let st = lastIndexOfScalars(trimmed, opSc)
             if st >= 0 && trimmed.count - st <= 32 {
@@ -374,32 +397,24 @@ func extractProvider(
     }
 
     // 4. Preposition phrase right after label or code
-    let prepWords = [
-        "for logging in to ", "for signing in to ", "for login to ", "for sign in to ",
-        "to log in to ", "to sign in to ", "to log into ", "to verify your ",
-        "for your ", "for ", "from ", "of ", "pour ", "para ", "per ", "fur ", "für ",
-        "do ", "da ", "di ", "de ", "dla ", "для ", "от ", "cua ", "của ", "untuk ", "من ",
-    ]
-    let copulaStop: Set<String> = ["is", "was", "are", "est", "ist", "es", "e", "è", "é", "to", "la", "là", "adalah", "هو", "है"]
-    let afterStopChars: Set<UInt32> = Set("\n。，,;；!！?？:".unicodeScalars.map(\.value))
-
     func brandAfter(_ srcOffset: Int) -> String? {
         let endLim = min(srcE, srcOffset + 48)
         if srcOffset >= endLim { return nil }
-        var fragSc = Array(doc.sourceScalars[srcOffset..<endLim])
-        for k in 0..<fragSc.count {
-            if afterStopChars.contains(fragSc[k].value) { fragSc = Array(fragSc[0..<k]); break }
+        var fragEnd = endLim
+        for k in srcOffset..<endLim {
+            if afterStopCharsSet.contains(doc.sourceScalars[k].value) { fragEnd = k; break }
         }
-        var lead = 0
-        while lead < fragSc.count && isWS(fragSc[lead].value) { lead += 1 }
-        let fragTrim = scalarsToString(fragSc, lead, fragSc.count)
+        var lead = srcOffset
+        while lead < fragEnd && isWS(doc.sourceScalars[lead].value) { lead += 1 }
+        if lead >= fragEnd { return nil }
+        let fragTrim = doc.sliceSource(lead, fragEnd)
         let fragL = simpleLower(fragTrim)
-        var matchedPrep: String? = nil
-        for pw in prepWords {
-            if fragL.hasPrefix(pw) { matchedPrep = pw; break }
+        var matchedLen = 0
+        for (pw, pwLen) in prepWordsList {
+            if fragL.hasPrefix(pw) { matchedLen = pwLen; break }
         }
-        guard let mp = matchedPrep else { return nil }
-        let rest = scalarTrimWS(String(fragTrim.unicodeScalars.dropFirst(mp.unicodeScalars.count)))
+        if matchedLen == 0 { return nil }
+        let rest = scalarTrimWS(String(fragTrim.unicodeScalars.dropFirst(matchedLen)))
         let tokens = splitWS(rest)
         var picked: [String] = []
         for ti in 0..<min(4, tokens.count) {
@@ -408,7 +423,7 @@ func extractProvider(
             while !tSc.isEmpty && (tSc.last!.value == 46 || tSc.last!.value == 44) { tSc.removeLast() }
             let tokTrim = scalarsToString(tSc, 0, tSc.count)
             let tl = simpleLower(tokTrim)
-            if copulaStop.contains(tl) { break }
+            if copulaStopSet.contains(tl) { break }
             var hasD = false, hasL = false
             for u in tok.unicodeScalars {
                 if u.value >= 48 && u.value <= 57 { hasD = true }
@@ -432,19 +447,13 @@ func extractProvider(
     if let b = brandAfter(winner.srcEnd) { return b }
 
     // 5. Phrase immediately BEFORE a strong/short label
-    let leftSepVals: Set<UInt32> = Set("\n。，,、:：;；（(【[】]）)".unicodeScalars.map(\.value))
-    let leftPrefs = ["为您的", "為您的", "是您的", "您的", "你的", "为", "為", "是", "正在登录", "正在登入", "欢迎登录", "はあなたの", "あなたの"]
-    let leftSufs = ["'s", "’s", "的", "の", "의", "登录", "登入", "登錄", "短信", "簡訊", "支付", "注册", "註冊", "账号", "帳號", "动态", "動態", "安全", "身份", "一次性", "验证", "驗證", "认证", "認證", "校验", "校驗"]
-
     for lh in labelHits {
         let lsSrc = doc.srcStart[lh.startCp]
         let sliceS = max(srcS, lsSrc - 40)
         if sliceS >= lsSrc { continue }
-        var lSc = Array(doc.sourceScalars[sliceS..<lsSrc])
-        var cutPos = -1
-        for k in 0..<lSc.count { if leftSepVals.contains(lSc[k].value) { cutPos = k } }
-        if cutPos >= 0 { lSc = Array(lSc[(cutPos + 1)...]) }
-        var leftFrag = scalarTrimWS(scalarsToString(lSc, 0, lSc.count))
+        var cutStart = sliceS
+        for k in sliceS..<lsSrc { if leftSepValsSet.contains(doc.sourceScalars[k].value) { cutStart = k + 1 } }
+        var leftFrag = scalarTrimWS(doc.sliceSource(cutStart, lsSrc))
         let fSc = Array(leftFrag.unicodeScalars)
         var dP = 0
         while dP < fSc.count && ((fSc[dP].value >= 48 && fSc[dP].value <= 57) || fSc[dP].value == 32 || fSc[dP].value == 45) { dP += 1 }
@@ -454,21 +463,21 @@ func extractProvider(
         var changed = true
         while changed {
             changed = false
-            for pref in leftPrefs {
+            for (pref, prefLen) in leftPrefsList {
                 if leftFrag.hasPrefix(pref) {
-                    leftFrag = scalarTrimWS(String(leftFrag.unicodeScalars.dropFirst(pref.unicodeScalars.count)))
+                    leftFrag = scalarTrimWS(String(leftFrag.unicodeScalars.dropFirst(prefLen)))
                     changed = true
                 }
             }
         }
         changed = true
+        var lfSc = Array(leftFrag.unicodeScalars)
         while changed {
             changed = false
-            for suf in leftSufs {
-                let lfSc = Array(leftFrag.unicodeScalars)
-                let sufSc = Array(suf.unicodeScalars)
+            for sufSc in leftSufsScalars {
                 if hasSuffixScalars(lfSc, sufSc) && lfSc.count > sufSc.count {
                     leftFrag = scalarTrimWS(scalarsToString(lfSc, 0, lfSc.count - sufSc.count))
+                    lfSc = Array(leftFrag.unicodeScalars)
                     changed = true
                 }
             }
@@ -505,24 +514,20 @@ func extractProvider(
 
     // 5.5 Action-object brand extraction
     let secLSc = Array(simpleLower(section).unicodeScalars)
-    let enStop: Set<UInt32> = Set("\n.,;!?:".unicodeScalars.map(\.value))
-    for act in ["to sign in to ", "to log in to ", "to log into ", "for logging in to ", "for signing in to "] {
-        let actSc = Array(act.unicodeScalars)
+    for actSc in actEnScalars {
         let idxA = indexOfScalars(secLSc, actSc)
         if idxA >= 0 {
             var endR = secSc.count
-            for k in (idxA + actSc.count)..<secSc.count { if enStop.contains(secSc[k].value) { endR = k; break } }
+            for k in (idxA + actSc.count)..<secSc.count { if enStopSet.contains(secSc[k].value) { endR = k; break } }
             let rest = scalarTrimWS(scalarsToString(secSc, idxA + actSc.count, endR))
             if let cleaned = cleanProviderCandidate(rest, winner.code) { return cleaned }
         }
     }
-    let zhStop: Set<UInt32> = Set("\n，,、。：: ".unicodeScalars.map(\.value))
-    for actZh in ["正在登录", "正在登入", "正在登錄", "欢迎登录", "欢迎使用"] {
-        let actSc = Array(actZh.unicodeScalars)
+    for actSc in actZhScalars {
         let idxZ = indexOfScalars(secSc, actSc)
         if idxZ >= 0 {
             var endR = secSc.count
-            for k in (idxZ + actSc.count)..<secSc.count { if zhStop.contains(secSc[k].value) { endR = k; break } }
+            for k in (idxZ + actSc.count)..<secSc.count { if zhStopSet.contains(secSc[k].value) { endR = k; break } }
             let rest = scalarTrimWS(scalarsToString(secSc, idxZ + actSc.count, endR))
             if let cleaned = cleanProviderCandidate(rest, winner.code) { return cleaned }
         }
@@ -586,23 +591,13 @@ func extractExpiresIn(_ doc: CanonDoc, hits: [LexiconHit]) -> Int? {
 }
 
 func extractIntent(_ doc: CanonDoc, hits: [LexiconHit]) -> String? {
-    let text = sliceCanonStr(doc, 0, doc.cps.count)
     if hits.contains(where: { $0.catId == ModelConstants.catChangeContact }) { return "bind" }
-    for kw in ["reset password", "reset your password", "重置密码", "修改密码", "找回密码", "找回账号", "密码重置", "account recovery", "账户恢复", "アカウント復旧"] {
-        if asciiContains(text, kw) { return "reset_password" }
-    }
-    for kw in ["payment", "transfer", "purchase", "debit", "支付", "转账", "付款", "消费", "还款", "扣款", "交易"] {
-        if asciiContains(text, kw) { return "payment" }
-    }
-    for kw in ["register", "sign up", "sign-up", "signup", "activate", "activation", "注册", "開戶", "开户", "激活"] {
-        if asciiContains(text, kw) { return "register" }
-    }
-    for kw in ["绑定", "改绑", "新号码", "bind", "link phone", "link email"] {
-        if asciiContains(text, kw) { return "bind" }
-    }
-    for kw in ["sign in", "sign-in", "log in", "log-in", "login", "signin", "登录", "登入", "로그인", "ログイン", "connexion", "anmeldung", "inicio de sesion", "вход", "giris", "เข้าสู่ระบบ", "تسجيل الدخول"] {
-        if asciiContains(text, kw) { return "login" }
-    }
+    let tb = Array(sliceCanonStr(doc, 0, doc.cps.count).utf8)
+    for kw in intentResetBytes { if bytesContains(tb, kw) { return "reset_password" } }
+    for kw in intentPayBytes { if bytesContains(tb, kw) { return "payment" } }
+    for kw in intentRegBytes { if bytesContains(tb, kw) { return "register" } }
+    for kw in intentBindBytes { if bytesContains(tb, kw) { return "bind" } }
+    for kw in intentLoginBytes { if bytesContains(tb, kw) { return "login" } }
     if hits.contains(where: { $0.catId == ModelConstants.catStrongLabel }) { return "verify" }
     return nil
 }

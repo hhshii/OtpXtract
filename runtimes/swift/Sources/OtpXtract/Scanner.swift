@@ -38,7 +38,8 @@ func scanLexicon(_ doc: CanonDoc, automaton: ACAutomaton) -> [LexiconHit] {
     if n == 0 { return [] }
 
     var hits: [LexiconHit] = []
-    hits.reserveCapacity(32)
+    hits.reserveCapacity(24)
+    let rootNext = automaton.rootNext
     let outStart = automaton.outStart
     let outCatMask = automaton.outCatMask
     let outCpLen = automaton.outCpLen
@@ -48,16 +49,19 @@ func scanLexicon(_ doc: CanonDoc, automaton: ACAutomaton) -> [LexiconHit] {
     for i in 0..<n {
         let cp = cps[i]
         if cp < 0x80 {
-            state = automaton.step(state, UInt8(cp))
+            state = state == 0 ? Int(rootNext[Int(cp)]) : automaton.step(state, UInt8(cp))
         } else if cp < 0x800 {
-            state = automaton.step(state, UInt8(0xC0 | (cp >> 6)))
+            let b0 = UInt8(0xC0 | (cp >> 6))
+            state = state == 0 ? Int(rootNext[Int(b0)]) : automaton.step(state, b0)
             state = automaton.step(state, UInt8(0x80 | (cp & 0x3F)))
         } else if cp < 0x10000 {
-            state = automaton.step(state, UInt8(0xE0 | (cp >> 12)))
+            let b0 = UInt8(0xE0 | (cp >> 12))
+            state = state == 0 ? Int(rootNext[Int(b0)]) : automaton.step(state, b0)
             state = automaton.step(state, UInt8(0x80 | ((cp >> 6) & 0x3F)))
             state = automaton.step(state, UInt8(0x80 | (cp & 0x3F)))
         } else {
-            state = automaton.step(state, UInt8(0xF0 | (cp >> 18)))
+            let b0 = UInt8(0xF0 | (cp >> 18))
+            state = state == 0 ? Int(rootNext[Int(b0)]) : automaton.step(state, b0)
             state = automaton.step(state, UInt8(0x80 | ((cp >> 12) & 0x3F)))
             state = automaton.step(state, UInt8(0x80 | ((cp >> 6) & 0x3F)))
             state = automaton.step(state, UInt8(0x80 | (cp & 0x3F)))
@@ -203,7 +207,7 @@ private let alphaPrefixDeny: Set<String> = [
     "ca", "mu", "cz", "aa", "dl", "ba", "lh", "af", "nh", "sq", "ua",
 ]
 
-private func hasTrailingUnitTime(_ endCp: Int, _ doc: CanonDoc, _ unitStarts: Set<Int>) -> Bool {
+private func hasTrailingUnitTime(_ endCp: Int, _ doc: CanonDoc, _ unitStarts: [Int]) -> Bool {
     let cps = doc.cps
     let n = cps.count
     if endCp >= n || cps[endCp] != 32 { return false }
@@ -237,6 +241,12 @@ private func checkBrandPrefix(_ startCp: Int, _ doc: CanonDoc) -> String? {
     return nil
 }
 
+private let urlMarkersBytes: [[UInt8]] = [
+    Array("http://".utf8), Array("https://".utf8), Array("www.".utf8),
+    Array("?code=".utf8), Array("&code=".utf8), Array("?otp=".utf8),
+    Array("&otp=".utf8), Array("?pin=".utf8), Array("&pin=".utf8),
+]
+
 func isInUrlOrEmailOrMustache(_ startCp: Int, _ endCp: Int, _ doc: CanonDoc) -> Bool {
     let cps = doc.cps
     let n = cps.count
@@ -259,14 +269,22 @@ func isInUrlOrEmailOrMustache(_ startCp: Int, _ endCp: Int, _ doc: CanonDoc) -> 
     }
     if p < startCp {
         var bytes: [UInt8] = []
-        for k in p..<startCp { if cps[k] < 128 { bytes.append(UInt8(cps[k])) } }
-        let tok = String(decoding: bytes, as: UTF8.self)
-        if asciiContains(tok, "http://") || asciiContains(tok, "https://") || asciiContains(tok, "www.") ||
-            asciiContains(tok, "?code=") || asciiContains(tok, "&code=") || asciiContains(tok, "?otp=") ||
-            asciiContains(tok, "&otp=") || asciiContains(tok, "?pin=") || asciiContains(tok, "&pin=") {
-            return true
+        bytes.reserveCapacity(startCp - p)
+        var hasDot = false
+        for k in p..<startCp {
+            let c = cps[k]
+            if c < 128 {
+                let b = UInt8(c)
+                if b == 46 { hasDot = true }
+                bytes.append(b)
+            }
         }
-        if bytes.contains(46) && bytes.last == 47 { return true }
+        if bytes.count >= 4 {
+            for m in urlMarkersBytes {
+                if bytesContains(bytes, m) { return true }
+            }
+        }
+        if hasDot && bytes.last == 47 { return true }
     }
     return false
 }
@@ -326,8 +344,8 @@ func scanCandidates(_ doc: CanonDoc, lexHits: [LexiconHit], allowAlphanumeric: B
     let n = cps.count
     if n == 0 { return [] }
 
-    var unitStarts = Set<Int>()
-    for h in lexHits where h.catId == ModelConstants.catUnitTime { unitStarts.insert(h.startCp) }
+    var unitStarts: [Int] = []
+    for h in lexHits where h.catId == ModelConstants.catUnitTime { unitStarts.append(h.startCp) }
 
     var candidates: [Candidate] = []
     var claimedUntil = 0

@@ -334,6 +334,23 @@ def _build_class_ranges() -> List[Tuple[int, int, int, int]]:
     return ranges
 
 
+def _put_uleb(buf: bytearray, v: int) -> None:
+    assert v >= 0
+    while True:
+        b = v & 0x7F
+        v >>= 7
+        if v:
+            buf.append(b | 0x80)
+        else:
+            buf.append(b)
+            break
+
+
+def _put_sleb(buf: bytearray, v: int) -> None:
+    u = (v << 1) if v >= 0 else ((-v << 1) - 1)
+    _put_uleb(buf, u)
+
+
 def build_cann_payload() -> bytes:
     class_ranges = _build_class_ranges()
     drop_ranges = sorted(DROP_RANGES, key=lambda r: r[0])
@@ -354,25 +371,43 @@ def build_cann_payload() -> bytes:
     fold_runs, fold_singles = _compute_single_folds()
 
     buf = bytearray()
-    buf += struct.pack("<H", len(class_ranges))
+    _put_uleb(buf, len(class_ranges))
+    prev = 0
     for s, e, cc, w in class_ranges:
-        buf += _pack_u24(s) + _pack_u24(e) + bytes((cc, w))
+        _put_uleb(buf, s - prev)
+        _put_uleb(buf, e - s)
+        buf.append((cc << 2) | w)
+        prev = e
 
-    buf += struct.pack("<H", len(drop_ranges))
+    _put_uleb(buf, len(drop_ranges))
+    prev = 0
     for s, e in drop_ranges:
-        buf += _pack_u24(s) + _pack_u24(e)
+        _put_uleb(buf, s - prev)
+        _put_uleb(buf, e - s)
+        prev = e
 
-    buf += struct.pack("<H", len(nd_items))
+    _put_uleb(buf, len(nd_items))
+    prev = 0
     for z, sid in nd_items:
-        buf += _pack_u24(z) + bytes((sid,))
+        _put_uleb(buf, z - prev)
+        buf.append(sid)
+        prev = z
 
-    buf += struct.pack("<H", len(fold_runs))
+    _put_uleb(buf, len(fold_runs))
+    prev = 0
     for s, e, stride, delta in fold_runs:
-        buf += _pack_u24(s) + _pack_u24(e) + struct.pack("<BBi", stride, 0, delta)
+        _put_uleb(buf, s - prev)
+        _put_uleb(buf, e - s)
+        buf.append(stride)
+        _put_sleb(buf, delta)
+        prev = s
 
-    buf += struct.pack("<H", len(fold_singles))
+    _put_uleb(buf, len(fold_singles))
+    prev = 0
     for src, dst in fold_singles:
-        buf += _pack_u24(src) + _pack_u24(dst)
+        _put_uleb(buf, src - prev)
+        _put_sleb(buf, dst - src)
+        prev = src
 
     return bytes(buf)
 

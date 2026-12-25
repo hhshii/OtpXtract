@@ -20,6 +20,9 @@ struct CanonDoc: Sendable {
     let styleBits: [UInt8]
     let prefixWidth: [Int]
     let sourceScalars: [Unicode.Scalar]
+    let digitCount: Int
+    let hasAt: Bool
+    let hasHash: Bool
 
     func sliceSource(_ s: Int, _ e: Int) -> String {
         guard s >= 0 && e >= s && e <= sourceScalars.count else { return "" }
@@ -42,17 +45,54 @@ func canonicalize(_ text: String, cann: CannTables, perScalarStyles: [UInt8]? = 
     var rawUpper: [Bool] = []; rawUpper.reserveCapacity(n)
     var styleBits: [UInt8] = []; styleBits.reserveCapacity(n)
 
-    for i in 0..<n {
-        var origCp = scalars[i].value
-        let st: UInt8 = perScalarStyles != nil ? perScalarStyles![i] : 0
+    let asciiLut = cann.asciiLut
+    let hasStyles = perScalarStyles != nil
+    var digitCount = 0
+    var hasAt = false
+    var hasHash = false
 
-        if origCp == 0x0D {
-            if i + 1 < n && scalars[i + 1].value == 0x0A { continue }
-            origCp = 0x0A
+    for i in 0..<n {
+        let origCp = scalars[i].value
+        let st: UInt8 = hasStyles ? perScalarStyles![i] : 0
+
+        if origCp < 128 {
+            let entry = asciiLut[Int(origCp)]
+            let kind = entry >> 20
+            if kind == 0 {
+                let f = entry & 0xFF
+                if f == 64 { hasAt = true }
+                else if f == 35 { hasHash = true }
+                cps.append(f); classes.append(UInt8((entry >> 8) & 0xFF)); widths.append(UInt8((entry >> 16) & 3))
+                digitScripts.append(0); srcStart.append(i); srcEnd.append(i + 1)
+                rawUpper.append(((entry >> 18) & 1) != 0); styleBits.append(st)
+            } else if kind == 5 {
+                digitCount += 1
+                cps.append(origCp); classes.append(ModelConstants.ccDigit); widths.append(1)
+                digitScripts.append(1); srcStart.append(i); srcEnd.append(i + 1)
+                rawUpper.append(false); styleBits.append(st)
+            } else if kind == 2 {
+                if !classes.isEmpty && classes[classes.count - 1] != ModelConstants.ccSpace && classes[classes.count - 1] != ModelConstants.ccNewline {
+                    cps.append(0x20); classes.append(ModelConstants.ccSpace); widths.append(1)
+                    digitScripts.append(0); srcStart.append(i); srcEnd.append(i + 1)
+                    rawUpper.append(false); styleBits.append(st)
+                }
+            } else if kind == 3 || (kind == 4 && !(i + 1 < n && scalars[i + 1].value == 0x0A)) {
+                if !classes.isEmpty && classes[classes.count - 1] == ModelConstants.ccSpace {
+                    cps.removeLast(); classes.removeLast(); widths.removeLast(); digitScripts.removeLast()
+                    srcStart.removeLast(); srcEnd.removeLast(); rawUpper.removeLast(); styleBits.removeLast()
+                }
+                if !cps.isEmpty {
+                    cps.append(0x0A); classes.append(ModelConstants.ccNewline); widths.append(1)
+                    digitScripts.append(0); srcStart.append(i); srcEnd.append(i + 1)
+                    rawUpper.append(false); styleBits.append(st)
+                }
+            }
+            continue
         }
+
         if cann.isDrop(origCp) { continue }
 
-        if origCp == 0x20 || origCp == 0x09 || origCp == 0x00A0 || origCp == 0x1680 ||
+        if origCp == 0x00A0 || origCp == 0x1680 ||
             (origCp >= 0x2000 && origCp <= 0x200A) || origCp == 0x202F || origCp == 0x205F || origCp == 0x3000 {
             if classes.isEmpty || classes[classes.count - 1] == ModelConstants.ccSpace || classes[classes.count - 1] == ModelConstants.ccNewline {
                 continue
@@ -62,25 +102,15 @@ func canonicalize(_ text: String, cann: CannTables, perScalarStyles: [UInt8]? = 
             continue
         }
 
-        if origCp == 0x0A {
-            if !classes.isEmpty && classes[classes.count - 1] == ModelConstants.ccSpace {
-                cps.removeLast(); classes.removeLast(); widths.removeLast(); digitScripts.removeLast()
-                srcStart.removeLast(); srcEnd.removeLast(); rawUpper.removeLast(); styleBits.removeLast()
-            }
-            if cps.isEmpty { continue }
-            cps.append(0x0A); classes.append(ModelConstants.ccNewline); widths.append(1); digitScripts.append(0)
-            srcStart.append(i); srcEnd.append(i + 1); rawUpper.append(false); styleBits.append(st)
-            continue
-        }
-
         let (dVal, dScript) = cann.ndDigit(origCp)
         if dVal >= 0 {
+            digitCount += 1
             cps.append(UInt32(48 + dVal)); classes.append(ModelConstants.ccDigit); widths.append(1); digitScripts.append(dScript)
             srcStart.append(i); srcEnd.append(i + 1); rawUpper.append(false); styleBits.append(st)
             continue
         }
 
-        let isUp = (origCp >= 65 && origCp <= 90) || (origCp >= 0xFF21 && origCp <= 0xFF3A)
+        let isUp = origCp >= 0xFF21 && origCp <= 0xFF3A
         let folded = cann.foldCp(origCp)
         let (cc, w) = cann.classify(folded)
         if cc == ModelConstants.ccSpace {
@@ -92,6 +122,8 @@ func canonicalize(_ text: String, cann: CannTables, perScalarStyles: [UInt8]? = 
             continue
         }
 
+        if folded == 64 { hasAt = true }
+        else if folded == 35 { hasHash = true }
         cps.append(folded); classes.append(cc); widths.append(w); digitScripts.append(0)
         srcStart.append(i); srcEnd.append(i + 1); rawUpper.append(isUp); styleBits.append(st)
     }
@@ -111,7 +143,8 @@ func canonicalize(_ text: String, cann: CannTables, perScalarStyles: [UInt8]? = 
     return CanonDoc(
         cps: cps, classes: classes, widths: widths, digitScripts: digitScripts,
         srcStart: srcStart, srcEnd: srcEnd, rawUpper: rawUpper, styleBits: styleBits,
-        prefixWidth: pw, sourceScalars: scalars
+        prefixWidth: pw, sourceScalars: scalars,
+        digitCount: digitCount, hasAt: hasAt, hasHash: hasHash
     )
 }
 
@@ -126,8 +159,10 @@ private let htmlNamedEntities: [String: String] = [
     "auml": "\u{00E4}", "ouml": "\u{00F6}", "uuml": "\u{00FC}",
     "Auml": "\u{00C4}", "Ouml": "\u{00D6}", "Uuml": "\u{00DC}", "szlig": "\u{00DF}",
     "eacute": "\u{00E9}", "egrave": "\u{00E8}", "ecirc": "\u{00EA}",
-    "aacute": "\u{00E1}", "agrave": "\u{00E0}", "oacute": "\u{00F3}",
-    "uacute": "\u{00FA}", "iacute": "\u{00ED}", "ntilde": "\u{00F1}",
+    "aacute": "\u{00E1}", "agrave": "\u{00E0}", "acirc": "\u{00E2}", "atilde": "\u{00E3}", "Atilde": "\u{00C3}",
+    "oacute": "\u{00F3}", "ograve": "\u{00F2}", "ocirc": "\u{00F4}", "otilde": "\u{00F5}", "Otilde": "\u{00D5}",
+    "uacute": "\u{00FA}", "ugrave": "\u{00F9}", "ucirc": "\u{00FB}", "iacute": "\u{00ED}", "igrave": "\u{00EC}",
+    "icirc": "\u{00EE}", "yacute": "\u{00FD}", "oslash": "\u{00F8}", "aring": "\u{00E5}", "ntilde": "\u{00F1}",
     "ccedil": "\u{00E7}", "Eacute": "\u{00C9}",
 ]
 
@@ -146,20 +181,27 @@ func asciiLowerString(_ s: String) -> String {
     return String(decoding: out, as: UTF8.self)
 }
 
-func asciiContains(_ haystack: String, _ needle: String) -> Bool {
-    let hb = Array(haystack.utf8)
-    let nb = Array(needle.utf8)
-    if nb.isEmpty { return true }
-    if hb.count < nb.count { return false }
-    let limit = hb.count - nb.count
-    for i in 0...limit {
-        var ok = true
-        for j in 0..<nb.count {
-            if hb[i + j] != nb[j] { ok = false; break }
+@inline(__always) func bytesContains(_ hb: [UInt8], _ nb: [UInt8]) -> Bool {
+    let nLen = nb.count
+    if nLen == 0 { return true }
+    let hLen = hb.count
+    if hLen < nLen { return false }
+    let first = nb[0]
+    let limit = hLen - nLen
+    var i = 0
+    while i <= limit {
+        if hb[i] == first {
+            var j = 1
+            while j < nLen && hb[i + j] == nb[j] { j += 1 }
+            if j == nLen { return true }
         }
-        if ok { return true }
+        i += 1
     }
     return false
+}
+
+func asciiContains(_ haystack: String, _ needle: String) -> Bool {
+    bytesContains(Array(haystack.utf8), Array(needle.utf8))
 }
 
 private func findASCII(_ hay: [Unicode.Scalar], from start: Int, needle: [UInt32], limit: Int? = nil) -> Int {

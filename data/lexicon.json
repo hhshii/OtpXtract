@@ -5079,8 +5079,76 @@
       "wordBoundary": true
     },
     {
+      "pattern": "session token",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "refresh token",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "access token",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "device token",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "csrf token",
+      "wordBoundary": true
+    },
+    {
       "pattern": "ticket number",
       "wordBoundary": true
+    },
+    {
+      "pattern": "help desk",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "helpline",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "service hotline",
+      "wordBoundary": true
+    },
+    {
+      "pattern": "客服热线",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "客服电话",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "服务热线",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "고객센터",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "상담센터",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "대표번호",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "문의전화",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "カスタマーサポート",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "お問い合わせ先",
+      "wordBoundary": false
     },
     {
       "pattern": "dial",

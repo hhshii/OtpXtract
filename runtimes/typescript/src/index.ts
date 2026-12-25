@@ -15,4 +15,4 @@ export {
   type Options,
   type Span,
 } from "./engine.js";
-export { loadModel, decodeBase64, type OtpModel } from "./model.js";
+export { loadModel, decodeBase64, decompressLzss, type OtpModel } from "./model.js";

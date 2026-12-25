@@ -1,10 +1,10 @@
 # 快速开始
 
-OtpXtract 为 **TypeScript**、**Swift**、**Python** 和 **Kotlin** 提供四套零依赖纯原生运行时，全部由同一份约 16.3 KB (gzip) 的 `model.otpx` 驱动。
+OtpXtract 为 **TypeScript**、**Swift**、**Python** 和 **Kotlin** 提供四套零依赖纯原生运行时，全部由同一份约 12.5 KB (gzip) 的 `model.otpx` 驱动。
 
 ## TypeScript / JavaScript
 
-同步运行于浏览器、Cloudflare Workers、Node.js、Bun、Deno 与 React Native（Hermes），无需异步加载 WASM。
+同步运行于浏览器、Cloudflare Workers、Node.js、Bun、Deno 与 React Native（Hermes），无需异步加载 WASM。仅需纯文本 `extractCode` 时可引入轻量入口 `"otpxtract/code"`（约 25 KB gzip，含模型），需要结构化元信息或 HTML 邮件解析时引入 `"otpxtract"`（约 34.8 KB gzip）。
 
 ```ts
 import { extractCode, extract, analyze } from "otpxtract";

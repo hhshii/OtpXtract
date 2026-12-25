@@ -18,82 +18,56 @@ const BRACKET_PAIRS: ReadonlyArray<[string, string]> = [
   ["「", "」"], ["〈", "〉"], ["《", "》"], ["［", "］"],
 ];
 
-const CARRIER_NOISE = new Set([
-  "web발신", "국외발신", "국제발신", "광고", "성인",
-  "sms", "notice", "alert", "info", "notification", "reminder", "warning",
-  "通知", "提醒", "系统通知", "系統通知", "短信", "簡訊", "公告", "安全提醒", "温馨提示", "溫馨提示",
-  "安全验证", "安全驗證", "登录保护", "登入保護", "个人信息保护", "身份验证", "身份驗證", "身份认证", "身份認證",
-  "境外短信", "国际短信", "國際簡訊", "海外短信", "广告", "廣告", "sms alert", "security alert",
-  "otp", "code", "verification", "verification code", "验证码", "驗證碼", "认证码", "認證碼", "校验码", "校驗碼",
-]);
+const CARRIER_NOISE = new Set(
+  "web발신|국외발신|국제발신|광고|성인|sms|notice|alert|info|notification|reminder|warning|通知|提醒|系统通知|系統通知|短信|簡訊|公告|安全提醒|温馨提示|溫馨提示|安全验证|安全驗證|登录保护|登入保護|个人信息保护|身份验证|身份驗證|身份认证|身份認證|境外短信|国际短信|國際簡訊|海外短信|广告|廣告|sms alert|security alert|otp|code|verification|verification code|验证码|驗證碼|认证码|認證碼|校验码|校驗碼".split("|"),
+);
 
-const PROVIDER_STOP_WORDS = new Set([
-  "your", "the", "this", "that", "a", "an", "my", "our", "new", "one",
-  "account", "login", "log-in", "sign-in", "signin", "verification", "verify",
-  "security", "confirmation", "confirm", "authentication", "auth", "access",
-  "one-time", "onetime", "temporary", "temp", "single-use", "2fa", "mfa",
-  "sms", "text", "message", "email", "phone", "mobile", "device", "app", "service",
-  "code", "passcode", "password", "otp", "pin", "token", "id", "api",
-  "use", "enter", "type", "input", "is", "are", "was", "for", "from", "with", "to", "in", "on", "at", "of",
-  "est", "votre", "le", "la", "un", "une", "pour", "de",
-  "ist", "ihr", "dein", "der", "die", "das", "fur", "von", "lautet",
-  "es", "tu", "su", "el", "para", "del",
-  "e", "seu", "do", "da", "o",
-  "il", "tuo", "suo", "di", "per",
-  "ваш", "твои", "твой", "код", "для", "от", "twoj", "twój", "uw", "je", "anda", "kode",
-  "please", "here", "never", "not", "share", "valid", "expires", "sent", "requested", "following",
-  "vas", "váš", "din", "ditt", "dit", "jouw", "ihre", "sizin", "vérification", "verificacion",
-  "请勿向任何人透露", "请勿向任何人透露您", "向任何人透露", "透露您", "透露",
-  "pickup", "delivery", "reservation", "collection", "postal", "discount", "promo", "zip", "coupon",
-  "order", "ref", "reference", "transaction", "warning", "alert", "note", "notice", "reminder", "dear",
-  "card", "bank", "payment", "request", "recovery", "reset", "activation", "two-factor", "pass",
-  "口令", "通行证", "通行證", "手机号码", "信息", "短信通知", "提示", "一次性密码", "用户", "用戶", "支付", "交易", "本次登录",
-  "新的", "业务", "業務", "访客", "訪客", "会员", "會員", "为您", "為您", "是您", "您在", "您本次",
-  "登录时", "登入時", "登录验证", "登入驗證", "激活", "啟用", "另一个", "另一個", "이메일", "수신된",
-  "您的", "你的", "本次", "当前", "當前", "本机", "本機", "短信", "簡訊", "手机", "手機", "位数", "6位数",
-  "账号", "帐号", "账户", "帳戶", "登录", "登入", "登錄", "注册", "註冊", "安全", "动态", "動態", "绑定", "綁定",
-  "一次性", "验证码", "驗證碼", "校验码", "校驗碼", "动态码", "動態碼", "确认码", "確認碼", "请勿", "請勿",
-  "认证码", "認證碼", "动态口令", "動態口令", "绑定手机",
-  "アカウント", "あなた", "ログイン", "認証", "確認", "セキュリティ", "ワンタイム",
-  "본인", "인증", "로그인", "보안", "확인", "일회용", "الخاص", "بك", "שלך", "आपका", "คุณ", "ของ",
-]);
+const PROVIDER_STOP_WORDS = new Set(
+  "your the this that a an my our new one account login log-in sign-in signin verification verify security confirmation confirm authentication auth access one-time onetime temporary temp single-use 2fa mfa sms text message email phone mobile device app service code passcode password otp pin token id api use enter type input is are was for from with to in on at of est votre le la un une pour de ist ihr dein der die das fur von lautet es tu su el para del e seu do da o il tuo suo di per ваш твои твой код для от twoj twój uw je anda kode please here never not share valid expires sent requested following vas váš din ditt dit jouw ihre sizin vérification verificacion 请勿向任何人透露 请勿向任何人透露您 向任何人透露 透露您 透露 pickup delivery reservation collection postal discount promo zip coupon order ref reference transaction warning alert note notice reminder dear card bank payment request recovery reset activation two-factor pass 口令 通行证 通行證 手机号码 信息 短信通知 提示 一次性密码 用户 用戶 支付 交易 本次登录 新的 业务 業務 访客 訪客 会员 會員 为您 為您 是您 您在 您本次 登录时 登入時 登录验证 登入驗證 激活 啟用 另一个 另一個 이메일 수신된 您的 你的 本次 当前 當前 本机 本機 短信 簡訊 手机 手機 位数 6位数 账号 帐号 账户 帳戶 登录 登入 登錄 注册 註冊 安全 动态 動態 绑定 綁定 一次性 验证码 驗證碼 校验码 校驗碼 动态码 動態碼 确认码 確認碼 请勿 請勿 认证码 認證碼 动态口令 動態口令 绑定手机 アカウント あなた ログイン 認証 確認 セキュリティ ワンタイム 본인 인증 로그인 보안 확인 일회용 الخاص بك שלך आपका คุณ ของ".split(" "),
+);
 
-const TRAILING_FILLERS = [
-  " account", " id", " api", " app", " service", " online", " banking", " security",
-  "账号", "帐号", "账户", "帐户", "帳戶", "帳號", "アカウント", "계정",
-];
+const TRAILING_FILLERS = " account| id| api| app| service| online| banking| security|账号|帐号|账户|帐户|帳戶|帳號|アカウント|계정".split("|");
 
-const TWO_PART_TLDS = new Set([
-  "co.jp", "ne.jp", "or.jp", "co.uk", "org.uk", "com.cn", "net.cn", "org.cn",
-  "com.hk", "com.tw", "com.au", "com.br", "com.sg", "com.my", "co.kr", "co.in",
-  "com.mx", "com.tr", "co.nz", "co.id", "com.ar", "com.sa", "co.za", "com.vn",
-]);
+const TWO_PART_TLDS = new Set(
+  "co.jp ne.jp or.jp co.uk org.uk com.cn net.cn org.cn com.hk com.tw com.au com.br com.sg com.my co.kr co.in com.mx com.tr co.nz co.id com.ar com.sa co.za com.vn".split(" "),
+);
 
-const KNOWN_LOWER_CASING: Record<string, string> = {
-  github: "GitHub", gitlab: "GitLab", google: "Google", apple: "Apple",
-  openai: "OpenAI", chatgpt: "ChatGPT", paypal: "PayPal", ebay: "eBay",
-  youtube: "YouTube", linkedin: "LinkedIn", whatsapp: "WhatsApp",
-  tiktok: "TikTok", wechat: "WeChat", aws: "AWS", qq: "QQ", x: "X",
-};
+const KNOWN_LOWER_CASING: Record<string, string> = {};
+for (const v of "GitHub GitLab Google Apple OpenAI ChatGPT PayPal eBay YouTube LinkedIn WhatsApp TikTok WeChat AWS QQ X".split(" ")) {
+  KNOWN_LOWER_CASING[v.toLowerCase()] = v;
+}
 
-const UNIT_SECONDS: Record<string, number> = {
-  second: 1, seconds: 1, sec: 1, secs: 1, s: 1,
-  "秒": 1, "秒钟": 1, "秒鐘": 1, "秒間": 1, "초": 1, saniye: 1, sekunden: 1,
-  segundos: 1, secondi: 1, "секунд": 1, detik: 1, giay: 1, "วินาที": 1, "ثانية": 1,
-  minute: 60, minutes: 60, min: 60, mins: 60,
-  "分": 60, "分钟": 60, "分鐘": 60, "分内": 60, "分內": 60, "分間": 60, "분": 60, "분간": 60,
-  dakika: 60, minuten: 60, minutos: 60, minuti: 60, "минут": 60, "минуты": 60,
-  "минуту": 60, menit: 60, phut: 60, "นาที": 60, "دقائق": 60, "دقيقة": 60, "دقیقه": 60, "דקות": 60,
-  hour: 3600, hours: 3600, hr: 3600, hrs: 3600,
-  "小时": 3600, "小時": 3600, "時間": 3600, "시간": 3600, stunde: 3600, stunden: 3600,
-  heures: 3600, horas: 3600, ore: 3600, "часа": 3600, "часов": 3600,
-};
+const UNIT_SECONDS: Record<string, number> = {};
+for (const w of "second seconds sec secs s 秒 秒钟 秒鐘 秒間 초 saniye sekunden segundos secondi секунд detik giay วินาที ثانية".split(" ")) UNIT_SECONDS[w] = 1;
+for (const w of "minute minutes min mins 分 分钟 分鐘 分内 分內 分間 분 분간 dakika minuten minutos minuti минут минуты минуту menit phut นาที دقائق دقيقة دقیقه דקות".split(" ")) UNIT_SECONDS[w] = 60;
+for (const w of "hour hours hr hrs 小时 小時 時間 시간 stunde stunden heures horas ore часа часов".split(" ")) UNIT_SECONDS[w] = 3600;
 
 const WRITTEN_NUMBERS: Record<string, number> = {
   "一": 1, "两": 2, "兩": 2, "二": 2, "三": 3, "四": 4, "五": 5,
   "六": 6, "七": 7, "八": 8, "九": 9, "十": 10, "十五": 15, "二十": 20, "三十": 30,
   one: 1, two: 2, three: 3, five: 5, ten: 10, fifteen: 15, thirty: 30,
 };
+
+const PREP_WORDS = [
+  "for logging in to ", "for signing in to ", "for login to ", "for sign in to ",
+  "to log in to ", "to sign in to ", "to log into ", "to verify your ",
+  "for your ", "for ", "from ", "of ", "pour ", "para ", "per ", "fur ", "für ",
+  "do ", "da ", "di ", "de ", "dla ", "для ", "от ", "cua ", "của ", "untuk ", "من ",
+];
+const COPULA_STOP = new Set("is was are est ist es e è é to la là adalah هو है".split(" "));
+const FRAG_SEPS = ["\n", "。", "，", ",", ";", "；", "!", "！", "?", "？", ":"];
+const LEFT_SEPS = ["\n", "。", "，", ",", "、", ":", "：", ";", "；", "（", "(", "【", "[", "】", "]", "）", ")"];
+const LEFT_PREFS = "为您的|為您的|是您的|您的|你的|为|為|是|正在登录|正在登入|欢迎登录|はあなたの|あなたの".split("|");
+const LEFT_SUFS = "'s|’s|的|の|의|登录|登入|登錄|短信|簡訊|支付|注册|註冊|账号|帳號|动态|動態|安全|身份|一次性|验证|驗證|认证|認證|校验|校驗".split("|");
+const ACT_EN = ["to sign in to ", "to log in to ", "to log into ", "for logging in to ", "for signing in to "];
+const ACT_EN_SEPS = ["\n", ".", ",", ";", "!", "?", ":"];
+const ACT_ZH = ["正在登录", "正在登入", "正在登錄", "欢迎登录", "欢迎使用"];
+const ACT_ZH_SEPS = ["\n", "，", ",", "、", "。", "：", ":", " "];
+const INTENT_RESET = "reset password|reset your password|重置密码|修改密码|找回密码|找回账号|密码重置|account recovery|账户恢复|アカウント復旧".split("|");
+const INTENT_PAY = "payment|transfer|purchase|debit|支付|转账|付款|消费|还款|扣款|交易".split("|");
+const INTENT_REG = "register|sign up|sign-up|signup|activate|activation|注册|開戶|开户|激活".split("|");
+const INTENT_BIND = "绑定|改绑|新号码|bind|link phone|link email".split("|");
+const INTENT_LOGIN = "sign in|sign-in|log in|log-in|login|signin|登录|登入|로그인|ログイン|connexion|anmeldung|inicio de sesion|вход|giris|เข้าสู่ระบบ|تسجيل الدخول".split("|");
 
 function foldFullwidthStr(s: string): string {
   let out = "";
@@ -302,24 +276,16 @@ export function extractProvider(
   }
 
   // 4. Preposition phrase right after winning label or code
-  const prepWords = [
-    "for logging in to ", "for signing in to ", "for login to ", "for sign in to ",
-    "to log in to ", "to sign in to ", "to log into ", "to verify your ",
-    "for your ", "for ", "from ", "of ", "pour ", "para ", "per ", "fur ", "für ",
-    "do ", "da ", "di ", "de ", "dla ", "для ", "от ", "cua ", "của ", "untuk ", "من ",
-  ];
-  const copulaStop = new Set(["is", "was", "are", "est", "ist", "es", "e", "è", "é", "to", "la", "là", "adalah", "هو", "है"]);
-
   const brandAfter = (u16Offset: number): string | null => {
     let frag = doc.sourceText.slice(u16Offset, Math.min(srcU16E, u16Offset + 48));
-    for (const sc of ["\n", "。", "，", ",", ";", "；", "!", "！", "?", "？", ":"]) {
+    for (const sc of FRAG_SEPS) {
       const idxS = frag.indexOf(sc);
       if (idxS >= 0) frag = frag.slice(0, idxS);
     }
     const fragTrim = frag.trimStart();
     const fragL = simpleLower(fragTrim);
     let matchedPrep: string | null = null;
-    for (const pw of prepWords) {
+    for (const pw of PREP_WORDS) {
       if (fragL.startsWith(pw)) { matchedPrep = pw; break; }
     }
     if (matchedPrep === null) return null;
@@ -330,7 +296,7 @@ export function extractProvider(
       const tok = tokens[ti];
       const tokTrim = tok.replace(/[.,]+$/, "");
       const tl = simpleLower(tokTrim);
-      if (copulaStop.has(tl)) break;
+      if (COPULA_STOP.has(tl)) break;
       let hasD = false, hasL = false;
       for (let k = 0; k < tok.length; k++) {
         const c = tok.charCodeAt(k);
@@ -357,14 +323,10 @@ export function extractProvider(
   if (bAfterCode !== null) return bAfterCode;
 
   // 5. Phrase immediately BEFORE a strong/short label
-  const leftSeps = ["\n", "。", "，", ",", "、", ":", "：", ";", "；", "（", "(", "【", "[", "】", "]", "）", ")"];
-  const leftPrefs = ["为您的", "為您的", "是您的", "您的", "你的", "为", "為", "是", "正在登录", "正在登入", "欢迎登录", "はあなたの", "あなたの"];
-  const leftSufs = ["'s", "’s", "的", "の", "의", "登录", "登入", "登錄", "短信", "簡訊", "支付", "注册", "註冊", "账号", "帳號", "动态", "動態", "安全", "身份", "一次性", "验证", "驗證", "认证", "認證", "校验", "校驗"];
-
   for (const lh of labelHits) {
     const lsU16 = doc.u16Start[lh.startCp];
     let leftFrag = doc.sourceText.slice(Math.max(srcU16S, lsU16 - 40), lsU16);
-    for (const sepC of leftSeps) {
+    for (const sepC of LEFT_SEPS) {
       const posS = leftFrag.lastIndexOf(sepC);
       if (posS >= 0) leftFrag = leftFrag.slice(posS + 1);
     }
@@ -377,14 +339,14 @@ export function extractProvider(
     let changed = true;
     while (changed) {
       changed = false;
-      for (const pref of leftPrefs) {
+      for (const pref of LEFT_PREFS) {
         if (leftFrag.startsWith(pref)) { leftFrag = leftFrag.slice(pref.length).trim(); changed = true; }
       }
     }
     changed = true;
     while (changed) {
       changed = false;
-      for (const suf of leftSufs) {
+      for (const suf of LEFT_SUFS) {
         if (leftFrag.endsWith(suf) && leftFrag.length > suf.length) {
           leftFrag = leftFrag.slice(0, leftFrag.length - suf.length).trim();
           changed = true;
@@ -426,11 +388,11 @@ export function extractProvider(
 
   // 5.5 Action-object brand extraction
   const secL = simpleLower(section);
-  for (const act of ["to sign in to ", "to log in to ", "to log into ", "for logging in to ", "for signing in to "]) {
+  for (const act of ACT_EN) {
     const idxA = secL.indexOf(act);
     if (idxA >= 0) {
       let rest = section.slice(idxA + act.length);
-      for (const sc of ["\n", ".", ",", ";", "!", "?", ":"]) {
+      for (const sc of ACT_EN_SEPS) {
         const ps = rest.indexOf(sc);
         if (ps >= 0) rest = rest.slice(0, ps);
       }
@@ -438,11 +400,11 @@ export function extractProvider(
       if (cleaned !== null) return cleaned;
     }
   }
-  for (const actZh of ["正在登录", "正在登入", "正在登錄", "欢迎登录", "欢迎使用"]) {
+  for (const actZh of ACT_ZH) {
     const idxZ = section.indexOf(actZh);
     if (idxZ >= 0) {
       let rest = section.slice(idxZ + actZh.length);
-      for (const sc of ["\n", "，", ",", "、", "。", "：", ":", " "]) {
+      for (const sc of ACT_ZH_SEPS) {
         const ps = rest.indexOf(sc);
         if (ps >= 0) rest = rest.slice(0, ps);
       }
@@ -457,24 +419,39 @@ export function extractProvider(
 }
 
 function sliceCanonStr(doc: CanonDoc, s: number, e: number): string {
+  const cps = doc.cps;
+  const len = e - s;
+  if (len <= 0) return "";
+  if (len <= 128) {
+    const chunk: number[] = new Array(len);
+    for (let k = 0; k < len; k++) chunk[k] = cps[s + k];
+    return String.fromCodePoint(...chunk);
+  }
   let out = "";
-  for (let k = s; k < e; k++) out += String.fromCodePoint(doc.cps[k]);
+  for (let p = s; p < e; p += 128) {
+    const end = p + 128 < e ? p + 128 : e;
+    const chunk: number[] = new Array(end - p);
+    for (let k = p; k < end; k++) chunk[k - p] = cps[k];
+    out += String.fromCodePoint(...chunk);
+  }
   return out;
 }
 
 export function extractExpiresIn(doc: CanonDoc, hits: LexiconHit[]): number | null {
-  const unitHits = hits.filter((h) => h.catId === CAT_UNIT_TIME);
-  const expiryHits = hits.filter((h) => h.catId === CAT_EXPIRY);
-  if (unitHits.length === 0) return null;
+  let hasUnit = false;
+  for (let i = 0; i < hits.length; i++) if (hits[i].catId === CAT_UNIT_TIME) { hasUnit = true; break; }
+  if (!hasUnit) return null;
 
-  for (const uh of unitHits) {
+  for (let i = 0; i < hits.length; i++) {
+    const uh = hits[i];
+    if (uh.catId !== CAT_UNIT_TIME) continue;
     const unitStr = sliceCanonStr(doc, uh.startCp, uh.endCp);
     const mult = UNIT_SECONDS[unitStr];
     if (mult === undefined) continue;
     let nearExpiry = unitStr === "分内" || unitStr === "分內";
     if (!nearExpiry) {
-      for (const eh of expiryHits) {
-        if (Math.abs(eh.startCp - uh.startCp) <= 36) { nearExpiry = true; break; }
+      for (let j = 0; j < hits.length; j++) {
+        if (hits[j].catId === CAT_EXPIRY && Math.abs(hits[j].startCp - uh.startCp) <= 36) { nearExpiry = true; break; }
       }
     }
     if (!nearExpiry) continue;
@@ -494,7 +471,7 @@ export function extractExpiresIn(doc: CanonDoc, hits: LexiconHit[]): number | nu
         if (secs >= 10 && secs <= 86400) return secs;
       }
     }
-    for (const wlen of [7, 6, 5, 4, 3, 2, 1]) {
+    for (let wlen = 7; wlen >= 1; wlen--) {
       const ws = p - wlen;
       if (ws >= 0) {
         const word = sliceCanonStr(doc, ws, p);
@@ -509,23 +486,13 @@ export function extractExpiresIn(doc: CanonDoc, hits: LexiconHit[]): number | nu
 }
 
 export function extractIntent(doc: CanonDoc, hits: LexiconHit[]): string | null {
+  for (let i = 0; i < hits.length; i++) if (hits[i].catId === CAT_CHANGE_CONTACT) return "bind";
   const text = sliceCanonStr(doc, 0, doc.cps.length);
-  if (hits.some((h) => h.catId === CAT_CHANGE_CONTACT)) return "bind";
-  for (const kw of ["reset password", "reset your password", "重置密码", "修改密码", "找回密码", "找回账号", "密码重置", "account recovery", "账户恢复", "アカウント復旧"]) {
-    if (text.includes(kw)) return "reset_password";
-  }
-  for (const kw of ["payment", "transfer", "purchase", "debit", "支付", "转账", "付款", "消费", "还款", "扣款", "交易"]) {
-    if (text.includes(kw)) return "payment";
-  }
-  for (const kw of ["register", "sign up", "sign-up", "signup", "activate", "activation", "注册", "開戶", "开户", "激活"]) {
-    if (text.includes(kw)) return "register";
-  }
-  for (const kw of ["绑定", "改绑", "新号码", "bind", "link phone", "link email"]) {
-    if (text.includes(kw)) return "bind";
-  }
-  for (const kw of ["sign in", "sign-in", "log in", "log-in", "login", "signin", "登录", "登入", "로그인", "ログイン", "connexion", "anmeldung", "inicio de sesion", "вход", "giris", "เข้าสู่ระบบ", "تسجيل الدخول"]) {
-    if (text.includes(kw)) return "login";
-  }
-  if (hits.some((h) => h.catId === CAT_STRONG_LABEL)) return "verify";
+  for (let i = 0; i < INTENT_RESET.length; i++) if (text.includes(INTENT_RESET[i])) return "reset_password";
+  for (let i = 0; i < INTENT_PAY.length; i++) if (text.includes(INTENT_PAY[i])) return "payment";
+  for (let i = 0; i < INTENT_REG.length; i++) if (text.includes(INTENT_REG[i])) return "register";
+  for (let i = 0; i < INTENT_BIND.length; i++) if (text.includes(INTENT_BIND[i])) return "bind";
+  for (let i = 0; i < INTENT_LOGIN.length; i++) if (text.includes(INTENT_LOGIN[i])) return "login";
+  for (let i = 0; i < hits.length; i++) if (hits[i].catId === CAT_STRONG_LABEL) return "verify";
   return null;
 }
