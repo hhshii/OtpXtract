@@ -57,8 +57,7 @@ jobs:
           swift build -c release
           if ! .build/release/otpxtract-cli --bench; then
             echo "=== Release CLI crashed; capturing backtrace ==="
-            lldb --batch -o "run --bench" -o "thread backtrace all" -o "register read" .build/release/otpxtract-cli || true
-            ls -lt ~/Library/Logs/DiagnosticReports/ | head -n 10 || true
+            lldb --batch -o "run --bench" -k "thread backtrace all" -k "register read" -k "quit" .build/release/otpxtract-cli || true
             exit 1
           fi
           python3 conformance/verify.py --name swift --cmd ".build/release/otpxtract-cli --jsonl" --fuzz 5000
