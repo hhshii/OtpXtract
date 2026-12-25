@@ -43,23 +43,19 @@ jobs:
           python3 conformance/verify.py --name ts-bun --cmd "bun runtimes/typescript/dist/cli.js --jsonl" --fuzz 5000
 
   swift:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
+    container:
+      image: swift:6.1
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-      - name: Build SwiftPM & verify bit-exact parity
+      - name: Build SwiftPM (Zero-Foundation) & verify bit-exact parity
         run: |
           swift --version
+          command -v python3 || (apt-get update && apt-get install -y python3)
           swift test
           swift test -c release
           swift build -c release
-          if ! .build/release/otpxtract-cli --bench; then
-            echo "=== Release CLI crashed; capturing backtrace ==="
-            lldb --batch -o "run --bench" -k "thread backtrace all" -k "register read" -k "quit" .build/release/otpxtract-cli || true
-            exit 1
-          fi
+          .build/release/otpxtract-cli --bench
           python3 conformance/verify.py --name swift --cmd ".build/release/otpxtract-cli --jsonl" --fuzz 5000
 
   kotlin:

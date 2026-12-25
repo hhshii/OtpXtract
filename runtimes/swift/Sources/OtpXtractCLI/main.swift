@@ -1,4 +1,9 @@
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 import OtpXtract
 
 private struct CliTask: Decodable {
@@ -36,6 +41,19 @@ private func analysisToJsonObject(_ a: Analysis) -> [String: Any] {
         "bestGuess": a.bestGuess ?? NSNull(),
         "candidates": cands,
     ]
+}
+
+private func nowNanos() -> UInt64 {
+    var ts = timespec()
+    clock_gettime(CLOCK_MONOTONIC, &ts)
+    return UInt64(ts.tv_sec) &* 1_000_000_000 &+ UInt64(ts.tv_nsec)
+}
+
+private func fmt2(_ v: Double) -> String {
+    let scaled = Int64((v * 100.0).rounded())
+    let whole = scaled / 100
+    let frac = abs(scaled % 100)
+    return frac < 10 ? "\(whole).0\(frac)" : "\(whole).\(frac)"
 }
 
 private func loadBenchSamples(args: [String]) -> [String] {
@@ -82,11 +100,11 @@ private func runBench(args: [String], ext: Extractor) {
     tAna.reserveCapacity(total)
     for _ in 0..<reps {
         for s in samples {
-            let t0 = DispatchTime.now().uptimeNanoseconds
+            let t0 = nowNanos()
             _ = ext.extractCode(s, options: opts)
-            let t1 = DispatchTime.now().uptimeNanoseconds
+            let t1 = nowNanos()
             _ = ext.analyze(s, options: opts)
-            let t2 = DispatchTime.now().uptimeNanoseconds
+            let t2 = nowNanos()
             let dCode = t1 >= t0 ? (t1 - t0) : 0
             let dAna = t2 >= t1 ? (t2 - t1) : 0
             tCode.append(Double(dCode) / 1000.0)
@@ -95,11 +113,10 @@ private func runBench(args: [String], ext: Extractor) {
     }
     tCode.sort()
     tAna.sort()
-    print(String(
-        format: "swift_extractCode_us: p50=%.2f p95=%.2f p99=%.2f | swift_analyze_us: p50=%.2f p95=%.2f p99=%.2f",
-        percentile(tCode, 0.50), percentile(tCode, 0.95), percentile(tCode, 0.99),
-        percentile(tAna, 0.50), percentile(tAna, 0.95), percentile(tAna, 0.99)
-    ))
+    print(
+        "swift_extractCode_us: p50=\(fmt2(percentile(tCode, 0.50))) p95=\(fmt2(percentile(tCode, 0.95))) p99=\(fmt2(percentile(tCode, 0.99)))" +
+        " | swift_analyze_us: p50=\(fmt2(percentile(tAna, 0.50))) p95=\(fmt2(percentile(tAna, 0.95))) p99=\(fmt2(percentile(tAna, 0.99)))"
+    )
 }
 
 private func runCLI() throws {
