@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "otpxtract"
-version = "0.0.1"
+version = "0.0.2"
 description = "Ultra-lightweight, zero-dependency, deterministic on-device OTP extraction library"
 readme = "README.md"
 license = { text = "MIT" }

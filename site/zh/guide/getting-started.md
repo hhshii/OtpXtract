@@ -31,7 +31,7 @@ if (analysis.decision === "uncertain") {
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/hhshii/OtpXtract.git", from: "0.0.1"),
+    .package(url: "https://github.com/hhshii/OtpXtract.git", from: "0.0.2"),
 ]
 ```
 

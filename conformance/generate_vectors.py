@@ -43,6 +43,20 @@ def main() -> None:
         {"id": "edge-escalation-collision", "text": "Reminder [C1] and \u27e6C1\u27e7: to confirm access, enter 847291.", "format": "text"},
         {"id": "edge-html-styled", "text": "<html><head><style>.c{color:#1A2B3C}</style></head><body><p>Your login code:</p><div style='font-size:28px;font-weight:bold'>619482</div><p>Expires in 5 minutes.</p></body></html>", "format": "html"},
         {"id": "edge-html-entities", "text": "<html><body><p>Votre code de v&eacute;rification est&nbsp;:</p><b>291847</b></body></html>", "format": "html"},
+        {"id": "edge-provider-apple-id", "text": "Your Apple ID code is: 123456.", "format": "text"},
+        {"id": "edge-provider-openai-api", "text": "Your OpenAI API verification code is: 729104", "format": "text"},
+        {"id": "edge-provider-end-brace", "text": "验证码 0012〖支付宝〗", "format": "text"},
+        {"id": "edge-provider-end-period", "text": "您的验证码是 482716。【阿里云】。", "format": "text"},
+        {"id": "edge-provider-fr-bare", "text": "Votre code de vérification Airbnb est 391842.", "format": "text"},
+        {"id": "edge-provider-id-bare", "text": "Kode verifikasi Gojek Anda adalah 418293.", "format": "text"},
+        {"id": "edge-provider-ar-possessive", "text": "رمز التحقق الخاص بك من نجم هو ٤٨٢٧١٦", "format": "text"},
+        {"id": "edge-provider-veto-section", "text": "【青松银行】卡片尾号 6518。认证码 482716。", "format": "text"},
+        {"id": "edge-expiry-cooldown-first", "text": "您的验证码为 123456，60秒内请勿重复获取，5分钟内有效。", "format": "text"},
+        {"id": "edge-expiry-cooldown-last", "text": "您的验证码为 123456，5分钟内有效，60秒内请勿重复获取。", "format": "text"},
+        {"id": "edge-expiry-cooldown-only", "text": "您的验证码为 123456，60秒后可重新获取。", "format": "text"},
+        {"id": "edge-zh-shield-code", "text": "【青松云】本次密盾码为 420047，3分钟内有效，请勿向他人泄露。", "format": "text"},
+        {"id": "edge-ja-sov-login", "text": "【さくら銀行】ログインを続けるには、画面に 850478 を入力してください。", "format": "text"},
+        {"id": "edge-ru-svo-login", "text": "Введите 173757 на странице, чтобы подтвердить вход в аккаунт ЗвездаБанк.", "format": "text"},
     ]
     inputs.extend(edge_cases)
 

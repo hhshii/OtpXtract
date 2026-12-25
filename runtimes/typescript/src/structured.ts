@@ -7,6 +7,7 @@ import {
   CAT_SHORT_LABEL,
   CAT_STRONG_LABEL,
   CAT_UNIT_TIME,
+  CC_CLAUSE_HARD,
   CC_DIGIT,
   CC_NEWLINE,
   CC_SPACE,
@@ -23,7 +24,7 @@ const CARRIER_NOISE = new Set(
 );
 
 const PROVIDER_STOP_WORDS = new Set(
-  "your the this that a an my our new one account login log-in sign-in signin verification verify security confirmation confirm authentication auth access one-time onetime temporary temp single-use 2fa mfa sms text message email phone mobile device app service code passcode password otp pin token id api use enter type input is are was for from with to in on at of est votre le la un une pour de ist ihr dein der die das fur von lautet es tu su el para del e seu do da o il tuo suo di per ваш твои твой код для от twoj twój uw je anda kode please here never not share valid expires sent requested following vas váš din ditt dit jouw ihre sizin vérification verificacion 请勿向任何人透露 请勿向任何人透露您 向任何人透露 透露您 透露 pickup delivery reservation collection postal discount promo zip coupon order ref reference transaction warning alert note notice reminder dear card bank payment request recovery reset activation two-factor pass 口令 通行证 通行證 手机号码 信息 短信通知 提示 一次性密码 用户 用戶 支付 交易 本次登录 新的 业务 業務 访客 訪客 会员 會員 为您 為您 是您 您在 您本次 登录时 登入時 登录验证 登入驗證 激活 啟用 另一个 另一個 이메일 수신된 您的 你的 本次 当前 當前 本机 本機 短信 簡訊 手机 手機 位数 6位数 账号 帐号 账户 帳戶 登录 登入 登錄 注册 註冊 安全 动态 動態 绑定 綁定 一次性 验证码 驗證碼 校验码 校驗碼 动态码 動態碼 确认码 確認碼 请勿 請勿 认证码 認證碼 动态口令 動態口令 绑定手机 アカウント あなた ログイン 認証 確認 セキュリティ ワンタイム 본인 인증 로그인 보안 확인 일회용 الخاص بك שלך आपका คุณ ของ".split(" "),
+  "your the this that a an my our new one account login log-in sign-in signin verification verify security confirmation confirm authentication auth access one-time onetime temporary temp single-use 2fa mfa sms text message email phone mobile device app service code passcode password otp pin token id api use enter type input is are was for from with to in on at of est votre le la un une pour de ist ihr dein der die das fur von lautet es tu su el para del e seu do da o il tuo suo di per ваш твои твой код для от twoj twój uw je anda kode please here never not share valid expires sent requested following don't dont vas váš din ditt dit jouw ihre sizin vérification verificacion 请勿向任何人透露 请勿向任何人透露您 向任何人透露 透露您 透露 pickup delivery reservation collection postal discount promo zip coupon order ref reference transaction warning alert note notice reminder dear card bank payment request recovery reset activation two-factor pass 口令 通行证 通行證 手机号码 信息 短信通知 提示 一次性密码 用户 用戶 支付 交易 本次登录 新的 业务 業務 访客 訪客 会员 會員 为您 為您 是您 您在 您本次 登录时 登入時 登录验证 登入驗證 激活 啟用 另一个 另一個 이메일 수신된 您的 你的 本次 当前 當前 本机 本機 短信 簡訊 手机 手機 位数 6位数 账号 帐号 账户 帳戶 登录 登入 登錄 注册 註冊 安全 动态 動態 绑定 綁定 一次性 验证码 驗證碼 校验码 校驗碼 动态码 動態碼 确认码 確認碼 请勿 請勿 认证码 認證碼 动态口令 動態口令 绑定手机 アカウント あなた ログイン 認証 確認 セキュリティ ワンタイム 본인 인증 로그인 보안 확인 일회용 الخاص بك שלך आपका คุณ ของ".split(" "),
 );
 
 const TRAILING_FILLERS = " account| id| api| app| service| online| banking| security|账号|帐号|账户|帐户|帳戶|帳號|アカウント|계정".split("|");
@@ -52,8 +53,14 @@ const PREP_WORDS = [
   "for logging in to ", "for signing in to ", "for login to ", "for sign in to ",
   "to log in to ", "to sign in to ", "to log into ", "to verify your ",
   "for your ", "for ", "from ", "of ", "pour ", "para ", "per ", "fur ", "für ",
-  "do ", "da ", "di ", "de ", "dla ", "для ", "от ", "cua ", "của ", "untuk ", "من ",
+  "do ", "da ", "di ", "de ", "dla ", "для ", "от ", "cua ", "của ", "untuk ",
+  "الخاص بك من ", "الخاصة بك من ", "من ",
 ];
+const END_BRACKET_PAIRS: ReadonlyArray<[string, string]> = [
+  ["【", "】"], ["［", "］"], ["〖", "〗"], ["[", "]"], ["『", "』"], ["「", "」"],
+];
+const END_BRACKET_TRIM = " \t\r\n\u00a0\u3000。.!！?？";
+const COOLDOWN_CUES = "重复获取|重新获取|再次获取|重新发送|再次发送|重发|请勿重复|勿重复|重複獲取|重新獲取|再次獲取|重新發送|再次發送|重發|請勿重複|勿重複|稍后再试|后再试|重试|频繁|稍後再試|後再試|重試|頻繁|resend|retry|try again|request another|request a new|send again|再送信|再取得|재전송|재발송|다시 요청".split("|");
 const COPULA_STOP = new Set("is was are est ist es e è é to la là adalah هو है".split(" "));
 const FRAG_SEPS = ["\n", "。", "，", ",", ";", "；", "!", "！", "?", "？", ":"];
 const LEFT_SEPS = ["\n", "。", "，", ",", "、", ":", "：", ";", "；", "（", "(", "【", "[", "】", "]", "）", ")"];
@@ -89,6 +96,14 @@ function simpleLower(s: string): string {
     else out += s[i];
   }
   return out;
+}
+
+function isBareLatinBrandToken(tok: string, tl: string): boolean {
+  if (!tok) return false;
+  for (let i = 0; i < tok.length; i++) if (tok.charCodeAt(i) >= 0x0250) return false;
+  const c0 = tok.charCodeAt(0);
+  if ((c0 >= 65 && c0 <= 90) || (c0 >= 0x00c0 && c0 <= 0x00de && c0 !== 0x00d7)) return true;
+  return Object.prototype.hasOwnProperty.call(KNOWN_LOWER_CASING, tl);
 }
 
 function isAsciiStr(s: string): boolean {
@@ -176,12 +191,13 @@ function extractFromBrackets(section: string, winningCode: string | null): strin
       }
     }
   }
-  const sTrim = section.trimEnd();
-  for (const [op, cl] of [["【", "】"], ["［", "］"]]) {
+  let sTrim = section;
+  while (sTrim.length > 0 && END_BRACKET_TRIM.includes(sTrim[sTrim.length - 1])) sTrim = sTrim.slice(0, -1);
+  for (const [op, cl] of END_BRACKET_PAIRS) {
     if (sTrim.endsWith(cl)) {
       const st = sTrim.lastIndexOf(op);
       if (st >= 0 && sTrim.length - st <= 32) {
-        const cleaned = cleanProviderCandidate(sTrim.slice(st + 1, -1), winningCode);
+        const cleaned = cleanProviderCandidate(sTrim.slice(st + op.length, sTrim.length - cl.length), winningCode);
         if (cleaned !== null) return cleaned;
       }
     }
@@ -189,7 +205,7 @@ function extractFromBrackets(section: string, winningCode: string | null): strin
   return null;
 }
 
-function selectSection(doc: CanonDoc, candidates: Candidate[], winnerIdx: number): [number, number] {
+function selectSection(doc: CanonDoc, candidates: Candidate[], winnerIdx: number, vetoes?: Int32Array): [number, number] {
   const n = doc.cps.length;
   if (candidates.length <= 1) return [0, n];
   const wCand = candidates[winnerIdx];
@@ -198,18 +214,20 @@ function selectSection(doc: CanonDoc, candidates: Candidate[], winnerIdx: number
   let start = 0, end = n;
   if (winnerIdx > 0) {
     const prevEnd = candidates[winnerIdx - 1].endCp;
+    const prevVetoed = vetoes !== undefined && vetoes[winnerIdx - 1] !== 0;
     for (let k = prevEnd; k < wCand.startCp; k++) {
       const c = doc.cps[k];
-      if (doc.classes[k] === CC_NEWLINE || (!hasNl && (c === 0x3002 || c === 33 || c === 63 || c === 59 || c === 46))) {
+      if (doc.classes[k] === CC_NEWLINE || (!hasNl && !prevVetoed && (c === 0x3002 || c === 33 || c === 63 || c === 59 || c === 46))) {
         start = k + 1; break;
       }
     }
   }
   if (winnerIdx + 1 < candidates.length) {
     const nextStart = candidates[winnerIdx + 1].startCp;
+    const nextVetoed = vetoes !== undefined && vetoes[winnerIdx + 1] !== 0;
     for (let k = nextStart - 1; k >= wCand.endCp; k--) {
       const c = doc.cps[k];
-      if (doc.classes[k] === CC_NEWLINE || (!hasNl && (c === 0x3002 || c === 33 || c === 63 || c === 59 || c === 46))) {
+      if (doc.classes[k] === CC_NEWLINE || (!hasNl && !nextVetoed && (c === 0x3002 || c === 33 || c === 63 || c === 59 || c === 46))) {
         end = k; break;
       }
     }
@@ -228,10 +246,11 @@ export function extractProvider(
   winnerIdx: number,
   hits: LexiconHit[],
   webMatches: WebOtpMatch[],
+  vetoes?: Int32Array,
 ): string | null {
   if (doc.cps.length === 0) return null;
   const winner = candidates[winnerIdx];
-  let [secS, secE] = selectSection(doc, candidates, winnerIdx);
+  let [secS, secE] = selectSection(doc, candidates, winnerIdx, vetoes);
   if (secS >= secE) { secS = 0; secE = doc.cps.length; }
 
   const srcU16S = doc.u16Start[secS];
@@ -275,26 +294,36 @@ export function extractProvider(
     }
   }
 
-  // 4. Preposition phrase right after winning label or code
-  const brandAfter = (u16Offset: number): string | null => {
+  // 4. Preposition phrase (or capitalized bare brand) right after winning label or code
+  const brandAfter = (u16Offset: number, allowBare: boolean): string | null => {
     let frag = doc.sourceText.slice(u16Offset, Math.min(srcU16E, u16Offset + 48));
     for (const sc of FRAG_SEPS) {
       const idxS = frag.indexOf(sc);
       if (idxS >= 0) frag = frag.slice(0, idxS);
     }
+    const hasLeadingWs = frag.length > 0 && (frag[0] === " " || frag[0] === "\t" || frag[0] === "\u00a0");
     const fragTrim = frag.trimStart();
     const fragL = simpleLower(fragTrim);
     let matchedPrep: string | null = null;
     for (const pw of PREP_WORDS) {
       if (fragL.startsWith(pw)) { matchedPrep = pw; break; }
     }
-    if (matchedPrep === null) return null;
-    const rest = fragTrim.slice(matchedPrep.length).trim();
+    let rest: string;
+    let isBare = false;
+    if (matchedPrep !== null) {
+      rest = fragTrim.slice(matchedPrep.length).trim();
+    } else if (allowBare && hasLeadingWs) {
+      rest = fragTrim.trim();
+      isBare = true;
+    } else {
+      return null;
+    }
     const tokens = rest.split(/\s+/).filter(Boolean);
     const picked: string[] = [];
     for (let ti = 0; ti < Math.min(4, tokens.length); ti++) {
       const tok = tokens[ti];
       const tokTrim = tok.replace(/[.,]+$/, "");
+      if (!tokTrim) break;
       const tl = simpleLower(tokTrim);
       if (COPULA_STOP.has(tl)) break;
       let hasD = false, hasL = false;
@@ -309,6 +338,7 @@ export function extractProvider(
         picked.push(tok); continue;
       }
       if (PROVIDER_STOP_WORDS.has(tl) && picked.length === 0) break;
+      if (isBare && !isBareLatinBrandToken(tokTrim, tl)) break;
       picked.push(tokTrim);
     }
     if (picked.length > 0) return cleanProviderCandidate(picked.join(" "), winner.code);
@@ -316,10 +346,10 @@ export function extractProvider(
   };
 
   for (const lh of labelHits) {
-    const b = brandAfter(doc.u16End[lh.endCp - 1]);
+    const b = brandAfter(doc.u16End[lh.endCp - 1], true);
     if (b !== null) return b;
   }
-  const bAfterCode = brandAfter(winner.u16End);
+  const bAfterCode = brandAfter(winner.u16End, false);
   if (bAfterCode !== null) return bAfterCode;
 
   // 5. Phrase immediately BEFORE a strong/short label
@@ -350,6 +380,18 @@ export function extractProvider(
         if (leftFrag.endsWith(suf) && leftFrag.length > suf.length) {
           leftFrag = leftFrag.slice(0, leftFrag.length - suf.length).trim();
           changed = true;
+        }
+      }
+    }
+    changed = true;
+    while (changed) {
+      changed = false;
+      const lfLow = simpleLower(leftFrag);
+      for (const f of TRAILING_FILLERS) {
+        if (lfLow.endsWith(f) && leftFrag.length > f.length + 1) {
+          leftFrag = leftFrag.slice(0, leftFrag.length - f.length).trim();
+          changed = true;
+          break;
         }
       }
     }
@@ -437,10 +479,27 @@ function sliceCanonStr(doc: CanonDoc, s: number, e: number): string {
   return out;
 }
 
+function isExpiryClauseBreak(doc: CanonDoc, pos: number): boolean {
+  const cc = doc.classes[pos];
+  if (cc === CC_NEWLINE || cc === CC_CLAUSE_HARD) return true;
+  if (doc.cps[pos] === 46) {
+    if (pos + 1 >= doc.cps.length) return true;
+    const nxt = doc.cps[pos + 1];
+    if (nxt === 32 || nxt === 0x0a || nxt === 41 || nxt === 93 || nxt === 34 || nxt === 39 || nxt === 0x3011 || nxt === 0x300d || nxt === 0x300f) return true;
+  }
+  return false;
+}
+
 export function extractExpiresIn(doc: CanonDoc, hits: LexiconHit[]): number | null {
   let hasUnit = false;
   for (let i = 0; i < hits.length; i++) if (hits[i].catId === CAT_UNIT_TIME) { hasUnit = true; break; }
   if (!hasUnit) return null;
+
+  const n = doc.cps.length;
+  let bestTier = 99;
+  let bestDist = 999999;
+  let bestPos = 999999;
+  let bestSecs: number | null = null;
 
   for (let i = 0; i < hits.length; i++) {
     const uh = hits[i];
@@ -448,41 +507,80 @@ export function extractExpiresIn(doc: CanonDoc, hits: LexiconHit[]): number | nu
     const unitStr = sliceCanonStr(doc, uh.startCp, uh.endCp);
     const mult = UNIT_SECONDS[unitStr];
     if (mult === undefined) continue;
-    let nearExpiry = unitStr === "分内" || unitStr === "分內";
-    if (!nearExpiry) {
-      for (let j = 0; j < hits.length; j++) {
-        if (hits[j].catId === CAT_EXPIRY && Math.abs(hits[j].startCp - uh.startCp) <= 36) { nearExpiry = true; break; }
+
+    let cStart = uh.startCp;
+    while (cStart > 0 && !isExpiryClauseBreak(doc, cStart - 1)) cStart--;
+    let cEnd = uh.endCp;
+    while (cEnd < n && !isExpiryClauseBreak(doc, cEnd)) cEnd++;
+    const clauseStr = sliceCanonStr(doc, cStart, cEnd);
+    let isCooldown = false;
+    for (let c = 0; c < COOLDOWN_CUES.length; c++) {
+      if (clauseStr.includes(COOLDOWN_CUES[c])) { isCooldown = true; break; }
+    }
+    if (isCooldown) continue;
+
+    let candTier = 99;
+    let candDist = 999999;
+    for (let j = 0; j < hits.length; j++) {
+      const eh = hits[j];
+      if (eh.catId !== CAT_EXPIRY) continue;
+      const inClause = eh.startCp >= cStart && eh.endCp <= cEnd;
+      const nonOverlap = eh.endCp <= uh.startCp || eh.startCp >= uh.endCp;
+      if (inClause && nonOverlap) {
+        const d = eh.endCp <= uh.startCp ? uh.startCp - eh.endCp : eh.startCp - uh.endCp;
+        if (0 < candTier || (candTier === 0 && d < candDist)) { candTier = 0; candDist = d; }
+      } else if (inClause) {
+        if (2 < candTier) { candTier = 2; candDist = 0; }
+      } else {
+        const ad = Math.abs(eh.startCp - uh.startCp);
+        if (ad <= 36 && (3 < candTier || (candTier === 3 && ad < candDist))) { candTier = 3; candDist = ad; }
       }
     }
-    if (!nearExpiry) continue;
+    if ((unitStr === "分内" || unitStr === "分內") && 1 < candTier) { candTier = 1; candDist = 0; }
+    if (candTier >= 99) continue;
 
     let p = uh.startCp;
     while (p > 0 && doc.classes[p - 1] === CC_SPACE) p--;
     if (p <= 0) continue;
-    if (mult === 3600 && doc.cps[p - 1] === 0x534a) return 1800; // 半
-
-    if (doc.classes[p - 1] === CC_DIGIT) {
+    let secs: number | null = null;
+    if (mult === 3600 && doc.cps[p - 1] === 0x534a) {
+      secs = 1800;
+    } else if (doc.classes[p - 1] === CC_DIGIT) {
       const dEnd = p;
       let dStart = dEnd;
       while (dStart > 0 && doc.classes[dStart - 1] === CC_DIGIT) dStart--;
       if (dEnd - dStart >= 1 && dEnd - dStart <= 4) {
         const val = parseInt(sliceCanonStr(doc, dStart, dEnd), 10);
-        const secs = val * mult;
-        if (secs >= 10 && secs <= 86400) return secs;
+        const vSecs = val * mult;
+        if (vSecs >= 10 && vSecs <= 86400) secs = vSecs;
       }
     }
-    for (let wlen = 7; wlen >= 1; wlen--) {
-      const ws = p - wlen;
-      if (ws >= 0) {
-        const word = sliceCanonStr(doc, ws, p);
-        if (Object.prototype.hasOwnProperty.call(WRITTEN_NUMBERS, word)) {
-          const secs = WRITTEN_NUMBERS[word] * mult;
-          if (secs >= 10 && secs <= 86400) return secs;
+    if (secs === null) {
+      for (let wlen = 7; wlen >= 1; wlen--) {
+        const ws = p - wlen;
+        if (ws >= 0) {
+          const word = sliceCanonStr(doc, ws, p);
+          if (Object.prototype.hasOwnProperty.call(WRITTEN_NUMBERS, word)) {
+            const vSecs = WRITTEN_NUMBERS[word] * mult;
+            if (vSecs >= 10 && vSecs <= 86400) { secs = vSecs; break; }
+          }
         }
       }
     }
+    if (secs === null) continue;
+
+    if (
+      candTier < bestTier ||
+      (candTier === bestTier && candDist < bestDist) ||
+      (candTier === bestTier && candDist === bestDist && uh.startCp < bestPos)
+    ) {
+      bestTier = candTier;
+      bestDist = candDist;
+      bestPos = uh.startCp;
+      bestSecs = secs;
+    }
   }
-  return null;
+  return bestSecs;
 }
 
 export function extractIntent(doc: CanonDoc, hits: LexiconHit[]): string | null {

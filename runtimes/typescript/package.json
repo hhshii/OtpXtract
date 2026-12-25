@@ -1,6 +1,6 @@
 {
   "name": "otpxtract",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "Local, zero-dependency, no-regex OTP extraction across 30+ languages and raw HTML emails",
   "license": "MIT",
   "type": "module",

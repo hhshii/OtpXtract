@@ -11,10 +11,10 @@ Docs & live playground: https://otpxtract.pages.dev
 
 ## Installation
 
-Install directly from GitHub (`v0.0.1` release tag):
+Install directly from GitHub (`v0.0.2` release tag):
 
 ```bash
-pip install "git+https://github.com/hhshii/OtpXtract.git@v0.0.1#subdirectory=runtimes/python"
+pip install "git+https://github.com/hhshii/OtpXtract.git@v0.0.2#subdirectory=runtimes/python"
 ```
 
 Or install locally from a clone in editable mode:
@@ -51,6 +51,8 @@ if analysis.decision == "uncertain":
     if esc:
         # Send esc.masked_text to an LLM, then resolve the label locally
         chosen = esc.resolve("C1")
+        full = esc.resolve_result("C1")  # ExtractResult with provider, domain, expires_in, intent
+        # Or look up metadata by code: analysis.metadata(chosen)
 ```
 
 ## API overview

@@ -54,7 +54,7 @@ _PROVIDER_STOP_WORDS = frozenset((
     "e", "seu", "do", "da", "o",
     "il", "tuo", "suo", "di", "per",
     "ваш", "твои", "твой", "код", "для", "от", "twoj", "twój", "uw", "je", "anda", "kode",
-    "please", "here", "never", "not", "share", "valid", "expires", "sent", "requested", "following",
+    "please", "here", "never", "not", "share", "valid", "expires", "sent", "requested", "following", "don't", "dont",
     "vas", "váš", "din", "ditt", "dit", "jouw", "ihre", "sizin", "vérification", "verificacion",
     "请勿向任何人透露", "请勿向任何人透露您", "向任何人透露", "透露您", "透露",
     "pickup", "delivery", "reservation", "collection", "postal", "discount", "promo", "zip", "coupon",
@@ -107,6 +107,33 @@ _WRITTEN_NUMBERS: Dict[str, int] = {
     "六": 6, "七": 7, "八": 8, "九": 9, "十": 10, "十五": 15, "二十": 20, "三十": 30,
     "one": 1, "two": 2, "three": 3, "five": 5, "ten": 10, "fifteen": 15, "thirty": 30,
 }
+
+
+_COOLDOWN_CUES = (
+    "重复获取", "重新获取", "再次获取", "重新发送", "再次发送", "重发", "请勿重复", "勿重复",
+    "重複獲取", "重新獲取", "再次獲取", "重新發送", "再次發送", "重發", "請勿重複", "勿重複",
+    "稍后再试", "后再试", "重试", "频繁", "稍後再試", "後再試", "重試", "頻繁",
+    "resend", "retry", "try again", "request another", "request a new", "send again",
+    "再送信", "再取得", "재전송", "재발송", "다시 요청",
+)
+
+_END_BRACKET_PAIRS: Tuple[Tuple[str, str], ...] = (
+    ("【", "】"), ("［", "］"), ("〖", "〗"), ("[", "]"), ("『", "』"), ("「", "」"),
+)
+
+_END_BRACKET_TRIM = " \t\r\n\u00a0\u3000。.!！?？"
+
+
+def _is_bare_latin_brand_token(tok: str, tl: str) -> bool:
+    if not tok:
+        return False
+    for ch in tok:
+        if ord(ch) >= 0x0250:
+            return False
+    c0 = ord(tok[0])
+    if (65 <= c0 <= 90) or (0x00C0 <= c0 <= 0x00DE and c0 != 0x00D7):
+        return True
+    return tl in _KNOWN_LOWER_CASING
 
 
 def _fold_fullwidth_str(s: str) -> str:
@@ -229,40 +256,47 @@ def _extract_from_brackets(section: str, winning_code: Optional[str]) -> Optiona
                         pos += 1
                     found_any_leading = True
                     break
-    # Also check trailing Chinese signature `【...】` at end of SMS
-    s_trim = section.rstrip()
-    for op, cl in (("【", "】"), ("［", "］")):
+    # Also check trailing bracket signature (`【...】`, `〖...〗`, `[...]`, etc.), stripping trailing sentence punct
+    s_trim = section
+    while s_trim and s_trim[-1] in _END_BRACKET_TRIM:
+        s_trim = s_trim[:-1]
+    for op, cl in _END_BRACKET_PAIRS:
         if s_trim.endswith(cl):
             st = s_trim.rfind(op)
             if st >= 0 and len(s_trim) - st <= 32:
-                inner = s_trim[st + 1 : -1]
+                inner = s_trim[st + len(op) : len(s_trim) - len(cl)]
                 cleaned = _clean_provider_candidate(inner, winning_code)
                 if cleaned is not None:
                     return cleaned
     return None
 
 
-def _select_section(doc: CanonDoc, candidates: List[Candidate], winner_idx: int) -> Tuple[int, int]:
+def _select_section(
+    doc: CanonDoc,
+    candidates: List[Candidate],
+    winner_idx: int,
+    vetoes: Optional[List[int]] = None,
+) -> Tuple[int, int]:
     """Scope provider search to the winning candidate's message section when multiple messages are pasted."""
     n = len(doc.cps)
     if len(candidates) <= 1:
         return (0, n)
     w_cand = candidates[winner_idx]
-    # Only split across distinct non-vetoed codes or explicit newlines
     has_nl = any(doc.classes[k] == CC_NEWLINE for k in range(n))
     start = 0
     end = n
     if winner_idx > 0:
         prev_end = candidates[winner_idx - 1].end_cp
-        # Split at newline or sentence punctuation between distinct candidates
+        prev_vetoed = vetoes is not None and vetoes[winner_idx - 1] != 0
         for k in range(prev_end, w_cand.start_cp):
-            if doc.classes[k] == CC_NEWLINE or (not has_nl and doc.cps[k] in (0x3002, 33, 63, 59, 46)):
+            if doc.classes[k] == CC_NEWLINE or (not has_nl and not prev_vetoed and doc.cps[k] in (0x3002, 33, 63, 59, 46)):
                 start = k + 1
                 break
     if winner_idx + 1 < len(candidates):
         next_start = candidates[winner_idx + 1].start_cp
+        next_vetoed = vetoes is not None and vetoes[winner_idx + 1] != 0
         for k in range(next_start - 1, w_cand.end_cp - 1, -1):
-            if doc.classes[k] == CC_NEWLINE or (not has_nl and doc.cps[k] in (0x3002, 33, 63, 59, 46)):
+            if doc.classes[k] == CC_NEWLINE or (not has_nl and not next_vetoed and doc.cps[k] in (0x3002, 33, 63, 59, 46)):
                 end = k
                 break
     return (start, end)
@@ -281,12 +315,13 @@ def extract_provider(
     winner_idx: int,
     hits: List[LexiconHit],
     web_matches: List[WebOtpMatch],
+    vetoes: Optional[List[int]] = None,
 ) -> Optional[str]:
     """Zero-regex structural provider extractor scoped to the winning OTP code."""
     if not doc.cps:
         return None
     winner = candidates[winner_idx]
-    sec_s, sec_e = _select_section(doc, candidates, winner_idx)
+    sec_s, sec_e = _select_section(doc, candidates, winner_idx, vetoes)
     if sec_s >= sec_e:
         sec_s, sec_e = 0, len(doc.cps)
 
@@ -337,33 +372,42 @@ def extract_provider(
         "for logging in to ", "for signing in to ", "for login to ", "for sign in to ",
         "to log in to ", "to sign in to ", "to log into ", "to verify your ",
         "for your ", "for ", "from ", "of ", "pour ", "para ", "per ", "fur ", "für ",
-        "do ", "da ", "di ", "de ", "dla ", "для ", "от ", "cua ", "của ", "untuk ", "من ",
+        "do ", "da ", "di ", "de ", "dla ", "для ", "от ", "cua ", "của ", "untuk ",
+        "الخاص بك من ", "الخاصة بك من ", "من ",
     )
 
     # Helper to grab clean brand span after an anchor source offset
-    def _brand_after(src_offset: int) -> Optional[str]:
+    def _brand_after(src_offset: int, allow_bare: bool) -> Optional[str]:
         frag = doc.source_text[src_offset : min(src_e, src_offset + 48)]
         # Cut at clause break
         for stop_c in ("\n", "。", "，", ",", ";", "；", "!", "！", "?", "？", ":"):
             idx_s = frag.find(stop_c)
             if idx_s >= 0:
                 frag = frag[:idx_s]
-        frag_l = _simple_lower(frag).lstrip()
-        lead_ws = len(frag) - len(frag.lstrip())
-        frag_s = frag[lead_ws:]
+        has_leading_ws = bool(frag) and frag[0] in (" ", "\t", "\u00a0")
+        frag_s = frag.lstrip()
+        frag_l = _simple_lower(frag_s)
         matched_prep = None
         for pw in prep_words:
             if frag_l.startswith(pw):
                 matched_prep = pw
                 break
-        if matched_prep is None:
+        if matched_prep is not None:
+            rest = frag_s[len(matched_prep) :].strip()
+            is_bare = False
+        elif allow_bare and has_leading_ws:
+            rest = frag_s.strip()
+            is_bare = True
+        else:
             return None
-        rest = frag_s[len(matched_prep) :].strip()
-        # Take up to 3 words stopping at stopwords/digits/is/to/are
+        # Take up to 4 words stopping at stopwords/digits/is/to/are
         tokens = rest.split()
         picked: List[str] = []
         for tok in tokens[:4]:
-            tl = _simple_lower(tok.rstrip(".,"))
+            tok_trim = tok.rstrip(".,")
+            if not tok_trim:
+                break
+            tl = _simple_lower(tok_trim)
             if tl in ("is", "was", "are", "est", "ist", "es", "e", "è", "é", "to", "la", "là", "adalah", "هو", "है"):
                 break
             if any("0" <= c <= "9" for c in tok) and not any(("a" <= c <= "z" or "A" <= c <= "Z") for c in tok):
@@ -375,7 +419,9 @@ def extract_provider(
                 continue
             if tl in _PROVIDER_STOP_WORDS and not picked:
                 break
-            picked.append(tok.rstrip(".,"))
+            if is_bare and not _is_bare_latin_brand_token(tok_trim, tl):
+                break
+            picked.append(tok_trim)
         if picked:
             cand_str = " ".join(picked)
             return _clean_provider_candidate(cand_str, winner.code)
@@ -383,10 +429,10 @@ def extract_provider(
 
     # Check after each label hit, then after winning code
     for lh in label_hits:
-        b = _brand_after(doc.src_end[lh.end_cp - 1])
+        b = _brand_after(doc.src_end[lh.end_cp - 1], True)
         if b is not None:
             return b
-    b_after_code = _brand_after(winner.src_end)
+    b_after_code = _brand_after(winner.src_end, False)
     if b_after_code is not None:
         return b_after_code
 
@@ -424,6 +470,16 @@ def extract_provider(
                 if left_frag.endswith(suf) and len(left_frag) > len(suf):
                     left_frag = left_frag[: -len(suf)].strip()
                     changed = True
+        # Strip trailing fillers (e.g. " id", " api", " account") before space backtracking
+        changed = True
+        while changed:
+            changed = False
+            lf_low = _simple_lower(left_frag)
+            for f in _TRAILING_FILLERS:
+                if lf_low.endswith(f) and len(left_frag) > len(f) + 1:
+                    left_frag = left_frag[: -len(f)].strip()
+                    changed = True
+                    break
         if not left_frag:
             continue
         # For space-separated scripts, take trailing non-stopword capitalized/brand phrase
@@ -489,8 +545,20 @@ def extract_provider(
     return None
 
 
+def _is_expiry_clause_break(doc: CanonDoc, pos: int) -> bool:
+    cc = doc.classes[pos]
+    if cc == CC_NEWLINE or cc == 8:  # CC_CLAUSE_HARD == 8
+        return True
+    if doc.cps[pos] == 46:
+        if pos + 1 >= len(doc.cps):
+            return True
+        if doc.cps[pos + 1] in (32, 0x0A, 41, 93, 34, 39, 0x3011, 0x300D, 0x300F):
+            return True
+    return False
+
+
 def extract_expires_in(doc: CanonDoc, hits: List[LexiconHit]) -> Optional[int]:
-    """Deterministic expiry duration extractor returning relative seconds (e.g. `5分钟内有效` -> 300)."""
+    """Deterministic expiry duration extractor returning relative seconds (skipping resend-cooldown durations)."""
     cps = doc.cps
     n = len(cps)
     unit_hits = [h for h in hits if h.cat_id == CAT_UNIT_TIME]
@@ -498,51 +566,88 @@ def extract_expires_in(doc: CanonDoc, hits: List[LexiconHit]) -> Optional[int]:
     if not unit_hits:
         return None
 
+    best_key: Optional[Tuple[int, int, int]] = None
+    best_secs: Optional[int] = None
+
     for uh in unit_hits:
         unit_str = "".join(chr(cps[k]) for k in range(uh.start_cp, uh.end_cp))
         mult = _UNIT_SECONDS.get(unit_str)
         if mult is None:
             continue
-        # Require an expiry cue nearby OR unit itself implies expiry (`分内`), within 40 width
-        near_expiry = unit_str in ("分内", "分內")
-        if not near_expiry:
-            for eh in expiry_hits:
-                if abs(eh.start_cp - uh.start_cp) <= 36:
-                    near_expiry = True
-                    break
-        if not near_expiry:
+
+        c_start = uh.start_cp
+        while c_start > 0 and not _is_expiry_clause_break(doc, c_start - 1):
+            c_start -= 1
+        c_end = uh.end_cp
+        while c_end < n and not _is_expiry_clause_break(doc, c_end):
+            c_end += 1
+        clause_str = "".join(chr(cps[k]) for k in range(c_start, c_end))
+        if any(cue in clause_str for cue in _COOLDOWN_CUES):
             continue
 
-        # Look immediately left of unit_hit for a 1-3 digit number or small written number ("五", "ten", "半")
+        cand_tier = 99
+        cand_dist = 999999
+        for eh in expiry_hits:
+            in_clause = eh.start_cp >= c_start and eh.end_cp <= c_end
+            non_overlap = eh.end_cp <= uh.start_cp or eh.start_cp >= uh.end_cp
+            if in_clause and non_overlap:
+                d = (uh.start_cp - eh.end_cp) if eh.end_cp <= uh.start_cp else (eh.start_cp - uh.end_cp)
+                if 0 < cand_tier or (cand_tier == 0 and d < cand_dist):
+                    cand_tier = 0
+                    cand_dist = d
+            elif in_clause:
+                if 2 < cand_tier:
+                    cand_tier = 2
+                    cand_dist = 0
+            else:
+                ad = abs(eh.start_cp - uh.start_cp)
+                if ad <= 36 and (3 < cand_tier or (cand_tier == 3 and ad < cand_dist)):
+                    cand_tier = 3
+                    cand_dist = ad
+        if unit_str in ("分内", "分內") and 1 < cand_tier:
+            cand_tier = 1
+            cand_dist = 0
+        if cand_tier >= 99:
+            continue
+
+        # Look immediately left of unit_hit for a 1-4 digit number or small written number ("五", "ten", "半")
         p = uh.start_cp
         while p > 0 and doc.classes[p - 1] == CC_SPACE:
             p -= 1
         if p <= 0:
             continue
-        # Half-hour special case ("半小时" / "半小時")
+        secs: Optional[int] = None
         if mult == 3600 and chr(cps[p - 1]) == "半":
-            return 1800
-        # Digit number
-        if doc.classes[p - 1] == CC_DIGIT:
+            secs = 1800
+        elif doc.classes[p - 1] == CC_DIGIT:
             d_end = p
             d_start = d_end
             while d_start > 0 and doc.classes[d_start - 1] == CC_DIGIT:
                 d_start -= 1
             if 1 <= d_end - d_start <= 4:
                 val = int("".join(chr(cps[k]) for k in range(d_start, d_end)))
-                secs = val * mult
-                if 10 <= secs <= 86400:
-                    return secs
-        # Written small number (1..7 chars left)
-        for wlen in (7, 6, 5, 4, 3, 2, 1):
-            ws = p - wlen
-            if ws >= 0:
-                word = "".join(chr(cps[k]) for k in range(ws, p))
-                if word in _WRITTEN_NUMBERS:
-                    secs = _WRITTEN_NUMBERS[word] * mult
-                    if 10 <= secs <= 86400:
-                        return secs
-    return None
+                v_secs = val * mult
+                if 10 <= v_secs <= 86400:
+                    secs = v_secs
+        if secs is None:
+            for wlen in (7, 6, 5, 4, 3, 2, 1):
+                ws = p - wlen
+                if ws >= 0:
+                    word = "".join(chr(cps[k]) for k in range(ws, p))
+                    if word in _WRITTEN_NUMBERS:
+                        v_secs = _WRITTEN_NUMBERS[word] * mult
+                        if 10 <= v_secs <= 86400:
+                            secs = v_secs
+                            break
+        if secs is None:
+            continue
+
+        key = (cand_tier, cand_dist, uh.start_cp)
+        if best_key is None or key < best_key:
+            best_key = key
+            best_secs = secs
+
+    return best_secs
 
 
 def extract_intent(doc: CanonDoc, hits: List[LexiconHit]) -> Optional[str]:

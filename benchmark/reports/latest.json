@@ -1,109 +1,109 @@
 {
   "model": {
-    "raw_bytes": 21984,
-    "gzip_bytes": 12643,
-    "python_init_ms": 21.16,
+    "raw_bytes": 22224,
+    "gzip_bytes": 12891,
+    "python_init_ms": 21.06,
     "trees": 72,
-    "ac_states": 10788,
+    "ac_states": 10836,
     "features": 48
   },
   "runtimes_perf": {
     "python": {
       "core_257": {
         "extractCode_us": {
-          "p50": 193.08,
-          "p95": 354.0,
-          "p99": 523.54
+          "p50": 193.29,
+          "p95": 358.12,
+          "p99": 524.46
         },
         "analyze_us": {
-          "p50": 237.96,
-          "p95": 413.08,
-          "p99": 642.83
+          "p50": 231.67,
+          "p95": 396.96,
+          "p99": 593.17
         }
       },
       "extended_negatives": {
         "extractCode_us": {
-          "p50": 214.62,
-          "p95": 333.63,
-          "p99": 460.0
+          "p50": 214.71,
+          "p95": 347.42,
+          "p99": 463.04
         },
         "analyze_us": {
-          "p50": 229.04,
-          "p95": 344.13,
-          "p99": 484.58
+          "p50": 222.79,
+          "p95": 339.08,
+          "p99": 466.58
         }
       }
     },
     "typescript": {
       "runtime": "bun-1.5.0",
       "sizes": {
-        "ts_index_min_bytes": 75823,
-        "ts_index_gzip_bytes": 35890,
-        "ts_code_min_bytes": 52323,
-        "ts_code_gzip_bytes": 25749
+        "ts_index_min_bytes": 78819,
+        "ts_index_gzip_bytes": 36952,
+        "ts_code_min_bytes": 52727,
+        "ts_code_gzip_bytes": 26016
       },
       "core_257": {
         "extractCode_us": {
-          "p50": 4.96,
-          "p95": 10.21,
-          "p99": 16.5
+          "p50": 5.08,
+          "p95": 10,
+          "p99": 16.38
         },
         "analyze_us": {
-          "p50": 9.17,
-          "p95": 18.5,
-          "p99": 28.21
+          "p50": 9.25,
+          "p95": 18.79,
+          "p99": 28.29
         }
       },
       "extended_negatives": {
         "extractCode_us": {
-          "p50": 4.12,
-          "p95": 7.33,
-          "p99": 9.87
+          "p50": 4.21,
+          "p95": 7.29,
+          "p99": 10.63
         },
         "analyze_us": {
-          "p50": 5.5,
-          "p95": 9.79,
-          "p99": 12.42
+          "p50": 5.29,
+          "p95": 10.17,
+          "p99": 12.88
         }
       }
     },
     "swift": {
       "core_257": {
         "extractCode_us": {
-          "p50": 5.08,
-          "p95": 8.54,
-          "p99": 12.17
+          "p50": 5.0,
+          "p95": 9.0,
+          "p99": 12.0
         },
         "analyze_us": {
-          "p50": 12.21,
-          "p95": 24.46,
-          "p99": 31.96
+          "p50": 13.0,
+          "p95": 26.0,
+          "p99": 40.0
         }
       },
       "extended_negatives": {
         "extractCode_us": {
-          "p50": 5.33,
-          "p95": 7.58,
-          "p99": 8.92
+          "p50": 5.0,
+          "p95": 8.0,
+          "p99": 9.0
         },
         "analyze_us": {
-          "p50": 5.42,
-          "p95": 7.46,
-          "p99": 8.25
+          "p50": 6.0,
+          "p95": 8.0,
+          "p99": 9.0
         }
       }
     },
     "kotlin": {
       "core_257": {
         "extractCode_us": {
-          "p50": 11.63,
-          "p95": 20.33,
-          "p99": 32.71
+          "p50": 13.08,
+          "p95": 21.92,
+          "p99": 33.21
         },
         "analyze_us": {
-          "p50": 15.04,
-          "p95": 32.0,
-          "p99": 48.29
+          "p50": 17.25,
+          "p95": 34.79,
+          "p99": 53.08
         }
       },
       "extended_negatives": {
@@ -115,7 +115,7 @@
         "analyze_us": {
           "p50": 3.42,
           "p95": 4.75,
-          "p99": 5.96
+          "p99": 6.04
         }
       }
     }
@@ -124,9 +124,9 @@
     "overall": {
       "total": 257,
       "pos_total": 144,
-      "pos_correct": 141,
-      "recall": 0.9791666666666666,
-      "pos_uncertain": 1,
+      "pos_correct": 144,
+      "recall": 1.0,
+      "pos_uncertain": 0,
       "neg_total": 113,
       "fa": 0,
       "neg_fa": 0,
@@ -134,46 +134,18 @@
       "neg_uncertain": 0,
       "neg_uncertain_rate": 0.0,
       "latency_us": {
-        "p50": 237.96,
-        "p95": 413.08,
-        "p99": 642.83
+        "p50": 231.67,
+        "p95": 396.96,
+        "p99": 593.17
       },
-      "sample_errors": [
-        {
-          "id": "ml-zh-007",
-          "lang": "zh-Hans",
-          "subcat": "implicit_unfamiliar_noun",
-          "expected": "420047",
-          "predicted": null,
-          "decision": "reject",
-          "message": "【青松云】本次密盾码为 420047，3分钟内有效，请勿向他人泄露。"
-        },
-        {
-          "id": "ml-ja-004",
-          "lang": "ja",
-          "subcat": "implicit_action",
-          "expected": "850478",
-          "predicted": null,
-          "decision": "reject",
-          "message": "【さくら銀行】ログインを続けるには、画面に 850478 を入力してください。"
-        },
-        {
-          "id": "ml-ru-004",
-          "lang": "ru",
-          "subcat": "implicit_action",
-          "expected": "173757",
-          "predicted": null,
-          "decision": "uncertain",
-          "message": "Введите 173757 на странице, чтобы подтвердить вход в аккаунт ЗвездаБанк."
-        }
-      ]
+      "sample_errors": []
     },
     "multilingual": {
       "total": 98,
       "pos_total": 98,
-      "pos_correct": 95,
-      "recall": 0.9693877551020408,
-      "pos_uncertain": 1,
+      "pos_correct": 98,
+      "recall": 1.0,
+      "pos_uncertain": 0,
       "neg_total": 0,
       "fa": 0,
       "neg_fa": 0,
@@ -181,39 +153,11 @@
       "neg_uncertain": 0,
       "neg_uncertain_rate": 0.0,
       "latency_us": {
-        "p50": 246.54,
-        "p95": 390.42,
-        "p99": 454.96
+        "p50": 241.08,
+        "p95": 399.13,
+        "p99": 487.58
       },
-      "sample_errors": [
-        {
-          "id": "ml-zh-007",
-          "lang": "zh-Hans",
-          "subcat": "implicit_unfamiliar_noun",
-          "expected": "420047",
-          "predicted": null,
-          "decision": "reject",
-          "message": "【青松云】本次密盾码为 420047，3分钟内有效，请勿向他人泄露。"
-        },
-        {
-          "id": "ml-ja-004",
-          "lang": "ja",
-          "subcat": "implicit_action",
-          "expected": "850478",
-          "predicted": null,
-          "decision": "reject",
-          "message": "【さくら銀行】ログインを続けるには、画面に 850478 を入力してください。"
-        },
-        {
-          "id": "ml-ru-004",
-          "lang": "ru",
-          "subcat": "implicit_action",
-          "expected": "173757",
-          "predicted": null,
-          "decision": "uncertain",
-          "message": "Введите 173757 на странице, чтобы подтвердить вход в аккаунт ЗвездаБанк."
-        }
-      ]
+      "sample_errors": []
     },
     "complex_distractor": {
       "total": 40,
@@ -228,18 +172,18 @@
       "neg_uncertain": 0,
       "neg_uncertain_rate": 0.0,
       "latency_us": {
-        "p50": 332.75,
-        "p95": 665.21,
-        "p99": 1275.0
+        "p50": 332.58,
+        "p95": 654.96,
+        "p99": 1244.75
       },
       "sample_errors": []
     },
     "non_zh_en": {
       "total": 87,
       "pos_total": 87,
-      "pos_correct": 85,
-      "recall": 0.9770114942528736,
-      "pos_uncertain": 1,
+      "pos_correct": 87,
+      "recall": 1.0,
+      "pos_uncertain": 0,
       "neg_total": 0,
       "fa": 0,
       "neg_fa": 0,
@@ -247,30 +191,11 @@
       "neg_uncertain": 0,
       "neg_uncertain_rate": 0.0,
       "latency_us": {
-        "p50": 237.71,
-        "p95": 411.08,
-        "p99": 454.58
+        "p50": 240.25,
+        "p95": 412.87,
+        "p99": 475.0
       },
-      "sample_errors": [
-        {
-          "id": "ml-ja-004",
-          "lang": "ja",
-          "subcat": "implicit_action",
-          "expected": "850478",
-          "predicted": null,
-          "decision": "reject",
-          "message": "【さくら銀行】ログインを続けるには、画面に 850478 を入力してください。"
-        },
-        {
-          "id": "ml-ru-004",
-          "lang": "ru",
-          "subcat": "implicit_action",
-          "expected": "173757",
-          "predicted": null,
-          "decision": "uncertain",
-          "message": "Введите 173757 на странице, чтобы подтвердить вход в аккаунт ЗвездаБанк."
-        }
-      ]
+      "sample_errors": []
     }
   },
   "extended_negatives": {
@@ -283,12 +208,12 @@
     "fa": 0,
     "neg_fa": 0,
     "wrong_code_fa": 0,
-    "neg_uncertain": 4,
-    "neg_uncertain_rate": 0.0007753440589261484,
+    "neg_uncertain": 0,
+    "neg_uncertain_rate": 0.0,
     "latency_us": {
-      "p50": 229.04,
-      "p95": 344.13,
-      "p99": 484.58
+      "p50": 222.79,
+      "p95": 339.08,
+      "p99": 466.58
     },
     "sample_errors": []
   },
@@ -305,9 +230,9 @@
     "neg_uncertain": 0,
     "neg_uncertain_rate": 0.0,
     "latency_us": {
-      "p50": 233.62,
-      "p95": 404.12,
-      "p99": 436.54
+      "p50": 239.04,
+      "p95": 420.79,
+      "p99": 457.54
     },
     "sample_errors": []
   },
@@ -324,9 +249,9 @@
     "neg_uncertain": 0,
     "neg_uncertain_rate": 0.0,
     "latency_us": {
-      "p50": 351.13,
-      "p95": 614.79,
-      "p99": 706.0
+      "p50": 349.67,
+      "p95": 626.13,
+      "p99": 711.13
     },
     "sample_errors": []
   },
@@ -343,9 +268,9 @@
     "neg_uncertain": 0,
     "neg_uncertain_rate": 0.0,
     "latency_us": {
-      "p50": 257.38,
-      "p95": 514.5,
-      "p99": 619.75
+      "p50": 248.83,
+      "p95": 474.58,
+      "p99": 628.87
     },
     "sample_errors": []
   },
@@ -353,9 +278,9 @@
     "code": {
       "total": 100,
       "pos_total": 61,
-      "pos_correct": 60,
-      "recall": 0.9836065573770492,
-      "pos_uncertain": 1,
+      "pos_correct": 61,
+      "recall": 1.0,
+      "pos_uncertain": 0,
       "neg_total": 39,
       "fa": 0,
       "neg_fa": 0,
@@ -363,61 +288,29 @@
       "neg_uncertain": 0,
       "neg_uncertain_rate": 0.0,
       "latency_us": {
-        "p50": 183.54,
-        "p95": 275.46,
-        "p99": 418.17
+        "p50": 180.21,
+        "p95": 282.79,
+        "p99": 424.33
       },
-      "sample_errors": [
-        {
-          "id": "cd-code-067",
-          "lang": "",
-          "subcat": "",
-          "expected": "014275",
-          "predicted": null,
-          "decision": "uncertain",
-          "message": "为继续登录，把 014275 填到刚才的页面。"
-        }
-      ]
+      "sample_errors": []
     },
     "provider": {
       "total": 67,
-      "correct": 64,
-      "accuracy": 0.9552,
-      "sample_errors": [
-        {
-          "id": "cd-svc-028",
-          "name": "印尼语",
-          "expected": "Gojek",
-          "got": null,
-          "message": "Kode verifikasi Gojek Anda adalah 418293."
-        },
-        {
-          "id": "cd-svc-031",
-          "name": "阿拉伯语",
-          "expected": "نجم",
-          "got": null,
-          "message": "رمز التحقق الخاص بك من نجم هو ٤٨٢٧١٦"
-        },
-        {
-          "id": "cd-sel-002",
-          "name": "尾号不是新短信",
-          "expected": "青松银行",
-          "got": null,
-          "message": "【青松银行】卡片尾号 6518。认证码 482716。"
-        }
-      ]
+      "correct": 67,
+      "accuracy": 1.0,
+      "sample_errors": []
     }
   },
   "baselines": {
     "otpxtract_python": {
       "core_257": {
         "fa": 0,
-        "recall": 0.9792,
-        "pos_correct": 141,
+        "recall": 1.0,
+        "pos_correct": 144,
         "pos_total": 144,
         "neg_total": 113,
-        "p50_us": 237.96,
-        "p99_us": 642.83
+        "p50_us": 231.67,
+        "p99_us": 593.17
       },
       "extended_negatives": {
         "fa": 0,
@@ -425,8 +318,8 @@
         "pos_correct": 0,
         "pos_total": 0,
         "neg_total": 5159,
-        "p50_us": 229.04,
-        "p99_us": 484.58
+        "p50_us": 222.79,
+        "p99_us": 466.58
       },
       "alphanumeric_otp": {
         "fa": 0,
@@ -434,8 +327,8 @@
         "pos_correct": 100,
         "pos_total": 100,
         "neg_total": 80,
-        "p50_us": 233.62,
-        "p99_us": 436.54
+        "p50_us": 239.04,
+        "p99_us": 457.54
       },
       "email_html": {
         "fa": 0,
@@ -443,8 +336,8 @@
         "pos_correct": 70,
         "pos_total": 70,
         "neg_total": 50,
-        "p50_us": 351.13,
-        "p99_us": 706.0
+        "p50_us": 349.67,
+        "p99_us": 711.13
       },
       "realworld_messy": {
         "fa": 0,
@@ -452,8 +345,8 @@
         "pos_correct": 110,
         "pos_total": 110,
         "neg_total": 90,
-        "p50_us": 257.38,
-        "p99_us": 619.75
+        "p50_us": 248.83,
+        "p99_us": 628.87
       }
     },
     "naive_regex": {
@@ -464,7 +357,7 @@
         "pos_total": 144,
         "neg_total": 113,
         "p50_us": 0.79,
-        "p99_us": 1.71
+        "p99_us": 1.75
       },
       "extended_negatives": {
         "fa": 3863,
@@ -481,8 +374,8 @@
         "pos_correct": 0,
         "pos_total": 100,
         "neg_total": 80,
-        "p50_us": 1.12,
-        "p99_us": 1.71
+        "p50_us": 1.13,
+        "p99_us": 1.79
       },
       "email_html": {
         "fa": 63,
@@ -491,7 +384,7 @@
         "pos_total": 70,
         "neg_total": 50,
         "p50_us": 2.46,
-        "p99_us": 5.88
+        "p99_us": 7.17
       },
       "realworld_messy": {
         "fa": 137,
@@ -500,7 +393,7 @@
         "pos_total": 110,
         "neg_total": 90,
         "p50_us": 0.83,
-        "p99_us": 16.67
+        "p99_us": 17.17
       }
     },
     "keyword_regex": {
@@ -510,8 +403,8 @@
         "pos_correct": 41,
         "pos_total": 144,
         "neg_total": 113,
-        "p50_us": 4.08,
-        "p99_us": 9.54
+        "p50_us": 4.13,
+        "p99_us": 9.75
       },
       "extended_negatives": {
         "fa": 1164,
@@ -519,7 +412,7 @@
         "pos_correct": 0,
         "pos_total": 0,
         "neg_total": 5159,
-        "p50_us": 5.12,
+        "p50_us": 5.13,
         "p99_us": 11.87
       },
       "alphanumeric_otp": {
@@ -528,8 +421,8 @@
         "pos_correct": 0,
         "pos_total": 100,
         "neg_total": 80,
-        "p50_us": 5.04,
-        "p99_us": 8.46
+        "p50_us": 5.0,
+        "p99_us": 8.42
       },
       "email_html": {
         "fa": 17,
@@ -537,8 +430,8 @@
         "pos_correct": 29,
         "pos_total": 70,
         "neg_total": 50,
-        "p50_us": 8.54,
-        "p99_us": 19.08
+        "p50_us": 8.42,
+        "p99_us": 18.75
       },
       "realworld_messy": {
         "fa": 40,
@@ -547,7 +440,7 @@
         "pos_total": 110,
         "neg_total": 90,
         "p50_us": 3.75,
-        "p99_us": 102.17
+        "p99_us": 102.83
       }
     },
     "parse_otp_message": {
@@ -563,9 +456,9 @@
         "pos_correct": 107,
         "pos_total": 144,
         "neg_total": 113,
-        "p50_us": 13.83,
-        "p95_us": 27.38,
-        "p99_us": 42.42
+        "p50_us": 13.71,
+        "p95_us": 27.5,
+        "p99_us": 39.71
       },
       "extended_negatives": {
         "fa": 4673,
@@ -575,9 +468,9 @@
         "pos_correct": 0,
         "pos_total": 0,
         "neg_total": 5159,
-        "p50_us": 10.67,
-        "p95_us": 19.92,
-        "p99_us": 24.75
+        "p50_us": 10.58,
+        "p95_us": 19.88,
+        "p99_us": 24.62
       },
       "alphanumeric_otp": {
         "fa": 79,
@@ -587,9 +480,9 @@
         "pos_correct": 61,
         "pos_total": 100,
         "neg_total": 80,
-        "p50_us": 14.42,
-        "p95_us": 24.29,
-        "p99_us": 26.17
+        "p50_us": 14.25,
+        "p95_us": 24.46,
+        "p99_us": 27.21
       },
       "email_html": {
         "fa": 62,
@@ -599,9 +492,9 @@
         "pos_correct": 48,
         "pos_total": 70,
         "neg_total": 50,
-        "p50_us": 22.54,
-        "p95_us": 41.38,
-        "p99_us": 52.71
+        "p50_us": 23,
+        "p95_us": 41.25,
+        "p99_us": 51.08
       },
       "realworld_messy": {
         "fa": 97,
@@ -611,9 +504,9 @@
         "pos_correct": 37,
         "pos_total": 110,
         "neg_total": 90,
-        "p50_us": 9.87,
-        "p95_us": 21.17,
-        "p99_us": 148.12
+        "p50_us": 10.08,
+        "p95_us": 22.38,
+        "p99_us": 149.37
       },
       "codedrop_100": {
         "fa": 39,
@@ -623,9 +516,9 @@
         "pos_correct": 43,
         "pos_total": 61,
         "neg_total": 39,
-        "p50_us": 5.04,
-        "p95_us": 14.54,
-        "p99_us": 18.71
+        "p50_us": 5.13,
+        "p95_us": 14.75,
+        "p99_us": 18.79
       },
       "codedrop_provider": {
         "total": 58,

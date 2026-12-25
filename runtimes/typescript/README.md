@@ -19,7 +19,7 @@ npm install otpxtract
 Or install directly from a GitHub Release tarball:
 
 ```bash
-npm install https://github.com/hhshii/OtpXtract/releases/download/v0.0.1/otpxtract-0.0.1.tgz
+npm install https://github.com/hhshii/OtpXtract/releases/download/v0.0.2/otpxtract-0.0.2.tgz
 ```
 
 ## Quick start
@@ -43,8 +43,10 @@ extractHtml("<html><body><p>Code:</p><b style='font-size:28px'>739205</b></body>
 const analysis = analyze(rawMessage, { format: "auto" });
 if (analysis.decision === "uncertain") {
   const esc = analysis.escalation();
-  // esc.maskedText replaces candidates with ⟦C1⟧..⟦Cn⟧ and zeroes all remaining digits
+  // esc.maskedText replaces candidates with ⟦C1⟧..⟦Cn⟧ and zeroes all remaining Unicode decimal digits
   const chosen = esc?.resolve("C1");
+  const full = esc?.resolveResult("C1"); // ExtractResult with provider, domain, expiresIn, intent
+  // Or look up metadata by code: analysis.metadata(chosen)
 }
 ```
 

@@ -20,7 +20,7 @@ cd runtimes/kotlin
 gradle publishToMavenLocal
 ```
 
-Then depend on `dev.otpxtract:otpxtract:0.0.1` in your `build.gradle.kts`:
+Then depend on `dev.otpxtract:otpxtract:0.0.2` in your `build.gradle.kts`:
 
 ```kotlin
 repositories {
@@ -29,7 +29,7 @@ repositories {
 }
 
 dependencies {
-    implementation("dev.otpxtract:otpxtract:0.0.1")
+    implementation("dev.otpxtract:otpxtract:0.0.2")
 }
 ```
 
@@ -37,7 +37,7 @@ dependencies {
 
 ```sh
 kotlinc runtimes/kotlin/src/main/kotlin/dev/otpxtract/*.kt \
-  -include-runtime -d otpxtract-0.0.1.jar
+  -include-runtime -d otpxtract-0.0.2.jar
 ```
 
 ## Quick start
@@ -73,6 +73,8 @@ when (analysis.decision) {
         val esc = analysis.escalation()
         // Send esc?.maskedText to an LLM, then map the returned label back locally:
         val chosen = esc?.resolve("C1")
+        val full = esc?.resolveResult("C1") // ExtractResult with provider, domain, expiresIn, intent
+        // Or look up metadata by code: analysis.metadata(chosen)
     }
     Decision.REJECT -> Unit // Stay quiet on non-OTP text
 }

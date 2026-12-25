@@ -40,7 +40,7 @@ Add the repository in `Package.swift` (iOS 15+, macOS 13+, watchOS 8+, tvOS 15+,
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/hhshii/OtpXtract.git", from: "0.0.1"),
+    .package(url: "https://github.com/hhshii/OtpXtract.git", from: "0.0.2"),
 ]
 ```
 

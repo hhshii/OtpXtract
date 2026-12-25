@@ -180,14 +180,20 @@ def main() -> None:
         else:
             # Selected code mode: check provider extraction with selected code
             from otpxtract.canon import canonicalize
+            from otpxtract.features import compute_vetoes_and_features
             from otpxtract.scanner import scan_candidates, scan_lexicon, scan_webotp
             from otpxtract.structured import extract_provider
             doc = canonicalize(r["message"], ext.model.cann)
             hits = scan_lexicon(doc, ext.model.automaton)
             web = scan_webotp(doc)
             cands = scan_candidates(doc, hits, allow_alphanumeric=False)
+            vetoes, _ = compute_vetoes_and_features(
+                doc, cands, hits, web,
+                same_clause_max_w=ext.model.same_clause_max_width,
+                cross_clause_max_w=ext.model.cross_clause_max_width,
+            )
             idx = next((i for i, c in enumerate(cands) if c.code == r["selected_code"]), -1)
-            got = extract_provider(doc, cands, idx, hits, web) if idx >= 0 else None
+            got = extract_provider(doc, cands, idx, hits, web, vetoes) if idx >= 0 else None
         if got == r["expected_provider"]:
             svc_correct += 1
         elif len(svc_errors) < 20:

@@ -17,7 +17,7 @@ Add `OtpXtract` via Xcode (**File → Add Package Dependencies…**) or in `Pack
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/hhshii/OtpXtract.git", from: "0.0.1"),
+    .package(url: "https://github.com/hhshii/OtpXtract.git", from: "0.0.2"),
 ]
 ```
 
@@ -70,9 +70,11 @@ case .accept:
     }
 case .uncertain:
     if let esc = analysis.escalation() {
-        // esc.maskedText replaces candidates with ⟦C1⟧..⟦Cn⟧ and zeroes all other digits.
+        // esc.maskedText replaces candidates with ⟦C1⟧..⟦Cn⟧ and zeroes all other Unicode decimal digits.
         // Send esc.maskedText to your LLM, then map the returned label back locally:
         let chosenCode = esc.resolve("C1")
+        let fullResult = esc.resolveResult("C1") // ExtractResult with provider, domain, expiresIn, intent
+        // Or look up metadata later by code: analysis.metadata(forCode: chosenCode)
     }
 case .reject:
     // Non-OTP message; stay quiet

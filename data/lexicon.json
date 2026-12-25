@@ -2783,6 +2783,54 @@
     {
       "pattern": "clave",
       "wordBoundary": true
+    },
+    {
+      "pattern": "密盾码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "密盾碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "盾码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "盾碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "令牌码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "令牌碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "口令码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "口令碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "密保码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "密保碼",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "保护码",
+      "wordBoundary": false
+    },
+    {
+      "pattern": "保護碼",
+      "wordBoundary": false
     }
   ],
   "authPurpose": [

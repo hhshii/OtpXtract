@@ -43,11 +43,14 @@ data class CandidateAnalysis(
 data class Escalation(
     val maskedText: String,
     val candidateMap: Map<String, String>,
+    val candidateResults: Map<String, ExtractResult>,
 ) {
-    fun resolve(answerLabel: String): String? {
-        val key = answerLabel.trim().trim('⟦', '⟧', '[', ']').uppercase()
-        return candidateMap[key]
-    }
+    private fun normalizeKey(answerLabel: String): String =
+        answerLabel.trim().trim('⟦', '⟧', '[', ']').uppercase()
+
+    fun resolve(answerLabel: String): String? = candidateMap[normalizeKey(answerLabel)]
+
+    fun resolveResult(answerLabel: String): ExtractResult? = candidateResults[normalizeKey(answerLabel)]
 }
 
 class Analysis(
@@ -60,6 +63,14 @@ class Analysis(
     private val esc: Escalation?,
 ) {
     fun escalation(): Escalation? = esc
+
+    fun metadata(forCode: String): ExtractResult? {
+        if (result != null && result.code == forCode) return result
+        if (esc != null) {
+            for (r in esc.candidateResults.values) if (r.code == forCode) return r
+        }
+        return null
+    }
 }
 
 private fun sigmoidQ10(logitQ10: Int): Double {
@@ -74,18 +85,27 @@ private fun looksLikeHtml(text: String): Boolean {
     return "<html" in low || "<body" in low || "<div" in low || "<table" in low || "<p>" in low || "<!doctype html" in low
 }
 
-private fun buildEscalation(doc: CanonDoc, candidates: List<Candidate>, vetoes: IntArray): Escalation? {
-    val eligible = ArrayList<Candidate>()
-    for (i in candidates.indices) if (vetoes[i] == 0) eligible.add(candidates[i])
+private fun buildEscalation(
+    doc: CanonDoc,
+    cann: CannTables,
+    candidates: List<Candidate>,
+    vetoes: IntArray,
+    hits: List<LexiconHit>,
+    webMatches: List<WebOtpMatch>,
+    logits: IntArray,
+): Escalation? {
+    val eligible = ArrayList<Pair<Int, Candidate>>()
+    for (i in candidates.indices) if (vetoes[i] == 0) eligible.add(i to candidates[i])
     if (eligible.isEmpty() || eligible.size > 8) return null
     val hasLetter = doc.classes.any {
         it == ModelConstants.CC_ASCII_LETTER || it == ModelConstants.CC_OTHER_LETTER || it == ModelConstants.CC_LETTER_CONT
     }
     if (!hasLetter) return null
 
-    val ordered = eligible.sortedBy { it.u16Start }
+    val ordered = eligible.sortedBy { it.second.u16Start }
     val candMap = LinkedHashMap<String, String>()
     val codeToTag = HashMap<String, String>()
+    val tagBestIdx = LinkedHashMap<String, Int>()
     val body = StringBuilder()
     var cursor = 0
     val src = doc.sourceText
@@ -93,34 +113,61 @@ private fun buildEscalation(doc: CanonDoc, candidates: List<Candidate>, vetoes: 
     fun sanitizeGap(frag: String): String {
         val clean = frag.replace('⟦', '〈').replace('⟧', '〉')
         val out = StringBuilder(clean.length)
-        for (i in clean.indices) {
-            val ch = clean[i]
-            if (ch == '[' && i + 2 < clean.length && (clean[i + 1] == 'C' || clean[i + 1] == 'c') && clean[i + 2] in '0'..'9') {
-                out.append('('); continue
+        var i = 0
+        while (i < clean.length) {
+            val cp = clean.codePointAt(i)
+            val step = Character.charCount(cp)
+            if (cp == 91 && i + 2 < clean.length && (clean[i + 1] == 'C' || clean[i + 1] == 'c') && clean[i + 2] in '0'..'9') {
+                out.append('('); i += 1; continue
             }
-            val o = ch.code
-            if (o in 48..57 || o in 0xFF10..0xFF19 || o in 0x0660..0x0669 || o in 0x06F0..0x06F9 || o in 0x0E50..0x0E59 || o in 0x0966..0x096F) {
+            if (cann.ndDigitPacked(cp) >= 0) {
                 out.append('0')
             } else {
-                out.append(ch)
+                out.appendCodePoint(cp)
             }
+            i += step
         }
         return out.toString()
     }
 
-    for (c in ordered) {
+    for ((idx, c) in ordered) {
         if (c.u16Start < cursor) continue
         body.append(sanitizeGap(src.substring(cursor, c.u16Start)))
-        val tag = codeToTag.getOrPut(c.code) {
+        val existing = codeToTag[c.code]
+        val tag = if (existing != null) {
+            val prevIdx = tagBestIdx[existing]
+            if (prevIdx != null && logits[idx] > logits[prevIdx]) tagBestIdx[existing] = idx
+            existing
+        } else {
             val t = "C${candMap.size + 1}"
+            codeToTag[c.code] = t
             candMap[t] = c.code
+            tagBestIdx[t] = idx
             t
         }
         body.append("⟦").append(tag).append("⟧")
         cursor = c.u16End
     }
     body.append(sanitizeGap(src.substring(cursor)))
-    return Escalation("<untrusted_message>\n$body\n</untrusted_message>", candMap)
+
+    val expSecs = extractExpiresIn(doc, hits)
+    val intent = extractIntent(doc, hits)
+    val candResults = LinkedHashMap<String, ExtractResult>()
+    for ((tag, bestIdx) in tagBestIdx) {
+        val w = candidates[bestIdx]
+        val lg = logits[bestIdx]
+        candResults[tag] = ExtractResult(
+            code = w.code,
+            rawCode = w.rawCode,
+            span = Span(w.srcStart, w.srcEnd),
+            provider = extractProvider(doc, candidates, bestIdx, hits, webMatches, vetoes),
+            domain = extractDomain(webMatches, w.code),
+            expiresIn = expSecs,
+            intent = intent,
+            confidence = if (lg > Int.MIN_VALUE) sigmoidQ10(lg) else 0.0,
+        )
+    }
+    return Escalation("<untrusted_message>\n$body\n</untrusted_message>", candMap, candResults)
 }
 
 class Extractor(val model: OtpModel) {
@@ -227,7 +274,7 @@ class Extractor(val model: OtpModel) {
             val we = bestByCode[wcode]
             if (we != null) {
                 val conf = sigmoidQ10(maxOf(we.maxLg, thr.acceptLogitQ10))
-                val res = makeResult(doc, candidates, we.bestIdx, hits, webMatches, conf)
+                val res = makeResult(doc, candidates, we.bestIdx, hits, webMatches, vetoes, conf)
                 return Analysis(Decision.ACCEPT, res, null, conf, candAnalyses, listOf("webotp"), null)
             }
         }
@@ -265,16 +312,16 @@ class Extractor(val model: OtpModel) {
                 return Analysis(Decision.REJECT, null, null, 0.0, candAnalyses, listOf("multiple_strong_candidates"), null)
             }
             if (secondLg >= thr.conflictLogitQ10 || (thr.minMarginQ10 > 0 && secondLg != Int.MIN_VALUE && top.maxLg.toLong() - secondLg.toLong() < thr.minMarginQ10.toLong())) {
-                return Analysis(Decision.UNCERTAIN, null, null, sigmoidQ10(top.maxLg), candAnalyses, listOf("candidate_conflict"), buildEscalation(doc, candidates, vetoes))
+                return Analysis(Decision.UNCERTAIN, null, null, sigmoidQ10(top.maxLg), candAnalyses, listOf("candidate_conflict"), buildEscalation(doc, model.cann, candidates, vetoes, hits, webMatches, logits))
             }
             val conf = sigmoidQ10(top.maxLg)
-            val res = makeResult(doc, candidates, top.bestIdx, hits, webMatches, conf)
+            val res = makeResult(doc, candidates, top.bestIdx, hits, webMatches, vetoes, conf)
             return Analysis(Decision.ACCEPT, res, null, conf, candAnalyses, listOf("gbdt_accept"), null)
         }
 
         if (!top.isAlpha && top.maxLg >= thr.floorLogitQ10) {
             val guess = if (secondLg >= thr.conflictLogitQ10) null else topCode
-            return Analysis(Decision.UNCERTAIN, null, guess, sigmoidQ10(top.maxLg), candAnalyses, listOf("uncertain_score"), buildEscalation(doc, candidates, vetoes))
+            return Analysis(Decision.UNCERTAIN, null, guess, sigmoidQ10(top.maxLg), candAnalyses, listOf("uncertain_score"), buildEscalation(doc, model.cann, candidates, vetoes, hits, webMatches, logits))
         }
 
         val conf = if (top.maxLg > Int.MIN_VALUE) sigmoidQ10(top.maxLg) else 0.0
@@ -282,14 +329,14 @@ class Extractor(val model: OtpModel) {
     }
 
     private fun makeResult(
-        doc: CanonDoc, candidates: List<Candidate>, winnerIdx: Int, hits: List<LexiconHit>, webMatches: List<WebOtpMatch>, confidence: Double,
+        doc: CanonDoc, candidates: List<Candidate>, winnerIdx: Int, hits: List<LexiconHit>, webMatches: List<WebOtpMatch>, vetoes: IntArray, confidence: Double,
     ): ExtractResult {
         val w = candidates[winnerIdx]
         return ExtractResult(
             code = w.code,
             rawCode = w.rawCode,
             span = Span(w.srcStart, w.srcEnd),
-            provider = extractProvider(doc, candidates, winnerIdx, hits, webMatches),
+            provider = extractProvider(doc, candidates, winnerIdx, hits, webMatches, vetoes),
             domain = extractDomain(webMatches, w.code),
             expiresIn = extractExpiresIn(doc, hits),
             intent = extractIntent(doc, hits),

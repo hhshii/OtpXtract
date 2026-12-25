@@ -23,7 +23,7 @@ enum CodeDropAdapter {
     }
 
     static func recognize(_ raw: String, acceptsBareCode: Bool = false) -> Recognition {
-        let a = OTPX.analyze(raw, options: Options(allowBareCode: acceptsBareCode))
+        let a = OTPX.analyze(raw, options: Options(allowBareCode: acceptsBareCode, alphanumeric: false))
         switch a.decision {
         case .accept:
             guard let r = a.result else { return .rejected }

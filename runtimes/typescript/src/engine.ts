@@ -13,6 +13,7 @@ import {
   CC_DIGIT,
   CC_LETTER_CONT,
   CC_OTHER_LETTER,
+  CannTables,
   OtpModel,
   decodeBase64,
   decompressLzss,
@@ -69,7 +70,9 @@ export interface CandidateAnalysis {
 export interface Escalation {
   readonly maskedText: string;
   readonly candidateMap: Readonly<Record<string, string>>;
+  readonly candidateResults: Readonly<Record<string, ExtractResult>>;
   resolve(answerLabel: string): string | null;
+  resolveResult(answerLabel: string): ExtractResult | null;
 }
 
 export interface Analysis {
@@ -80,6 +83,7 @@ export interface Analysis {
   readonly candidates: CandidateAnalysis[];
   readonly reasons: string[];
   escalation(): Escalation | null;
+  metadata(forCode: string): ExtractResult | null;
 }
 
 function looksLikeHtml(text: string): boolean {
@@ -87,9 +91,17 @@ function looksLikeHtml(text: string): boolean {
   return low.includes("<html") || low.includes("<body") || low.includes("<div") || low.includes("<table") || low.includes("<p>") || low.includes("<!doctype html");
 }
 
-function buildEscalation(doc: CanonDoc, candidates: Candidate[], vetoes: Int32Array): Escalation | null {
-  const eligible: Candidate[] = [];
-  for (let i = 0; i < candidates.length; i++) if (vetoes[i] === 0) eligible.push(candidates[i]);
+function buildEscalation(
+  doc: CanonDoc,
+  cann: CannTables,
+  candidates: Candidate[],
+  vetoes: Int32Array,
+  hits: LexiconHit[],
+  webMatches: WebOtpMatch[],
+  logits: Int32Array,
+): Escalation | null {
+  const eligible: Array<{ idx: number; c: Candidate }> = [];
+  for (let i = 0; i < candidates.length; i++) if (vetoes[i] === 0) eligible.push({ idx: i, c: candidates[i] });
   if (eligible.length === 0 || eligible.length > 8) return null;
 
   let hasLetter = false;
@@ -100,34 +112,33 @@ function buildEscalation(doc: CanonDoc, candidates: Candidate[], vetoes: Int32Ar
   if (!hasLetter) return null;
 
   const src = doc.sourceText;
-  const ordered = eligible.slice().sort((a, b) => a.u16Start - b.u16Start);
+  const ordered = eligible.slice().sort((a, b) => a.c.u16Start - b.c.u16Start);
   const candMap: Record<string, string> = {};
   const codeToTag = new Map<string, string>();
+  const tagBestIdx = new Map<string, number>();
   let maskedBody = "";
   let cursor = 0;
 
   const sanitizeGap = (frag: string): string => {
     const clean = frag.replace(/⟦/g, "〈").replace(/⟧/g, "〉");
     let out = "";
-    for (let i = 0; i < clean.length; i++) {
-      const ch = clean[i];
-      if (ch === "[" && i + 2 < clean.length && (clean[i + 1] === "C" || clean[i + 1] === "c") && clean[i + 2] >= "0" && clean[i + 2] <= "9") {
-        out += "("; continue;
+    for (let i = 0; i < clean.length; ) {
+      const cp = clean.codePointAt(i)!;
+      const step = cp > 0xffff ? 2 : 1;
+      if (cp === 91 && i + 2 < clean.length && (clean[i + 1] === "C" || clean[i + 1] === "c") && clean[i + 2] >= "0" && clean[i + 2] <= "9") {
+        out += "("; i += 1; continue;
       }
-      const o = clean.charCodeAt(i);
-      if (
-        (o >= 48 && o <= 57) || (o >= 0xff10 && o <= 0xff19) || (o >= 0x0660 && o <= 0x0669) ||
-        (o >= 0x06f0 && o <= 0x06f9) || (o >= 0x0e50 && o <= 0x0e59) || (o >= 0x0966 && o <= 0x096f)
-      ) {
+      if (cann.ndDigitPacked(cp) >= 0) {
         out += "0";
       } else {
-        out += ch;
+        out += clean.slice(i, i + step);
       }
+      i += step;
     }
     return out;
   };
 
-  for (const c of ordered) {
+  for (const { idx, c } of ordered) {
     if (c.u16Start < cursor) continue;
     maskedBody += sanitizeGap(src.slice(cursor, c.u16Start));
     let tag = codeToTag.get(c.code);
@@ -135,19 +146,46 @@ function buildEscalation(doc: CanonDoc, candidates: Candidate[], vetoes: Int32Ar
       tag = `C${Object.keys(candMap).length + 1}`;
       codeToTag.set(c.code, tag);
       candMap[tag] = c.code;
+      tagBestIdx.set(tag, idx);
+    } else if (logits[idx] > logits[tagBestIdx.get(tag)!]) {
+      tagBestIdx.set(tag, idx);
     }
     maskedBody += `⟦${tag}⟧`;
     cursor = c.u16End;
   }
   maskedBody += sanitizeGap(src.slice(cursor));
 
+  const expSecs = extractExpiresIn(doc, hits);
+  const intent = extractIntent(doc, hits);
+  const candResults: Record<string, ExtractResult> = {};
+  for (const [tag, bestIdx] of tagBestIdx.entries()) {
+    const w = candidates[bestIdx];
+    const lg = logits[bestIdx];
+    candResults[tag] = {
+      code: w.code,
+      rawCode: w.rawCode,
+      span: { start: w.srcStart, end: w.srcEnd },
+      provider: extractProvider(doc, candidates, bestIdx, hits, webMatches, vetoes),
+      domain: extractDomain(webMatches, w.code),
+      expiresIn: expSecs,
+      intent,
+      confidence: lg > INT32_MIN ? sigmoidQ10(lg) : 0,
+    };
+  }
+
   const maskedText = `<untrusted_message>\n${maskedBody}\n</untrusted_message>`;
+  const normalizeKey = (label: string): string => label.trim().replace(/^[⟦\[]+|[⟧\]]+$/g, "").toUpperCase();
   return {
     maskedText,
     candidateMap: candMap,
+    candidateResults: candResults,
     resolve(answerLabel: string): string | null {
-      const key = answerLabel.trim().replace(/^[⟦\[]+|[⟧\]]+$/g, "").toUpperCase();
+      const key = normalizeKey(answerLabel);
       return Object.prototype.hasOwnProperty.call(candMap, key) ? candMap[key] : null;
+    },
+    resolveResult(answerLabel: string): ExtractResult | null {
+      const key = normalizeKey(answerLabel);
+      return Object.prototype.hasOwnProperty.call(candResults, key) ? candResults[key] : null;
     },
   };
 }
@@ -294,7 +332,7 @@ export class Extractor {
       const we = bestByCode.get(wcode);
       if (we) {
         const conf = sigmoidQ10(Math.max(we.maxLg, thr.acceptLogitQ10));
-        const res = this.makeResult(doc, candidates, we.bestIdx, hits, webMatches, conf);
+        const res = this.makeResult(doc, candidates, we.bestIdx, hits, webMatches, vetoes, conf);
         return this.makeAnalysis("accept", res, null, conf, candAnalyses, ["webotp"], null);
       }
     }
@@ -326,30 +364,30 @@ export class Extractor {
         return this.makeAnalysis("reject", null, null, 0, candAnalyses, ["multiple_strong_candidates"], null);
       }
       if (secondLg >= thr.conflictLogitQ10 || (thr.minMarginQ10 > 0 && secondLg !== INT32_MIN && top.maxLg - secondLg < thr.minMarginQ10)) {
-        return this.makeAnalysis("uncertain", null, null, sigmoidQ10(top.maxLg), candAnalyses, ["candidate_conflict"], buildEscalation(doc, candidates, vetoes));
+        return this.makeAnalysis("uncertain", null, null, sigmoidQ10(top.maxLg), candAnalyses, ["candidate_conflict"], buildEscalation(doc, this.model.cann, candidates, vetoes, hits, webMatches, logits));
       }
       const conf = sigmoidQ10(top.maxLg);
-      const res = this.makeResult(doc, candidates, top.bestIdx, hits, webMatches, conf);
+      const res = this.makeResult(doc, candidates, top.bestIdx, hits, webMatches, vetoes, conf);
       return this.makeAnalysis("accept", res, null, conf, candAnalyses, ["gbdt_accept"], null);
     }
 
     if (!top.isAlpha && top.maxLg >= thr.floorLogitQ10) {
       const guess = secondLg >= thr.conflictLogitQ10 ? null : topCode;
-      return this.makeAnalysis("uncertain", null, guess, sigmoidQ10(top.maxLg), candAnalyses, ["uncertain_score"], buildEscalation(doc, candidates, vetoes));
+      return this.makeAnalysis("uncertain", null, guess, sigmoidQ10(top.maxLg), candAnalyses, ["uncertain_score"], buildEscalation(doc, this.model.cann, candidates, vetoes, hits, webMatches, logits));
     }
 
     return this.makeAnalysis("reject", null, null, top.maxLg > INT32_MIN ? sigmoidQ10(top.maxLg) : 0, candAnalyses, ["below_threshold"], null);
   }
 
   private makeResult(
-    doc: CanonDoc, candidates: Candidate[], winnerIdx: number, hits: LexiconHit[], webMatches: WebOtpMatch[], confidence: number,
+    doc: CanonDoc, candidates: Candidate[], winnerIdx: number, hits: LexiconHit[], webMatches: WebOtpMatch[], vetoes: Int32Array, confidence: number,
   ): ExtractResult {
     const w = candidates[winnerIdx];
     return {
       code: w.code,
       rawCode: w.rawCode,
       span: { start: w.srcStart, end: w.srcEnd },
-      provider: extractProvider(doc, candidates, winnerIdx, hits, webMatches),
+      provider: extractProvider(doc, candidates, winnerIdx, hits, webMatches, vetoes),
       domain: extractDomain(webMatches, w.code),
       expiresIn: extractExpiresIn(doc, hits),
       intent: extractIntent(doc, hits),
@@ -374,6 +412,15 @@ export class Extractor {
       candidates,
       reasons,
       escalation: () => esc,
+      metadata: (forCode: string): ExtractResult | null => {
+        if (result !== null && result.code === forCode) return result;
+        if (esc !== null) {
+          for (const v of Object.values(esc.candidateResults)) {
+            if (v.code === forCode) return v;
+          }
+        }
+        return null;
+      },
     };
   }
 

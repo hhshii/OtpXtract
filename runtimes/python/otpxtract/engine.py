@@ -32,6 +32,7 @@ from .model import (
     CC_DIGIT,
     CC_LETTER_CONT,
     CC_OTHER_LETTER,
+    CannTables,
     OtpModel,
     load_model,
 )
@@ -98,10 +99,15 @@ class CandidateAnalysis:
 class Escalation:
     masked_text: str
     candidate_map: Dict[str, str]
+    candidate_results: Dict[str, ExtractResult]
 
     def resolve(self, answer_label: str) -> Optional[str]:
         key = answer_label.strip().strip("⟦⟧[]").upper()
         return self.candidate_map.get(key)
+
+    def resolve_result(self, answer_label: str) -> Optional[ExtractResult]:
+        key = answer_label.strip().strip("⟦⟧[]").upper()
+        return self.candidate_results.get(key)
 
 
 @dataclass(frozen=True)
@@ -117,16 +123,33 @@ class Analysis:
     def escalation(self) -> Optional[Escalation]:
         return self._escalation
 
+    def metadata(self, code: str) -> Optional[ExtractResult]:
+        if self.result is not None and self.result.code == code:
+            return self.result
+        if self._escalation is not None:
+            for res in self._escalation.candidate_results.values():
+                if res.code == code:
+                    return res
+        return None
+
 
 def _looks_like_html(text: str) -> bool:
     low = text[:512].lower()
     return ("<html" in low or "<body" in low or "<div" in low or "<table" in low or "<p>" in low or "<!doctype html" in low)
 
 
-def _build_escalation(doc: CanonDoc, candidates: List[Candidate], vetoes: List[int]) -> Optional[Escalation]:
-    """Build safe LLM escalation payload: escape literal placeholders, mask candidates as ⟦C1⟧..⟦Cn⟧, zero all other digits."""
-    eligible = [c for c, v in zip(candidates, vetoes) if v == 0]
-    if not eligible or len(eligible) > 8:
+def _build_escalation(
+    doc: CanonDoc,
+    cann: CannTables,
+    candidates: List[Candidate],
+    vetoes: List[int],
+    hits: List[LexiconHit],
+    web_matches: List[WebOtpMatch],
+    logits: List[int],
+) -> Optional[Escalation]:
+    """Build safe LLM escalation payload: escape literal placeholders, mask candidates as ⟦C1⟧..⟦Cn⟧, zero all Nd digits."""
+    eligible_pairs = [(idx, c) for idx, (c, v) in enumerate(zip(candidates, vetoes)) if v == 0]
+    if not eligible_pairs or len(eligible_pairs) > 8:
         return None
     # Require at least one letter in the message (reject pure-digit/symbol noise)
     has_letter = any(
@@ -137,16 +160,17 @@ def _build_escalation(doc: CanonDoc, candidates: List[Candidate], vetoes: List[i
 
     src = doc.source_text
     # Deduplicate by span in source order
-    ordered = sorted(eligible, key=lambda c: c.src_start)
+    ordered = sorted(eligible_pairs, key=lambda pair: pair[1].src_start)
     cand_map: Dict[str, str] = {}
     code_to_tag: Dict[str, str] = {}
+    tag_best_idx: Dict[str, int] = {}
     pieces: List[str] = []
     cursor = 0
 
     def _sanitize_gap(frag: str) -> str:
         # Escape any literal ⟦C..⟧ or [C..] to avoid placeholder collision
         frag = frag.replace("⟦", "〈").replace("⟧", "〉")
-        # Escape [C<digits>]
+        # Escape [C<digits>] and zero out ALL Unicode Nd decimal digits via CannTables.nd_digit
         out: List[str] = []
         i = 0
         nf = len(frag)
@@ -156,16 +180,14 @@ def _build_escalation(doc: CanonDoc, candidates: List[Candidate], vetoes: List[i
                 out.append("(")
                 i += 1
                 continue
-            # Zero out all standalone ASCII digits & non-ASCII decimal digits in gap
-            o = ord(ch)
-            if 48 <= o <= 57 or 0xFF10 <= o <= 0xFF19 or 0x0660 <= o <= 0x0669 or 0x06F0 <= o <= 0x06F9 or 0x0E50 <= o <= 0x0E59 or 0x0966 <= o <= 0x096F:
+            if cann.nd_digit(ord(ch))[0] >= 0:
                 out.append("0")
             else:
                 out.append(ch)
             i += 1
         return "".join(out)
 
-    for c in ordered:
+    for idx, c in ordered:
         if c.src_start < cursor:
             continue
         pieces.append(_sanitize_gap(src[cursor : c.src_start]))
@@ -174,12 +196,32 @@ def _build_escalation(doc: CanonDoc, candidates: List[Candidate], vetoes: List[i
             tag = f"C{len(cand_map) + 1}"
             code_to_tag[c.code] = tag
             cand_map[tag] = c.code
+            tag_best_idx[tag] = idx
+        elif logits[idx] > logits[tag_best_idx[tag]]:
+            tag_best_idx[tag] = idx
         pieces.append(f"⟦{tag}⟧")
         cursor = c.src_end
     pieces.append(_sanitize_gap(src[cursor:]))
 
+    exp_secs = extract_expires_in(doc, hits)
+    intent = extract_intent(doc, hits)
+    cand_results: Dict[str, ExtractResult] = {}
+    for tag, best_idx in tag_best_idx.items():
+        w = candidates[best_idx]
+        lg = logits[best_idx]
+        cand_results[tag] = ExtractResult(
+            code=w.code,
+            raw_code=w.raw_code,
+            span=Span(w.src_start, w.src_end),
+            provider=extract_provider(doc, candidates, best_idx, hits, web_matches, vetoes),
+            domain=extract_domain(web_matches, w.code),
+            expires_in=exp_secs,
+            intent=intent,
+            confidence=_sigmoid_q10(lg) if lg > INT32_MIN else 0.0,
+        )
+
     masked = "<untrusted_message>\n" + "".join(pieces) + "\n</untrusted_message>"
-    return Escalation(masked_text=masked, candidate_map=cand_map)
+    return Escalation(masked_text=masked, candidate_map=cand_map, candidate_results=cand_results)
 
 
 class Extractor:
@@ -313,7 +355,7 @@ class Extractor:
             if wcode in best_by_code:
                 w_lg, w_idx, _, _, _ = best_by_code[wcode]
                 conf = _sigmoid_q10(max(w_lg, thr.accept_logit_q10))
-                res = self._make_result(doc, candidates, w_idx, hits, web_matches, conf)
+                res = self._make_result(doc, candidates, w_idx, hits, web_matches, vetoes, conf)
                 return Analysis("accept", res, None, conf, tuple(cand_analyses), ("webotp",), None)
 
         # Rank unique codes by logit descending
@@ -369,14 +411,14 @@ class Extractor:
             if second_lg >= thr.accept_logit_q10 or (len(ranked) > 1 and top_lg == second_lg):
                 return Analysis("reject", None, None, 0.0, tuple(cand_analyses), ("multiple_strong_candidates",), None)
             if second_lg >= thr.conflict_logit_q10 or (thr.min_margin_q10 > 0 and second_lg != INT32_MIN and top_lg - second_lg < thr.min_margin_q10):
-                esc = _build_escalation(doc, candidates, vetoes)
+                esc = _build_escalation(doc, self.model.cann, candidates, vetoes, hits, web_matches, logits)
                 return Analysis("uncertain", None, None, _sigmoid_q10(top_lg), tuple(cand_analyses), ("candidate_conflict",), esc)
             conf = _sigmoid_q10(top_lg)
-            res = self._make_result(doc, candidates, top_idx, hits, web_matches, conf)
+            res = self._make_result(doc, candidates, top_idx, hits, web_matches, vetoes, conf)
             return Analysis("accept", res, None, conf, tuple(cand_analyses), ("gbdt_accept",), None)
 
         if not top_alpha and top_lg >= thr.floor_logit_q10:
-            esc = _build_escalation(doc, candidates, vetoes)
+            esc = _build_escalation(doc, self.model.cann, candidates, vetoes, hits, web_matches, logits)
             guess = None if second_lg >= thr.conflict_logit_q10 else top_code
             return Analysis("uncertain", None, guess, _sigmoid_q10(top_lg), tuple(cand_analyses), ("uncertain_score",), esc)
 
@@ -389,6 +431,7 @@ class Extractor:
         winner_idx: int,
         hits: List[LexiconHit],
         web_matches: List[WebOtpMatch],
+        vetoes: List[int],
         confidence: float,
     ) -> ExtractResult:
         winner = candidates[winner_idx]
@@ -396,7 +439,7 @@ class Extractor:
             code=winner.code,
             raw_code=winner.raw_code,
             span=Span(winner.src_start, winner.src_end),
-            provider=extract_provider(doc, candidates, winner_idx, hits, web_matches),
+            provider=extract_provider(doc, candidates, winner_idx, hits, web_matches, vetoes),
             domain=extract_domain(web_matches, winner.code),
             expires_in=extract_expires_in(doc, hits),
             intent=extract_intent(doc, hits),

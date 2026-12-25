@@ -28,7 +28,7 @@ private val PROVIDER_STOP_WORDS = setOf(
     "e", "seu", "do", "da", "o",
     "il", "tuo", "suo", "di", "per",
     "ваш", "твои", "твой", "код", "для", "от", "twoj", "twój", "uw", "je", "anda", "kode",
-    "please", "here", "never", "not", "share", "valid", "expires", "sent", "requested", "following",
+    "please", "here", "never", "not", "share", "valid", "expires", "sent", "requested", "following", "don't", "dont",
     "vas", "váš", "din", "ditt", "dit", "jouw", "ihre", "sizin", "vérification", "verificacion",
     "请勿向任何人透露", "请勿向任何人透露您", "向任何人透露", "透露您", "透露",
     "pickup", "delivery", "reservation", "collection", "postal", "discount", "promo", "zip", "coupon",
@@ -81,6 +81,26 @@ private val WRITTEN_NUMBERS = mapOf(
     "六" to 6, "七" to 7, "八" to 8, "九" to 9, "十" to 10, "十五" to 15, "二十" to 20, "三十" to 30,
     "one" to 1, "two" to 2, "three" to 3, "five" to 5, "ten" to 10, "fifteen" to 15, "thirty" to 30,
 )
+
+private val END_BRACKET_PAIRS = listOf(
+    "【" to "】", "［" to "］", "〖" to "〗", "[" to "]", "『" to "』", "「" to "」",
+)
+private const val END_BRACKET_TRIM = " \t\r\n\u00A0\u3000。.!！?？"
+private val COOLDOWN_CUES = listOf(
+    "重复获取", "重新获取", "再次获取", "重新发送", "再次发送", "重发", "请勿重复", "勿重复",
+    "重複獲取", "重新獲取", "再次獲取", "重新發送", "再次發送", "重發", "請勿重複", "勿重複",
+    "稍后再试", "后再试", "重试", "频繁", "稍後再試", "後再試", "重試", "頻繁",
+    "resend", "retry", "try again", "request another", "request a new", "send again",
+    "再送信", "再取得", "재전송", "재발송", "다시 요청",
+)
+
+private fun isBareLatinBrandToken(tok: String, tl: String): Boolean {
+    if (tok.isEmpty()) return false
+    for (ch in tok) if (ch.code >= 0x0250) return false
+    val c0 = tok[0].code
+    if (c0 in 65..90 || (c0 in 0x00C0..0x00DE && c0 != 0x00D7)) return true
+    return tl in KNOWN_LOWER_CASING
+}
 
 private fun foldFullwidthStr(s: String): String {
     val sb = StringBuilder(s.length)
@@ -186,12 +206,14 @@ private fun extractFromBrackets(section: String, winningCode: String?): String? 
             }
         }
     }
-    val sTrim = section.trimEnd()
-    for ((op, cl) in listOf("【" to "】", "［" to "］")) {
+    var trimEnd = section.length
+    while (trimEnd > 0 && section[trimEnd - 1] in END_BRACKET_TRIM) trimEnd--
+    val sTrim = section.substring(0, trimEnd)
+    for ((op, cl) in END_BRACKET_PAIRS) {
         if (sTrim.endsWith(cl)) {
             val st = sTrim.lastIndexOf(op)
             if (st >= 0 && sTrim.length - st <= 32) {
-                val cleaned = cleanProviderCandidate(sTrim.substring(st + 1, sTrim.length - 1), winningCode)
+                val cleaned = cleanProviderCandidate(sTrim.substring(st + op.length, sTrim.length - cl.length), winningCode)
                 if (cleaned != null) return cleaned
             }
         }
@@ -199,7 +221,7 @@ private fun extractFromBrackets(section: String, winningCode: String?): String? 
     return null
 }
 
-private fun selectSection(doc: CanonDoc, candidates: List<Candidate>, winnerIdx: Int): Pair<Int, Int> {
+private fun selectSection(doc: CanonDoc, candidates: List<Candidate>, winnerIdx: Int, vetoes: IntArray? = null): Pair<Int, Int> {
     val n = doc.cps.size
     if (candidates.size <= 1) return 0 to n
     val wCand = candidates[winnerIdx]
@@ -207,18 +229,20 @@ private fun selectSection(doc: CanonDoc, candidates: List<Candidate>, winnerIdx:
     var start = 0; var end = n
     if (winnerIdx > 0) {
         val prevEnd = candidates[winnerIdx - 1].endCp
+        val prevVetoed = vetoes != null && vetoes[winnerIdx - 1] != 0
         for (k in prevEnd until wCand.startCp) {
             val c = doc.cps[k]
-            if (doc.classes[k] == ModelConstants.CC_NEWLINE || (!hasNl && (c == 0x3002 || c == 33 || c == 63 || c == 59 || c == 46))) {
+            if (doc.classes[k] == ModelConstants.CC_NEWLINE || (!hasNl && !prevVetoed && (c == 0x3002 || c == 33 || c == 63 || c == 59 || c == 46))) {
                 start = k + 1; break
             }
         }
     }
     if (winnerIdx + 1 < candidates.size) {
         val nextStart = candidates[winnerIdx + 1].startCp
+        val nextVetoed = vetoes != null && vetoes[winnerIdx + 1] != 0
         for (k in nextStart - 1 downTo wCand.endCp) {
             val c = doc.cps[k]
-            if (doc.classes[k] == ModelConstants.CC_NEWLINE || (!hasNl && (c == 0x3002 || c == 33 || c == 63 || c == 59 || c == 46))) {
+            if (doc.classes[k] == ModelConstants.CC_NEWLINE || (!hasNl && !nextVetoed && (c == 0x3002 || c == 33 || c == 63 || c == 59 || c == 46))) {
                 end = k; break
             }
         }
@@ -232,11 +256,11 @@ internal fun extractDomain(webMatches: List<WebOtpMatch>, winningCode: String): 
 }
 
 internal fun extractProvider(
-    doc: CanonDoc, candidates: List<Candidate>, winnerIdx: Int, hits: List<LexiconHit>, webMatches: List<WebOtpMatch>,
+    doc: CanonDoc, candidates: List<Candidate>, winnerIdx: Int, hits: List<LexiconHit>, webMatches: List<WebOtpMatch>, vetoes: IntArray? = null,
 ): String? {
     if (doc.cps.isEmpty()) return null
     val winner = candidates[winnerIdx]
-    var (secS, secE) = selectSection(doc, candidates, winnerIdx)
+    var (secS, secE) = selectSection(doc, candidates, winnerIdx, vetoes)
     if (secS >= secE) { secS = 0; secE = doc.cps.size }
 
     val srcU16S = doc.u16Start[secS]
@@ -271,25 +295,37 @@ internal fun extractProvider(
         "for logging in to ", "for signing in to ", "for login to ", "for sign in to ",
         "to log in to ", "to sign in to ", "to log into ", "to verify your ",
         "for your ", "for ", "from ", "of ", "pour ", "para ", "per ", "fur ", "für ",
-        "do ", "da ", "di ", "de ", "dla ", "для ", "от ", "cua ", "của ", "untuk ", "من ",
+        "do ", "da ", "di ", "de ", "dla ", "для ", "от ", "cua ", "của ", "untuk ",
+        "الخاص بك من ", "الخاصة بك من ", "من ",
     )
     val copulaStop = setOf("is", "was", "are", "est", "ist", "es", "e", "è", "é", "to", "la", "là", "adalah", "هو", "है")
 
-    fun brandAfter(u16Offset: Int): String? {
+    fun brandAfter(u16Offset: Int, allowBare: Boolean): String? {
         var frag = doc.sourceText.substring(u16Offset, minOf(srcU16E, u16Offset + 48))
         for (sc in "\n。，,;；!！?？:") {
             val idxS = frag.indexOf(sc)
             if (idxS >= 0) frag = frag.substring(0, idxS)
         }
+        val hasLeadingWs = frag.isNotEmpty() && (frag[0] == ' ' || frag[0] == '\t' || frag[0] == '\u00A0')
         val fragTrim = frag.trimStart()
         val fragL = simpleLower(fragTrim)
-        val mp = prepWords.firstOrNull { fragL.startsWith(it) } ?: return null
-        val rest = fragTrim.substring(mp.length).trim()
+        val mp = prepWords.firstOrNull { fragL.startsWith(it) }
+        val rest: String
+        var isBare = false
+        if (mp != null) {
+            rest = fragTrim.substring(mp.length).trim()
+        } else if (allowBare && hasLeadingWs) {
+            rest = fragTrim.trim()
+            isBare = true
+        } else {
+            return null
+        }
         val tokens = splitWS(rest)
         val picked = ArrayList<String>()
         for (ti in 0 until minOf(4, tokens.size)) {
             val tok = tokens[ti]
             val tokTrim = tok.trimEnd('.', ',')
+            if (tokTrim.isEmpty()) break
             val tl = simpleLower(tokTrim)
             if (tl in copulaStop) break
             var hasD = false; var hasL = false
@@ -300,14 +336,15 @@ internal fun extractProvider(
             if (tl in PROVIDER_STOP_WORDS && picked.isNotEmpty()) break
             if (tl in setOf("of", "and", "&", "de", "du") && picked.isNotEmpty()) { picked.add(tok); continue }
             if (tl in PROVIDER_STOP_WORDS && picked.isEmpty()) break
+            if (isBare && !isBareLatinBrandToken(tokTrim, tl)) break
             picked.add(tokTrim)
         }
         if (picked.isNotEmpty()) return cleanProviderCandidate(picked.joinToString(" "), winner.code)
         return null
     }
 
-    for (lh in labelHits) brandAfter(doc.u16End[lh.endCp - 1])?.let { return it }
-    brandAfter(winner.u16End)?.let { return it }
+    for (lh in labelHits) brandAfter(doc.u16End[lh.endCp - 1], true)?.let { return it }
+    brandAfter(winner.u16End, false)?.let { return it }
 
     val leftSeps = "\n。，,、:：;；（(【[】]）)"
     val leftPrefs = listOf("为您的", "為您的", "是您的", "您的", "你的", "为", "為", "是", "正在登录", "正在登入", "欢迎登录", "はあなたの", "あなたの")
@@ -336,6 +373,18 @@ internal fun extractProvider(
             changed = false
             for (suf in leftSufs) if (leftFrag.endsWith(suf) && leftFrag.length > suf.length) {
                 leftFrag = leftFrag.substring(0, leftFrag.length - suf.length).trim(); changed = true
+            }
+        }
+        changed = true
+        while (changed) {
+            changed = false
+            val lfLow = simpleLower(leftFrag)
+            for (f in TRAILING_FILLERS) {
+                if (lfLow.endsWith(f) && leftFrag.length > f.length + 1) {
+                    leftFrag = leftFrag.substring(0, leftFrag.length - f.length).trim()
+                    changed = true
+                    break
+                }
             }
         }
         if (leftFrag.isEmpty()) continue
@@ -394,39 +443,90 @@ private fun sliceCanonStr(doc: CanonDoc, s: Int, e: Int): String {
     return sb.toString()
 }
 
+private fun isExpiryClauseBreak(doc: CanonDoc, pos: Int): Boolean {
+    val cc = doc.classes[pos]
+    if (cc == ModelConstants.CC_NEWLINE || cc == ModelConstants.CC_CLAUSE_HARD) return true
+    if (doc.cps[pos] == 46) {
+        if (pos + 1 >= doc.cps.size) return true
+        val nxt = doc.cps[pos + 1]
+        if (nxt == 32 || nxt == 0x0A || nxt == 41 || nxt == 93 || nxt == 34 || nxt == 39 || nxt == 0x3011 || nxt == 0x300D || nxt == 0x300F) return true
+    }
+    return false
+}
+
 internal fun extractExpiresIn(doc: CanonDoc, hits: List<LexiconHit>): Int? {
     val unitHits = hits.filter { it.catId == ModelConstants.CAT_UNIT_TIME }
     val expiryHits = hits.filter { it.catId == ModelConstants.CAT_EXPIRY }
     if (unitHits.isEmpty()) return null
+
+    val n = doc.cps.size
+    var bestTier = 99
+    var bestDist = 999999
+    var bestPos = 999999
+    var bestSecs: Int? = null
+
     for (uh in unitHits) {
         val unitStr = sliceCanonStr(doc, uh.startCp, uh.endCp)
         val mult = UNIT_SECONDS[unitStr] ?: continue
-        var nearExpiry = unitStr == "分内" || unitStr == "分內"
-        if (!nearExpiry) {
-            for (eh in expiryHits) if (kotlin.math.abs(eh.startCp - uh.startCp) <= 36) { nearExpiry = true; break }
+
+        var cStart = uh.startCp
+        while (cStart > 0 && !isExpiryClauseBreak(doc, cStart - 1)) cStart--
+        var cEnd = uh.endCp
+        while (cEnd < n && !isExpiryClauseBreak(doc, cEnd)) cEnd++
+        val clauseStr = sliceCanonStr(doc, cStart, cEnd)
+        if (COOLDOWN_CUES.any { it in clauseStr }) continue
+
+        var candTier = 99
+        var candDist = 999999
+        for (eh in expiryHits) {
+            val inClause = eh.startCp >= cStart && eh.endCp <= cEnd
+            val nonOverlap = eh.endCp <= uh.startCp || eh.startCp >= uh.endCp
+            if (inClause && nonOverlap) {
+                val d = if (eh.endCp <= uh.startCp) uh.startCp - eh.endCp else eh.startCp - uh.endCp
+                if (0 < candTier || (candTier == 0 && d < candDist)) { candTier = 0; candDist = d }
+            } else if (inClause) {
+                if (2 < candTier) { candTier = 2; candDist = 0 }
+            } else {
+                val ad = kotlin.math.abs(eh.startCp - uh.startCp)
+                if (ad <= 36 && (3 < candTier || (candTier == 3 && ad < candDist))) { candTier = 3; candDist = ad }
+            }
         }
-        if (!nearExpiry) continue
+        if ((unitStr == "分内" || unitStr == "分內") && 1 < candTier) { candTier = 1; candDist = 0 }
+        if (candTier >= 99) continue
+
         var p = uh.startCp
         while (p > 0 && doc.classes[p - 1] == ModelConstants.CC_SPACE) p--
         if (p <= 0) continue
-        if (mult == 3600 && doc.cps[p - 1] == 0x534A) return 1800
-        if (doc.classes[p - 1] == ModelConstants.CC_DIGIT) {
+        var secs: Int? = null
+        if (mult == 3600 && doc.cps[p - 1] == 0x534A) {
+            secs = 1800
+        } else if (doc.classes[p - 1] == ModelConstants.CC_DIGIT) {
             val dEnd = p; var dStart = dEnd
             while (dStart > 0 && doc.classes[dStart - 1] == ModelConstants.CC_DIGIT) dStart--
             if (dEnd - dStart in 1..4) {
                 val valN = sliceCanonStr(doc, dStart, dEnd).toIntOrNull()
-                if (valN != null) { val secs = valN * mult; if (secs in 10..86400) return secs }
+                if (valN != null) { val vSecs = valN * mult; if (vSecs in 10..86400) secs = vSecs }
             }
         }
-        for (wlen in intArrayOf(7, 6, 5, 4, 3, 2, 1)) {
-            val ws = p - wlen
-            if (ws >= 0) {
-                val wv = WRITTEN_NUMBERS[sliceCanonStr(doc, ws, p)]
-                if (wv != null) { val secs = wv * mult; if (secs in 10..86400) return secs }
+        if (secs == null) {
+            for (wlen in intArrayOf(7, 6, 5, 4, 3, 2, 1)) {
+                val ws = p - wlen
+                if (ws >= 0) {
+                    val wv = WRITTEN_NUMBERS[sliceCanonStr(doc, ws, p)]
+                    if (wv != null) { val vSecs = wv * mult; if (vSecs in 10..86400) { secs = vSecs; break } }
+                }
             }
+        }
+        if (secs == null) continue
+
+        if (candTier < bestTier ||
+            (candTier == bestTier && candDist < bestDist) ||
+            (candTier == bestTier && candDist == bestDist && uh.startCp < bestPos)
+        ) {
+            bestTier = candTier; bestDist = candDist; bestPos = uh.startCp; bestSecs = secs
         }
     }
-    return null
+    return bestSecs
 }
 
 internal fun extractIntent(doc: CanonDoc, hits: List<LexiconHit>): String? {

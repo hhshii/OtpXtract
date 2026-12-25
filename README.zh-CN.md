@@ -40,7 +40,7 @@ OtpXtract 通过单遍确定性管线在纯 CPU 上提取短信、通知与邮�
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/hhshii/OtpXtract.git", from: "0.0.1"),
+    .package(url: "https://github.com/hhshii/OtpXtract.git", from: "0.0.2"),
 ]
 ```
 

@@ -81,8 +81,9 @@ public struct CandidateAnalysis: Sendable, Equatable {
 public struct Escalation: Sendable, Equatable {
     public let maskedText: String
     public let candidateMap: [String: String]
+    public let candidateResults: [String: ExtractResult]
 
-    public func resolve(_ answerLabel: String) -> String? {
+    private func normalizedKey(_ answerLabel: String) -> String {
         let sc = Array(answerLabel.unicodeScalars)
         var a = 0, b = sc.count
         let stripSet: Set<UInt32> = [32, 9, 10, 13, 0x27E6, 0x27E7, 91, 93]
@@ -94,7 +95,15 @@ public struct Escalation: Sendable, Equatable {
             if v >= 97 && v <= 122 { upBytes.append(UInt8(v - 32)) }
             else if v < 128 { upBytes.append(UInt8(v)) }
         }
-        return candidateMap[String(decoding: upBytes, as: UTF8.self)]
+        return String(decoding: upBytes, as: UTF8.self)
+    }
+
+    public func resolve(_ answerLabel: String) -> String? {
+        candidateMap[normalizedKey(answerLabel)]
+    }
+
+    public func resolveResult(_ answerLabel: String) -> ExtractResult? {
+        candidateResults[normalizedKey(answerLabel)]
     }
 }
 
@@ -126,6 +135,14 @@ public struct Analysis: Sendable, Equatable {
     }
 
     public func escalation() -> Escalation? { _escalation }
+
+    public func metadata(forCode code: String) -> ExtractResult? {
+        if let r = result, r.code == code { return r }
+        if let esc = _escalation {
+            for r in esc.candidateResults.values where r.code == code { return r }
+        }
+        return nil
+    }
 }
 
 private func looksLikeHtml(_ text: String) -> Bool {
@@ -135,18 +152,27 @@ private func looksLikeHtml(_ text: String) -> Bool {
         asciiContains(prefix, "<p>") || asciiContains(prefix, "<!doctype html")
 }
 
-private func buildEscalation(_ doc: CanonDoc, _ candidates: [Candidate], _ vetoes: [UInt32]) -> Escalation? {
-    var eligible: [Candidate] = []
-    for i in 0..<candidates.count where vetoes[i] == 0 { eligible.append(candidates[i]) }
+private func buildEscalation(
+    _ doc: CanonDoc,
+    _ cann: CannTables,
+    _ candidates: [Candidate],
+    _ vetoes: [UInt32],
+    _ hits: [LexiconHit],
+    _ webMatches: [WebOtpMatch],
+    _ logits: [Int32]
+) -> Escalation? {
+    var eligible: [(Int, Candidate)] = []
+    for i in 0..<candidates.count where vetoes[i] == 0 { eligible.append((i, candidates[i])) }
     if eligible.isEmpty || eligible.count > 8 { return nil }
     let hasLetter = doc.classes.contains {
         $0 == ModelConstants.ccAsciiLetter || $0 == ModelConstants.ccOtherLetter || $0 == ModelConstants.ccLetterCont
     }
     if !hasLetter { return nil }
 
-    let ordered = eligible.sorted { $0.srcStart < $1.srcStart }
+    let ordered = eligible.sorted { $0.1.srcStart < $1.1.srcStart }
     var candMap: [String: String] = [:]
     var codeToTag: [String: String] = [:]
+    var tagBestIdx: [String: Int] = [:]
     var body = ""
     var cursor = 0
 
@@ -162,8 +188,7 @@ private func buildEscalation(_ doc: CanonDoc, _ candidates: [Candidate], _ vetoe
             if v == 91 && i + 2 < e && (sc[i + 1].value == 67 || sc[i + 1].value == 99) && sc[i + 2].value >= 48 && sc[i + 2].value <= 57 {
                 out.append(Unicode.Scalar(40)!); i += 1; continue
             }
-            if (v >= 48 && v <= 57) || (v >= 0xFF10 && v <= 0xFF19) || (v >= 0x0660 && v <= 0x0669) ||
-                (v >= 0x06F0 && v <= 0x06F9) || (v >= 0x0E50 && v <= 0x0E59) || (v >= 0x0966 && v <= 0x096F) {
+            if cann.ndDigit(v).0 >= 0 {
                 out.append(Unicode.Scalar(48)!)
             } else {
                 out.append(sc[i])
@@ -173,22 +198,48 @@ private func buildEscalation(_ doc: CanonDoc, _ candidates: [Candidate], _ vetoe
         return String(out)
     }
 
-    for c in ordered {
+    for (idx, c) in ordered {
         if c.srcStart < cursor { continue }
         body += sanitizeGap(cursor, c.srcStart)
         let tag: String
         if let existing = codeToTag[c.code] {
             tag = existing
+            if let prevIdx = tagBestIdx[existing], logits[idx] > logits[prevIdx] {
+                tagBestIdx[existing] = idx
+            }
         } else {
             tag = "C\(candMap.count + 1)"
             codeToTag[c.code] = tag
             candMap[tag] = c.code
+            tagBestIdx[tag] = idx
         }
         body += "\u{27E6}\(tag)\u{27E7}"
         cursor = c.srcEnd
     }
     body += sanitizeGap(cursor, doc.sourceScalars.count)
-    return Escalation(maskedText: "<untrusted_message>\n\(body)\n</untrusted_message>", candidateMap: candMap)
+
+    let expSecs = extractExpiresIn(doc, hits: hits)
+    let intent = extractIntent(doc, hits: hits)
+    var candResults: [String: ExtractResult] = [:]
+    for (tag, bestIdx) in tagBestIdx {
+        let w = candidates[bestIdx]
+        let lg = logits[bestIdx]
+        candResults[tag] = ExtractResult(
+            code: w.code,
+            rawCode: w.rawCode,
+            span: Span(start: w.srcStart, end: w.srcEnd),
+            provider: extractProvider(doc, candidates: candidates, winnerIdx: bestIdx, hits: hits, webMatches: webMatches, vetoes: vetoes),
+            domain: extractDomain(webMatches, winningCode: w.code),
+            expiresIn: expSecs,
+            intent: intent,
+            confidence: lg > Int32.min ? sigmoidQ10(lg) : 0.0
+        )
+    }
+    return Escalation(
+        maskedText: "<untrusted_message>\n\(body)\n</untrusted_message>",
+        candidateMap: candMap,
+        candidateResults: candResults
+    )
 }
 
 public final class Extractor: Sendable {
@@ -325,7 +376,7 @@ public final class Extractor: Sendable {
             }
             if let we = bestByCode[wcode] {
                 let conf = sigmoidQ10(max(we.maxLg, thr.acceptLogitQ10))
-                let res = makeResult(doc, candidates, we.bestIdx, hits, webMatches, conf)
+                let res = makeResult(doc, candidates, we.bestIdx, hits, webMatches, vetoes, conf)
                 return Analysis(decision: .accept, result: res, bestGuess: nil, confidence: conf, candidates: candAnalyses, reasons: ["webotp"], escalation: nil)
             }
         }
@@ -372,16 +423,16 @@ public final class Extractor: Sendable {
                 return Analysis(decision: .reject, result: nil, bestGuess: nil, confidence: 0, candidates: candAnalyses, reasons: ["multiple_strong_candidates"], escalation: nil)
             }
             if secondLg >= thr.conflictLogitQ10 || (thr.minMarginQ10 > 0 && secondLg != Int32.min && Int64(top.maxLg) - Int64(secondLg) < Int64(thr.minMarginQ10)) {
-                return Analysis(decision: .uncertain, result: nil, bestGuess: nil, confidence: sigmoidQ10(top.maxLg), candidates: candAnalyses, reasons: ["candidate_conflict"], escalation: buildEscalation(doc, candidates, vetoes))
+                return Analysis(decision: .uncertain, result: nil, bestGuess: nil, confidence: sigmoidQ10(top.maxLg), candidates: candAnalyses, reasons: ["candidate_conflict"], escalation: buildEscalation(doc, model.cann, candidates, vetoes, hits, webMatches, logits))
             }
             let conf = sigmoidQ10(top.maxLg)
-            let res = makeResult(doc, candidates, top.bestIdx, hits, webMatches, conf)
+            let res = makeResult(doc, candidates, top.bestIdx, hits, webMatches, vetoes, conf)
             return Analysis(decision: .accept, result: res, bestGuess: nil, confidence: conf, candidates: candAnalyses, reasons: ["gbdt_accept"], escalation: nil)
         }
 
         if !top.isAlpha && top.maxLg >= thr.floorLogitQ10 {
             let guess: String? = secondLg >= thr.conflictLogitQ10 ? nil : topCode
-            return Analysis(decision: .uncertain, result: nil, bestGuess: guess, confidence: sigmoidQ10(top.maxLg), candidates: candAnalyses, reasons: ["uncertain_score"], escalation: buildEscalation(doc, candidates, vetoes))
+            return Analysis(decision: .uncertain, result: nil, bestGuess: guess, confidence: sigmoidQ10(top.maxLg), candidates: candAnalyses, reasons: ["uncertain_score"], escalation: buildEscalation(doc, model.cann, candidates, vetoes, hits, webMatches, logits))
         }
 
         let conf = top.maxLg > Int32.min ? sigmoidQ10(top.maxLg) : 0.0
@@ -389,14 +440,14 @@ public final class Extractor: Sendable {
     }
 
     private func makeResult(
-        _ doc: CanonDoc, _ candidates: [Candidate], _ winnerIdx: Int, _ hits: [LexiconHit], _ webMatches: [WebOtpMatch], _ confidence: Double
+        _ doc: CanonDoc, _ candidates: [Candidate], _ winnerIdx: Int, _ hits: [LexiconHit], _ webMatches: [WebOtpMatch], _ vetoes: [UInt32], _ confidence: Double
     ) -> ExtractResult {
         let w = candidates[winnerIdx]
         return ExtractResult(
             code: w.code,
             rawCode: w.rawCode,
             span: Span(start: w.srcStart, end: w.srcEnd),
-            provider: extractProvider(doc, candidates: candidates, winnerIdx: winnerIdx, hits: hits, webMatches: webMatches),
+            provider: extractProvider(doc, candidates: candidates, winnerIdx: winnerIdx, hits: hits, webMatches: webMatches, vetoes: vetoes),
             domain: extractDomain(webMatches, winningCode: w.code),
             expiresIn: extractExpiresIn(doc, hits: hits),
             intent: extractIntent(doc, hits: hits),
