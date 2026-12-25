@@ -43,6 +43,10 @@ private func analysisToJsonObject(_ a: Analysis) -> [String: Any] {
     ]
 }
 
+private func writeStderr(_ msg: String) {
+    FileHandle.standardError.write(Data(msg.utf8))
+}
+
 private func nowNanos() -> UInt64 {
     var ts = timespec()
     clock_gettime(CLOCK_MONOTONIC, &ts)
@@ -135,7 +139,7 @@ private func runCLI() throws {
             if trimmed.isEmpty { continue }
             guard let data = trimmed.data(using: .utf8),
                   let task = try? decoder.decode(CliTask.self, from: data) else {
-                fputs("Invalid JSON input\n", stderr)
+                writeStderr("Invalid JSON input\n")
                 exit(1)
             }
             let fmt: InputFormat = task.format == "html" ? .html : (task.format == "auto" ? .auto : .text)
@@ -157,6 +161,6 @@ private func runCLI() throws {
 do {
     try runCLI()
 } catch {
-    fputs("Error: \(error)\n", stderr)
+    writeStderr("Error: \(error)\n")
     exit(1)
 }
