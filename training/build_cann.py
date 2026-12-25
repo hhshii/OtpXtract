@@ -7,6 +7,7 @@ platform Unicode versions). Pure Python 3.9+ stdlib.
 
 from __future__ import annotations
 
+import json
 import struct
 import unicodedata
 from typing import Dict, List, Tuple
@@ -15,6 +16,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+CANN_TABLES_PATH = ROOT / "data" / "cann_tables.json"
 sys.path.insert(0, str(ROOT / "runtimes" / "python"))
 
 from otpxtract.model import (
@@ -351,7 +353,7 @@ def _put_sleb(buf: bytearray, v: int) -> None:
     _put_uleb(buf, u)
 
 
-def build_cann_payload() -> bytes:
+def compute_cann_tables_from_stdlib() -> Dict[str, object]:
     class_ranges = _build_class_ranges()
     drop_ranges = sorted(DROP_RANGES, key=lambda r: r[0])
 
@@ -369,6 +371,31 @@ def build_cann_payload() -> bytes:
     nd_items.sort(key=lambda x: x[0])
 
     fold_runs, fold_singles = _compute_single_folds()
+    return {
+        "unicode_version": unicodedata.unidata_version,
+        "class_ranges": [list(r) for r in class_ranges],
+        "drop_ranges": [list(r) for r in drop_ranges],
+        "nd_items": [list(x) for x in nd_items],
+        "fold_runs": [list(r) for r in fold_runs],
+        "fold_singles": [list(x) for x in fold_singles],
+    }
+
+
+def build_cann_payload(use_frozen: bool = True) -> bytes:
+    if use_frozen and CANN_TABLES_PATH.exists():
+        tables = json.loads(CANN_TABLES_PATH.read_text(encoding="utf-8"))
+        class_ranges = [tuple(r) for r in tables["class_ranges"]]
+        drop_ranges = [tuple(r) for r in tables["drop_ranges"]]
+        nd_items = [tuple(x) for x in tables["nd_items"]]
+        fold_runs = [tuple(r) for r in tables["fold_runs"]]
+        fold_singles = [tuple(x) for x in tables["fold_singles"]]
+    else:
+        tables = compute_cann_tables_from_stdlib()
+        class_ranges = [tuple(r) for r in tables["class_ranges"]]
+        drop_ranges = [tuple(r) for r in tables["drop_ranges"]]
+        nd_items = [tuple(x) for x in tables["nd_items"]]
+        fold_runs = [tuple(r) for r in tables["fold_runs"]]
+        fold_singles = [tuple(x) for x in tables["fold_singles"]]
 
     buf = bytearray()
     _put_uleb(buf, len(class_ranges))
@@ -413,6 +440,10 @@ def build_cann_payload() -> bytes:
 
 
 if __name__ == "__main__":
-    p = build_cann_payload()
     import gzip
+    if "--freeze" in sys.argv:
+        tables = compute_cann_tables_from_stdlib()
+        CANN_TABLES_PATH.write_text(json.dumps(tables, separators=(",", ":")), encoding="utf-8")
+        print(f"Wrote frozen CANN tables ({tables['unicode_version']}) to {CANN_TABLES_PATH}")
+    p = build_cann_payload()
     print(f"CANN payload: {len(p)} bytes raw, {len(gzip.compress(p))} bytes gzip")

@@ -538,8 +538,12 @@ public final class Extractor: Sendable {
 
 public enum OTPX {
     public static let shared: Extractor = {
-        let bytes = try! decompressLzss(decodeBase64(EmbeddedModel.lzBase64))
-        return try! Extractor(modelBytes: bytes)
+        do {
+            let bytes = try decompressLzss(decodeBase64(EmbeddedModel.lzBase64))
+            return try Extractor(modelBytes: bytes)
+        } catch {
+            fatalError("Failed to load embedded OtpXtract model: \(error)")
+        }
     }()
 
     public static func extractCode(_ text: String, options: Options = Options()) -> String? {

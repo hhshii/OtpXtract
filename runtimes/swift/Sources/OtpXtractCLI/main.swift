@@ -73,8 +73,10 @@ if isBench {
             let t1 = DispatchTime.now().uptimeNanoseconds
             _ = ext.analyze(s, options: opts)
             let t2 = DispatchTime.now().uptimeNanoseconds
-            tCode.append(Double(t1 - t0) / 1000.0)
-            tAna.append(Double(t2 - t1) / 1000.0)
+            let dCode = t1 >= t0 ? (t1 - t0) : 0
+            let dAna = t2 >= t1 ? (t2 - t1) : 0
+            tCode.append(Double(dCode) / 1000.0)
+            tAna.append(Double(dAna) / 1000.0)
         }
     }
     tCode.sort(); tAna.sort()

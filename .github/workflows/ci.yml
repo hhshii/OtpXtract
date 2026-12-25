@@ -51,26 +51,34 @@ jobs:
           python-version: "3.12"
       - name: Build SwiftPM & verify bit-exact parity
         run: |
+          swift --version
           swift test
+          swift test -c release
           swift build -c release
-          .build/release/otpxtract-cli --bench
+          if ! .build/release/otpxtract-cli --bench; then
+            echo "=== Release CLI crashed; capturing backtrace ==="
+            lldb --batch -o "run --bench" -o "thread backtrace all" -o "register read" .build/release/otpxtract-cli || true
+            ls -lt ~/Library/Logs/DiagnosticReports/ | head -n 10 || true
+            exit 1
+          fi
           python3 conformance/verify.py --name swift --cmd ".build/release/otpxtract-cli --jsonl" --fuzz 5000
 
   kotlin:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Compile Kotlin & verify bit-exact parity
+      - name: Compile Kotlin 2.1.20 & verify bit-exact parity
         run: |
-          sudo apt-get update && sudo apt-get install -y kotlin || true
-          kotlinc runtimes/kotlin/src/main/kotlin/dev/otpxtract/*.kt -include-runtime -d /tmp/otpxtract-kt.jar
+          curl -fsSL https://github.com/JetBrains/kotlin/releases/download/v2.1.20/kotlin-compiler-2.1.20.zip -o /tmp/kotlinc.zip
+          unzip -q /tmp/kotlinc.zip -d /tmp/kotlin
+          /tmp/kotlin/kotlinc/bin/kotlinc runtimes/kotlin/src/main/kotlin/dev/otpxtract/*.kt -include-runtime -d /tmp/otpxtract-kt.jar
           python3 conformance/verify.py --name kotlin --cmd "java -jar /tmp/otpxtract-kt.jar --jsonl" --fuzz 5000
 
   site:
