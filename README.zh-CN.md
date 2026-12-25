@@ -14,8 +14,8 @@
 </p>
 
 <p align="center">
-  <a href="#快速开始"><strong>快速开始</strong></a> · <a href="spec/SPEC.md">规范文档</a> · <a href="benchmark/reports/latest.md">评测报告</a><br>
-  Python 3.9+ · TypeScript / JS · Swift 6.0+（零 Foundation）· Kotlin JVM 17+
+  <a href="https://otpxtract.pages.dev/zh/"><strong>官网与在线体验</strong></a> · <a href="#快速开始">快速开始</a> · <a href="spec/SPEC.md">规范文档</a> · <a href="benchmark/reports/latest.md">评测报告</a><br>
+  <a href="runtimes/swift/README.md">Swift 6.0+</a> · <a href="runtimes/typescript/README.md">TypeScript / JS</a> · <a href="runtimes/python/README.md">Python 3.9+</a> · <a href="runtimes/kotlin/README.md">Kotlin JVM 17+</a>
 </p>
 
 ## 关于 OtpXtract
@@ -36,7 +36,13 @@ OtpXtract 通过单遍确定性管线在纯 CPU 上提取短信、通知与邮�
 
 ### Swift（SwiftPM，零 Foundation）
 
-在 `Package.swift` 中添加仓库依赖（支持 iOS 15+、macOS 13+、watchOS 8+、tvOS 15+、visionOS 1+）：
+在 `Package.swift` 中添加仓库依赖（支持 iOS 15+、macOS 13+、watchOS 8+、tvOS 15+、visionOS 1+，完整用法见 [runtimes/swift/README.md](runtimes/swift/README.md)）：
+
+```swift
+dependencies: [
+    .package(url: "https://github.com/hhshii/OtpXtract.git", from: "0.0.1"),
+]
+```
 
 ```swift
 import OtpXtract
@@ -49,6 +55,15 @@ if let result = OTPX.extract("【Stripe】验证码 739104，5分钟内有效") 
     // "739104" "Stripe" 300
 }
 ```
+
+### 各语言 SDK 文档
+
+| 语言 | 包 / 运行时 | 文档 |
+| :--- | :--- | :--- |
+| Swift | SwiftPM（`OtpXtract`，零 Foundation） | [runtimes/swift/README.md](runtimes/swift/README.md) |
+| TypeScript / JS | npm `otpxtract`（ESM + CJS，含 `otpxtract/code` 轻量入口） | [runtimes/typescript/README.md](runtimes/typescript/README.md) |
+| Python | 纯标准库 `otpxtract`（Python 3.9+） | [runtimes/python/README.md](runtimes/python/README.md) |
+| Kotlin | JVM 17+ 与 Android（`dev.otpxtract`） | [runtimes/kotlin/README.md](runtimes/kotlin/README.md) |
 
 <details>
 <summary>Python、TypeScript / JS 与 Kotlin 示例</summary>

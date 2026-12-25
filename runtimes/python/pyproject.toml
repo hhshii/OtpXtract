@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "otpxtract"
 version = "0.0.1"
 description = "Ultra-lightweight, zero-dependency, deterministic on-device OTP extraction library"
-readme = "../../README.md"
+readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.9"
 keywords = ["otp", "2fa", "verification-code", "gbdt", "aho-corasick", "zero-dependency"]

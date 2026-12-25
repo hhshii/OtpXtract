@@ -14,8 +14,8 @@
 </p>
 
 <p align="center">
-  <a href="#quick-start"><strong>Quick start</strong></a> · <a href="spec/SPEC.md">Specification</a> · <a href="benchmark/reports/latest.md">Benchmarks</a><br>
-  Python 3.9+ · TypeScript / JS · Swift 6.0+ (Zero-Foundation) · Kotlin JVM 17+
+  <a href="https://otpxtract.pages.dev"><strong>Website & Playground</strong></a> · <a href="#quick-start">Quick start</a> · <a href="spec/SPEC.md">Specification</a> · <a href="benchmark/reports/latest.md">Benchmarks</a><br>
+  <a href="runtimes/swift/README.md">Swift 6.0+</a> · <a href="runtimes/typescript/README.md">TypeScript / JS</a> · <a href="runtimes/python/README.md">Python 3.9+</a> · <a href="runtimes/kotlin/README.md">Kotlin JVM 17+</a>
 </p>
 
 ## About
@@ -36,7 +36,13 @@ It has no runtime dependencies, uses no regular expressions or platform Unicode 
 
 ### Swift (SwiftPM, Zero-Foundation)
 
-Add the repository as a package dependency in `Package.swift` (iOS 15+, macOS 13+, watchOS 8+, tvOS 15+, visionOS 1+):
+Add the repository in `Package.swift` (iOS 15+, macOS 13+, watchOS 8+, tvOS 15+, visionOS 1+ — full guide in [runtimes/swift/README.md](runtimes/swift/README.md)):
+
+```swift
+dependencies: [
+    .package(url: "https://github.com/hhshii/OtpXtract.git", from: "0.0.1"),
+]
+```
 
 ```swift
 import OtpXtract
@@ -49,6 +55,15 @@ if let result = OTPX.extract("【Stripe】验证码 739104，5分钟内有效") 
     // "739104" "Stripe" 300
 }
 ```
+
+### SDK Documentation
+
+| Language | Package / Runtime | Guide |
+| :--- | :--- | :--- |
+| Swift | SwiftPM (`OtpXtract`, Zero-Foundation) | [runtimes/swift/README.md](runtimes/swift/README.md) |
+| TypeScript / JS | npm `otpxtract` (ESM + CJS, `otpxtract/code` & `otpxtract`) | [runtimes/typescript/README.md](runtimes/typescript/README.md) |
+| Python | Pure stdlib `otpxtract` (Python 3.9+) | [runtimes/python/README.md](runtimes/python/README.md) |
+| Kotlin | JVM 17+ & Android (`dev.otpxtract`) | [runtimes/kotlin/README.md](runtimes/kotlin/README.md) |
 
 <details>
 <summary>Python, TypeScript / JS, and Kotlin examples</summary>
