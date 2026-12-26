@@ -61,8 +61,8 @@ const { extractCode: extractCodeLite } = require("otpxtract/code");
 
 | Import | What's included | Consumer bundle (min / gzip) |
 | :--- | :--- | ---: |
-| `otpxtract/code` | Plain-text `extractCode` & `createCodeExtractor` (no HTML tokenizer or metadata extractors) | 51.4 KB / 25.8 KB |
-| `otpxtract` | Full API (`extractCode`, `extract`, `analyze`, `extractHtml`, `analyzeHtml`, `createExtractor`) | 74.4 KB / 35.9 KB |
+| `otpxtract/code` | Plain-text `extractCode` & `createCodeExtractor` (no HTML tokenizer or metadata extractors) | 47.6 KB / 25.1 KB |
+| `otpxtract` | Full API (`extractCode`, `extract`, `analyze`, `extractHtml`, `analyzeHtml`, `createExtractor`) | 70.7 KB / 34.6 KB |
 
 Both sizes include the embedded 30-language `.otpx` model.
 

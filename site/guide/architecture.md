@@ -9,9 +9,9 @@ Input ──► 1. Canon ──► 2. Scan ──► 3. Score ──► 4. Decid
 
 ## Why no regex, no platform Unicode, and no floats in scoring?
 
-- **Predictable linear speed**: Regex engines vary across platforms (ICU `NSRegularExpression`, JS RegExp, Python `re`) and can backtrack badly on hostile email HTML. Hand-written state machines handle candidate scanning, WebOTP lines, and HTML tokenization in one linear pass.
-- **No cross-OS drift**: Python 3.9 ships Unicode 13.0, while iOS ships 15.x. Calling `.lowercased()` or `Character.isNumber` produces subtle differences across devices. Freezing the Unicode 15.1 classes, widths, 68 `Nd` digit blocks, and stateless 1→0/1 de-diacritic folding inside `model.otpx` keeps every runtime locked together.
-- **All-integer decision path**: Decision trees only care about order, not floating-point precision. Mapping distances to `u8` closeness (`0..255`), quantizing leaves to `i16` Q10 (`logit * 1024`), and summing in `i32` avoids floating-point rounding drift completely.
+- **Predictable linear speed**: Regex engines vary across platforms (ICU `NSRegularExpression`, JS RegExp, Python `re`) and can backtrack badly on hostile email HTML. Hand-written state machines handle candidate scanning, WebOTP lines, HTML tokenization, and expiry parsing in a single linear pass — tracking HTML style bits incrementally per tag and caching clause boundaries so even deeply nested markup or long timestamp-heavy emails stay O(n).
+- **No cross-OS drift**: Python 3.9 ships Unicode 13.0, while iOS ships 15.x. Calling `.lowercased()` or `Character.isNumber` produces subtle differences across devices. Freezing the Unicode 15.1 classes, widths, 68 `Nd` digit blocks, and stateless 1→0/1 de-diacritic folding inside `model.otpx` keeps every runtime locked together. On load, TypeScript, Swift, and Kotlin expand these tables into shared 256-scalar pages for O(1) lookup, while Python uses precomputed ASCII tables and a bounded scalar cache.
+- **All-integer decision path**: Decision trees only care about order, not floating-point precision. Mapping distances to `u8` closeness (`0..255`), quantizing leaves to `i16` Q10 (`logit * 1024`), and summing in `i32` avoids floating-point rounding drift completely. Fast paths exit early on inputs with no digits or once remaining trees cannot cross the threshold, while `analyze` keeps exact logits for every candidate.
 
 ## `.otpx` container (~12.6 KB gzipped / 21.7 KB raw)
 

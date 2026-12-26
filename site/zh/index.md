@@ -26,7 +26,7 @@ features:
   - title: 四端原生，结果完全一致
     details: 不靠 WASM 胶水，也不碰系统自带的 Unicode 库。Unicode 15.1 表和 72 棵整数树全打进同一份 .otpx 文件，TS、Swift（不引 Foundation）、Python、Kotlin 跑同一条消息不会差一个字。
   - title: 12.6 KB，同步直接跑
-    details: 不用异步初始化，没有第三方依赖。浏览器、Cloudflare Workers、iOS 扩展、Android 都能直接同步调用。在 Apple M2 Pro 上，TypeScript（Bun）处理 Core 257 短信的中位耗时是 4.25 µs。
+    details: 不用异步初始化，没有第三方依赖。浏览器、Cloudflare Workers、iOS 扩展、Android 都能直接同步调用。在 Apple M2 Pro 上，TypeScript（Bun）处理 Core 257 短信的中位耗时是 3.25 µs。
   - title: 不止拿码，顺手解全信息
     details: 提取验证码的同时拿到服务商、有效期、WebOTP 域名和意图，也直接支持原始 HTML 邮件。实在拿不准的灰区消息，调 escalation() 把所有数字抹掉再交给 LLM 兜底。
 ---

@@ -4,7 +4,11 @@ OtpXtract ships native TypeScript, Swift, Python, and Kotlin runtimes with zero 
 
 ## TypeScript / JavaScript
 
-Runs synchronously in browsers, Cloudflare Workers, Node.js, Bun, Deno, and React Native (Hermes). If you only need `extractCode` on plain text, import `"otpxtract/code"` (~25 KB gzipped with the model embedded). Import `"otpxtract"` (~35 KB gzipped) when you also want provider/expiry metadata or raw HTML parsing.
+Runs synchronously in browsers, Cloudflare Workers, Node.js, Bun, Deno, and React Native (Hermes). If you only need `extractCode` on plain text, import `"otpxtract/code"` (25.1 KB gzipped with the model embedded). Import `"otpxtract"` (34.6 KB gzipped) when you also want provider/expiry metadata or raw HTML parsing.
+
+```bash
+npm install otpxtract
+```
 
 ```ts
 import { extractCode, extract, analyze } from "otpxtract";
@@ -21,7 +25,8 @@ const otp = extract("【招商银行】您的登录验证码为 605281，5分钟
 const analysis = analyze(rawMessage);
 if (analysis.decision === "uncertain") {
   const esc = analysis.escalation();
-  // Send esc.maskedText to an LLM; real digits are zeroed and candidates become ⟦C1⟧..⟦Cn⟧
+  // Send esc.maskedText to an LLM; non-candidate digits are zeroed and candidates become ⟦C1⟧..⟦Cn⟧
+  const resolved = esc?.resolveResult("C1"); // Full ExtractResult with provider, expiry, intent
 }
 ```
 
@@ -46,7 +51,8 @@ let result = OTPX.extract("【招商银行】您的登录验证码为 605281，5
 
 let analysis = OTPX.analyze(message)
 if analysis.decision == .uncertain, let esc = analysis.escalation() {
-    // Ask Apple Intelligence or another LLM using esc.maskedText, then resolve the label locally
+    // Ask Apple Intelligence or another LLM using esc.maskedText, then resolve locally
+    let resolved = esc.resolveResult("C1") // ExtractResult? with provider, expiry, and intent
 }
 ```
 

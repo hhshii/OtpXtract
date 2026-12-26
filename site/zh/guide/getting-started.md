@@ -4,7 +4,11 @@ OtpXtract 提供 TypeScript、Swift、Python、Kotlin 四套纯原生运行时�
 
 ## TypeScript / JavaScript
 
-直接同步运行在浏览器、Cloudflare Workers、Node.js、Bun、Deno 和 React Native（Hermes），不用等 WASM 加载。只做纯文本取码可以引入轻量入口 `"otpxtract/code"`（含模型约 25 KB gzip）；需要来源、有效期或 HTML 邮件解析就引入完整入口 `"otpxtract"`（约 35 KB gzip）。
+直接同步运行在浏览器、Cloudflare Workers、Node.js、Bun、Deno 和 React Native（Hermes），不用等 WASM 加载。只做纯文本取码可以引入轻量入口 `"otpxtract/code"`（含模型 25.1 KB gzip）；需要来源、有效期或 HTML 邮件解析就引入完整入口 `"otpxtract"`（34.6 KB gzip）。
+
+```bash
+npm install otpxtract
+```
 
 ```ts
 import { extractCode, extract, analyze } from "otpxtract";
@@ -21,7 +25,8 @@ const otp = extract("【招商银行】您的登录验证码为 605281，5分钟
 const analysis = analyze(rawMessage);
 if (analysis.decision === "uncertain") {
   const esc = analysis.escalation();
-  // esc.maskedText 会把所有数字抹成 0、候选换成 ⟦C1⟧..⟦Cn⟧，再交给 LLM 判别
+  // esc.maskedText 会把无关数字归零、候选换成 ⟦C1⟧..⟦Cn⟧，再交给 LLM 判别
+  const resolved = esc?.resolveResult("C1"); // 直接拿回带服务商、有效期与意图的 ExtractResult
 }
 ```
 
@@ -46,7 +51,8 @@ let result = OTPX.extract("【招商银行】您的登录验证码为 605281，5
 
 let analysis = OTPX.analyze(message)
 if analysis.decision == .uncertain, let esc = analysis.escalation() {
-    // 把 esc.maskedText 交给 Apple Intelligence 或其他模型，再用 esc.resolve(answer) 还原
+    // 把 esc.maskedText 交给 Apple Intelligence 或其他模型，再用 esc.resolveResult(answer) 还原完整结果
+    let resolved = esc.resolveResult("C1")
 }
 ```
 

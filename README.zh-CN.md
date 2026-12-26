@@ -78,7 +78,7 @@ res = extract("【Stripe】验证码 739104，5分钟内有效")
 analysis = analyze("Use 123456 or 654321 for your login")
 ```
 
-**TypeScript / JS**（`runtimes/typescript`，ESM / CJS / 浏览器；轻量入口 `otpxtract/code` 25.8 KB gz，全功能 `otpxtract` 35.9 KB gz，均内置 30 语种模型）：
+**TypeScript / JS**（`runtimes/typescript`，ESM / CJS / 浏览器；轻量入口 `otpxtract/code` 25.1 KB gz，全功能 `otpxtract` 34.6 KB gz，均内置 30 语种模型）：
 
 ```ts
 import { extractCode } from "otpxtract/code"; // 仅提取验证码的轻量入口
@@ -105,11 +105,11 @@ val res = OtpXtract.extract("【Stripe】验证码 739104，5分钟内有效")
 
 | 方案 | Core 257 | 5,159 负例 FA | 字母数字 (180) | HTML (120) | 杂乱场景 (200) | 服务商 | Core p50 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **OtpXtract v1.0** | 0 / 100.0% | 0 | 0 / 100.0% | 0 / 100.0% | 0 / 100.0% | 100.0% | 4.25 µs (TS) · 5.00 µs (Swift) |
-| `parse-otp-message` (npm) | 138 / 74.3% | 4,673 | 79 / 61.0% | 62 / 68.6% | 97 / 33.6% | 6.9% | 15.08 µs (JS) |
-| Keyword Regex | 41 / 28.5% | 1,164 | 1 / 0.0% | 17 / 41.4% | 40 / 40.0% | — | 4.29 µs (Py) |
+| **OtpXtract v1.0** | 0 / 100.0% | 0 | 0 / 100.0% | 0 / 100.0% | 0 / 100.0% | 100.0% | 3.25 µs (TS) · 4.00 µs (Swift) |
+| `parse-otp-message` (npm) | 138 / 74.3% | 4,673 | 79 / 61.0% | 62 / 68.6% | 97 / 33.6% | 6.9% | 14.96 µs (JS) |
+| Keyword Regex | 41 / 28.5% | 1,164 | 1 / 0.0% | 17 / 41.4% | 40 / 40.0% | — | 3.63 µs (Py) |
 
-在 Apple M2 Pro 上运行 Core 257，`extractCode` 的 p50 / p99 延迟为 TypeScript (Bun) 4.25 / 14.88 µs，Swift 5.00 / 21.00 µs，Kotlin (JVM) 5.50 / 22.00 µs，Python 138.87 / 501.29 µs。
+在 Apple M2 Pro 上运行 Core 257，`extractCode` 的 p50 / p99 延迟为 TypeScript (Bun) 3.25 / 15.54 µs，Swift 4.00 / 15.00 µs，Kotlin (JVM) 5.42 / 45.63 µs，Python 3.12 为 54.46 / 254.08 µs。
 
 ## 隐私与离线边界
 
