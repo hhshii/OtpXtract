@@ -5,7 +5,6 @@ import {
   STYLE_BOLD,
   STYLE_CENTERED,
   STYLE_CODE_TAG,
-  STYLE_IN_LINK,
   STYLE_ISOLATED_BLOCK,
   STYLE_LARGE_FONT,
 } from "./canon.js";
@@ -36,7 +35,7 @@ import {
   CC_SPACE,
   FEATURE_COUNT,
 } from "./model.js";
-import { Candidate, LexiconHit, WebOtpMatch, isInUrlOrEmailOrMustache } from "./scanner.js";
+import { Candidate, LexiconHit, WebOtpMatch, inLink, isInUrlOrEmailOrMustache } from "./scanner.js";
 
 export const VETO_IN_URL = 1 << 0;
 export const VETO_DESTINATION = 1 << 1;
@@ -121,6 +120,25 @@ function isPureSep(cp: number): boolean {
   );
 }
 
+const proximity: Partial<Record<number, { left?: number; right?: number; cross?: number }>> = {
+  [CAT_STRONG_LABEL]: { left: F_SAME_STRONG_L, right: F_SAME_STRONG_R, cross: F_CROSS_STRONG },
+  [CAT_SHORT_LABEL]: { left: F_SAME_SHORT_L, right: F_SAME_SHORT_R },
+  [CAT_WEAK_LABEL]: { left: F_SAME_WEAK_L, right: F_SAME_WEAK_R },
+  [CAT_AUTH_PURPOSE]: { left: F_SAME_AUTH_L, right: F_SAME_AUTH_R, cross: F_CROSS_AUTH },
+  [CAT_INPUT_ACTION]: { left: F_SAME_ACTION_L, right: F_SAME_ACTION_R },
+  [CAT_EXPIRY]: { left: F_SAME_EXPIRY_L, right: F_SAME_EXPIRY_R, cross: F_CROSS_EXPIRY },
+  [CAT_SECRECY]: { left: F_SAME_SECRECY_L, right: F_SAME_SECRECY_R, cross: F_CROSS_SECRECY },
+  [CAT_REF_BEFORE]: { left: F_SAME_REF_BEFORE_L },
+  [CAT_REF_AFTER]: { right: F_SAME_REF_AFTER_R },
+  [CAT_OTHER_PURPOSE]: { left: F_SAME_OTHER_PURPOSE_LR, right: F_SAME_OTHER_PURPOSE_LR, cross: F_CROSS_OTHER_PURPOSE },
+  [CAT_DESTINATION]: { left: F_SAME_DESTINATION_L },
+  [CAT_PASSIVE_STATUS]: { left: F_SAME_PASSIVE_LR, right: F_SAME_PASSIVE_LR, cross: F_CROSS_PASSIVE },
+  [CAT_DISTRACTION]: { left: F_SAME_DISTRACTION_LR, right: F_SAME_DISTRACTION_LR },
+  [CAT_COPULA]: { left: F_SAME_COPULA_L },
+  [CAT_CHANGE_CONTACT]: { left: F_SAME_CHANGE_CONTACT_L },
+  [CAT_APPROVAL]: { right: F_SAME_APPROVAL_R },
+};
+
 function widthDist(doc: CanonDoc, a: number, b: number): number {
   return b <= a ? 0 : doc.prefixWidth[b] - doc.prefixWidth[a];
 }
@@ -153,22 +171,17 @@ function clauseDelimKind(doc: CanonDoc, pos: number): number {
 }
 
 function computeLeftClauseStart(doc: CanonDoc, prevBound: number, candStart: number, maxW: number): number {
-  const targetPw = doc.prefixWidth[candStart] - maxW;
-  let minLeft = candStart;
-  while (minLeft > prevBound && doc.prefixWidth[minLeft] > targetPw) minLeft--;
-  let clauseStart = minLeft;
-  for (let p = minLeft; p < candStart; p++) {
-    const kind = clauseDelimKind(doc, p);
-    if (kind === 1) clauseStart = p + 1;
-    else if (kind === 2) {
-      if (!allPureSep(doc, p + 1, candStart)) clauseStart = p + 1;
-    } else if (kind === 3) {
-      const prevNl = p > minLeft && doc.classes[p - 1] === CC_NEWLINE;
-      const nextNl = p + 1 < candStart && doc.classes[p + 1] === CC_NEWLINE;
-      if (prevNl || nextNl || !allPureSep(doc, p + 1, candStart)) clauseStart = p + 1;
-    }
+  const target = doc.prefixWidth[candStart] - maxW;
+  let pos = candStart;
+  let pure = true;
+  while (pos > prevBound && doc.prefixWidth[pos] > target) {
+    pos--;
+    const kind = clauseDelimKind(doc, pos);
+    if (kind === 1 || (kind && !pure)) return pos + 1;
+    if (kind === 3 && pos > prevBound && doc.prefixWidth[pos] > target && doc.classes[pos - 1] === CC_NEWLINE) return pos + 1;
+    if (pure && !isPureSep(doc.cps[pos])) pure = false;
   }
-  return clauseStart;
+  return pos;
 }
 
 function computeRightClauseEnd(doc: CanonDoc, candEnd: number, nextBound: number, maxW: number): number {
@@ -182,35 +195,24 @@ function computeRightClauseEnd(doc: CanonDoc, candEnd: number, nextBound: number
 }
 
 function computeCrossLeftStart(doc: CanonDoc, prevBound: number, candStart: number, maxW: number): number {
-  const targetPw = doc.prefixWidth[candStart] - maxW;
-  let minLeft = candStart;
-  while (minLeft > prevBound && doc.prefixWidth[minLeft] > targetPw) minLeft--;
-  let crossStart = minLeft;
-  let p = minLeft;
-  while (p < candStart) {
-    if (doc.classes[p] === CC_NEWLINE) {
-      let q = p + 1;
-      while (q < candStart && doc.classes[q] === CC_SPACE) q++;
-      if (q < candStart && doc.classes[q] === CC_NEWLINE) {
-        crossStart = q + 1;
-        p = q + 1;
-        continue;
-      }
+  const target = doc.prefixWidth[candStart] - maxW;
+  let left = candStart;
+  while (left > prevBound && doc.prefixWidth[left] > target) left--;
+  // The canonicalizer removes any spaces between consecutive newlines.
+  for (let p = left; p + 1 < candStart; p++) {
+    if (doc.classes[p] === CC_NEWLINE && doc.classes[p + 1] === CC_NEWLINE) {
+      left = p + 2;
+      p++;
     }
-    p++;
   }
-  return crossStart;
+  return left;
 }
 
 function computeCrossRightEnd(doc: CanonDoc, candEnd: number, nextBound: number, maxW: number): number {
-  const targetPw = doc.prefixWidth[candEnd] + maxW;
+  const target = doc.prefixWidth[candEnd] + maxW;
   let p = candEnd;
-  while (p < nextBound && doc.prefixWidth[p] < targetPw) {
-    if (doc.classes[p] === CC_NEWLINE) {
-      let q = p + 1;
-      while (q < nextBound && doc.classes[q] === CC_SPACE) q++;
-      if (q < nextBound && doc.classes[q] === CC_NEWLINE) return p;
-    }
+  while (p < nextBound && doc.prefixWidth[p] < target) {
+    if (doc.classes[p] === CC_NEWLINE && p + 1 < nextBound && doc.classes[p + 1] === CC_NEWLINE) break;
     p++;
   }
   return p;
@@ -338,8 +340,6 @@ export function computeVetoesAndFeatures(
 
   const leftStarts = new Int32Array(candCount);
   const rightEnds = new Int32Array(candCount);
-  const crossLefts = new Int32Array(candCount);
-  const crossRights = new Int32Array(candCount);
 
   for (let idx = 0; idx < candCount; idx++) {
     const c = candidates[idx];
@@ -347,8 +347,6 @@ export function computeVetoesAndFeatures(
     const nb = idx + 1 < candCount ? candidates[idx + 1].startCp : n;
     leftStarts[idx] = computeLeftClauseStart(doc, pb, c.startCp, sameClauseMaxW);
     rightEnds[idx] = computeRightClauseEnd(doc, c.endCp, nb, sameClauseMaxW);
-    crossLefts[idx] = computeCrossLeftStart(doc, pb, c.startCp, crossClauseMaxW);
-    crossRights[idx] = computeCrossRightEnd(doc, c.endCp, nb, crossClauseMaxW);
   }
 
   // Pass 1: Hard Vetoes
@@ -400,7 +398,7 @@ export function computeVetoesAndFeatures(
     if (isSenderHeaderCandidate(doc, cand, candidates)) {
       v |= VETO_REF_DIRECT; isRefVetoed[idx] = 1;
     }
-    if ((doc.styleBits[cand.startCp] & STYLE_IN_LINK) !== 0) {
+    if (inLink(doc, cand)) {
       v |= VETO_IN_URL;
     }
     vetoes[idx] = v;
@@ -441,20 +439,13 @@ export function computeVetoesAndFeatures(
     runStart = runEnd + 1;
   }
 
-  let hasListIntro = false;
-  for (const h of hits) if (h.catId === CAT_LIST_INTRO) { hasListIntro = true; break; }
-  if (hasListIntro) {
-    const uniq = new Set(candidates.map((c) => c.code));
-    if (uniq.size >= 2) {
-      for (let idx = 0; idx < candCount; idx++) vetoes[idx] |= VETO_LIST_MEMBER;
-    }
-  }
-
-  // Pass 2: 48-dim u8 features
   let valueCounts: Map<string, number> | null = null;
   if (candCount > 1) {
-    valueCounts = new Map<string, number>();
+    valueCounts = new Map();
     for (const c of candidates) valueCounts.set(c.code, (valueCounts.get(c.code) ?? 0) + 1);
+    if (valueCounts.size > 1 && hits.some(h => h.catId === CAT_LIST_INTRO)) {
+      for (let i = 0; i < candCount; i++) vetoes[i] |= VETO_LIST_MEMBER;
+    }
   }
 
   const isTldHit = (h: LexiconHit): boolean =>
@@ -468,13 +459,17 @@ export function computeVetoesAndFeatures(
 
   const allFeatures: Uint8Array[] = [];
 
+  const oneParagraph = !doc.classes.includes(CC_NEWLINE);
   for (let idx = 0; idx < candCount; idx++) {
     const cand = candidates[idx];
     const f = new Uint8Array(FEATURE_COUNT);
     const ls = leftStarts[idx];
     const re = rightEnds[idx];
-    const cls = crossLefts[idx];
-    const cre = crossRights[idx];
+    const pb = idx > 0 ? candidates[idx - 1].endCp : 0;
+    const nb = idx + 1 < candCount ? candidates[idx + 1].startCp : n;
+    const withinBounds = oneParagraph && doc.prefixWidth[nb] - doc.prefixWidth[pb] < crossClauseMaxW;
+    const cls = withinBounds ? pb : computeCrossLeftStart(doc, pb, cand.startCp, crossClauseMaxW);
+    const cre = withinBounds ? nb : computeCrossRightEnd(doc, cand.endCp, nb, crossClauseMaxW);
 
     f[F_DIGIT_LEN] = Math.min(255, cand.code.length);
     f[F_IS_SIX_DIGITS] = !cand.isAlphanumeric && cand.code.length === 6 ? 1 : 0;
@@ -511,101 +506,40 @@ export function computeVetoesAndFeatures(
     }
 
     let hasImmConn = false;
-
     for (const h of hits) {
       const cat = h.catId;
-      if (cat === CAT_DISTRACTION && isTldHit(h)) continue;
-
+      const slots = proximity[cat];
+      if (!slots || (cat === CAT_DISTRACTION && isTldHit(h))) continue;
+      const label = cat === CAT_STRONG_LABEL || cat === CAT_SHORT_LABEL || cat === CAT_WEAK_LABEL;
+      let slot: number | undefined;
+      let distance: number;
+      let window = sameClauseMaxW;
       if (h.startCp >= ls && h.endCp <= cand.startCp) {
-        const cl = closeness(widthDist(doc, h.endCp, cand.startCp), sameClauseMaxW);
-        if (cat === CAT_STRONG_LABEL) {
-          if (h.endCp > maxLeftBlockerEnd) {
-            if (cl > f[F_SAME_STRONG_L]) f[F_SAME_STRONG_L] = cl;
-            if (!hasImmConn && isConnectorBetween(doc, h.endCp, cand.startCp, copulaSpans)) hasImmConn = true;
-          }
-        } else if (cat === CAT_SHORT_LABEL) {
-          if (h.endCp > maxLeftBlockerEnd) {
-            if (cl > f[F_SAME_SHORT_L]) f[F_SAME_SHORT_L] = cl;
-            if (!hasImmConn && isConnectorBetween(doc, h.endCp, cand.startCp, copulaSpans)) hasImmConn = true;
-          }
-        } else if (cat === CAT_WEAK_LABEL) {
-          if (h.endCp > maxLeftBlockerEnd) {
-            if (cl > f[F_SAME_WEAK_L]) f[F_SAME_WEAK_L] = cl;
-            if (!hasImmConn && isConnectorBetween(doc, h.endCp, cand.startCp, copulaSpans)) hasImmConn = true;
-          }
-        } else if (cat === CAT_AUTH_PURPOSE) {
-          if (h.endCp > maxLeftBlockerEnd && cl > f[F_SAME_AUTH_L]) f[F_SAME_AUTH_L] = cl;
-        } else if (cat === CAT_INPUT_ACTION) {
-          if (cl > f[F_SAME_ACTION_L]) f[F_SAME_ACTION_L] = cl;
-        } else if (cat === CAT_EXPIRY) {
-          if (cl > f[F_SAME_EXPIRY_L]) f[F_SAME_EXPIRY_L] = cl;
-        } else if (cat === CAT_SECRECY) {
-          if (cl > f[F_SAME_SECRECY_L]) f[F_SAME_SECRECY_L] = cl;
-        } else if (cat === CAT_REF_BEFORE) {
-          if (cl > f[F_SAME_REF_BEFORE_L]) f[F_SAME_REF_BEFORE_L] = cl;
-        } else if (cat === CAT_OTHER_PURPOSE) {
-          if (cl > f[F_SAME_OTHER_PURPOSE_LR]) f[F_SAME_OTHER_PURPOSE_LR] = cl;
-        } else if (cat === CAT_DESTINATION) {
-          if (cl > f[F_SAME_DESTINATION_L]) f[F_SAME_DESTINATION_L] = cl;
-        } else if (cat === CAT_PASSIVE_STATUS) {
-          if (cl > f[F_SAME_PASSIVE_LR]) f[F_SAME_PASSIVE_LR] = cl;
-        } else if (cat === CAT_DISTRACTION) {
-          if (cl > f[F_SAME_DISTRACTION_LR]) f[F_SAME_DISTRACTION_LR] = cl;
-        } else if (cat === CAT_CHANGE_CONTACT) {
-          if (cl > f[F_SAME_CHANGE_CONTACT_L]) f[F_SAME_CHANGE_CONTACT_L] = cl;
-        } else if (cat === CAT_COPULA) {
-          if (cl > f[F_SAME_COPULA_L]) f[F_SAME_COPULA_L] = cl;
-        }
+        if ((label || cat === CAT_AUTH_PURPOSE) && h.endCp <= maxLeftBlockerEnd) continue;
+        if (label && !hasImmConn) hasImmConn = isConnectorBetween(doc, h.endCp, cand.startCp, copulaSpans);
+        slot = slots.left;
+        distance = widthDist(doc, h.endCp, cand.startCp);
       } else if (h.startCp >= cand.endCp && h.endCp <= re) {
-        const wdist = widthDist(doc, cand.endCp, h.startCp);
-        const cl = closeness(wdist, sameClauseMaxW);
-        if (cat === CAT_STRONG_LABEL) {
-          if (h.endCp <= minRightBlockerStart && cl > f[F_SAME_STRONG_R]) f[F_SAME_STRONG_R] = cl;
-        } else if (cat === CAT_SHORT_LABEL) {
-          if (h.endCp <= minRightBlockerStart && cl > f[F_SAME_SHORT_R]) f[F_SAME_SHORT_R] = cl;
-        } else if (cat === CAT_WEAK_LABEL) {
-          if (h.endCp <= minRightBlockerStart && cl > f[F_SAME_WEAK_R]) f[F_SAME_WEAK_R] = cl;
-        } else if (cat === CAT_AUTH_PURPOSE) {
-          if (h.endCp <= minRightBlockerStart && cl > f[F_SAME_AUTH_R]) f[F_SAME_AUTH_R] = cl;
-        } else if (cat === CAT_INPUT_ACTION) {
-          if (cl > f[F_SAME_ACTION_R]) f[F_SAME_ACTION_R] = cl;
-        } else if (cat === CAT_EXPIRY) {
-          if (cl > f[F_SAME_EXPIRY_R]) f[F_SAME_EXPIRY_R] = cl;
-        } else if (cat === CAT_SECRECY) {
-          if (cl > f[F_SAME_SECRECY_R]) f[F_SAME_SECRECY_R] = cl;
-        } else if (cat === CAT_REF_AFTER) {
-          if (wdist <= 4 && !hasDigitBetween(cand.endCp, h.startCp) && cl > f[F_SAME_REF_AFTER_R]) f[F_SAME_REF_AFTER_R] = cl;
-        } else if (cat === CAT_OTHER_PURPOSE) {
-          if (cl > f[F_SAME_OTHER_PURPOSE_LR]) f[F_SAME_OTHER_PURPOSE_LR] = cl;
-        } else if (cat === CAT_PASSIVE_STATUS) {
-          if (cl > f[F_SAME_PASSIVE_LR]) f[F_SAME_PASSIVE_LR] = cl;
-        } else if (cat === CAT_DISTRACTION) {
-          if (!hasDigitBetween(cand.endCp, h.startCp) && cl > f[F_SAME_DISTRACTION_LR]) f[F_SAME_DISTRACTION_LR] = cl;
-        } else if (cat === CAT_APPROVAL) {
-          if (cl > f[F_SAME_APPROVAL_R]) f[F_SAME_APPROVAL_R] = cl;
-        }
+        if ((label || cat === CAT_AUTH_PURPOSE) && h.endCp > minRightBlockerStart) continue;
+        distance = widthDist(doc, cand.endCp, h.startCp);
+        if (cat === CAT_REF_AFTER && distance > 4) continue;
+        if ((cat === CAT_REF_AFTER || cat === CAT_DISTRACTION) && hasDigitBetween(cand.endCp, h.startCp)) continue;
+        slot = slots.right;
       } else if (h.startCp >= cls && h.endCp <= ls) {
-        const cl = closeness(widthDist(doc, h.endCp, cand.startCp), crossClauseMaxW);
-        if (cat === CAT_STRONG_LABEL && cl > f[F_CROSS_STRONG]) f[F_CROSS_STRONG] = cl;
-        else if (cat === CAT_AUTH_PURPOSE && !hasCrossLeftPassive && cl > f[F_CROSS_AUTH]) f[F_CROSS_AUTH] = cl;
-        else if (cat === CAT_EXPIRY && cl > f[F_CROSS_EXPIRY]) f[F_CROSS_EXPIRY] = cl;
-        else if (cat === CAT_SECRECY && cl > f[F_CROSS_SECRECY]) f[F_CROSS_SECRECY] = cl;
-        else if (cat === CAT_PASSIVE_STATUS && cl > f[F_CROSS_PASSIVE]) f[F_CROSS_PASSIVE] = cl;
-        else if (cat === CAT_OTHER_PURPOSE && cl > f[F_CROSS_OTHER_PURPOSE]) f[F_CROSS_OTHER_PURPOSE] = cl;
+        if (cat === CAT_AUTH_PURPOSE && hasCrossLeftPassive) continue;
+        slot = slots.cross;
+        distance = widthDist(doc, h.endCp, cand.startCp);
+        window = crossClauseMaxW;
       } else if (h.startCp >= re && h.endCp <= cre) {
-        const cl = closeness(widthDist(doc, cand.endCp, h.startCp), crossClauseMaxW);
-        if (cat === CAT_STRONG_LABEL && cl > f[F_CROSS_STRONG]) f[F_CROSS_STRONG] = cl;
-        else if (cat === CAT_AUTH_PURPOSE && cl > f[F_CROSS_AUTH]) f[F_CROSS_AUTH] = cl;
-        else if (cat === CAT_EXPIRY && cl > f[F_CROSS_EXPIRY]) f[F_CROSS_EXPIRY] = cl;
-        else if (cat === CAT_SECRECY && cl > f[F_CROSS_SECRECY]) f[F_CROSS_SECRECY] = cl;
-        else if (cat === CAT_PASSIVE_STATUS && cl > f[F_CROSS_PASSIVE]) f[F_CROSS_PASSIVE] = cl;
-        else if (cat === CAT_OTHER_PURPOSE && cl > f[F_CROSS_OTHER_PURPOSE]) f[F_CROSS_OTHER_PURPOSE] = cl;
-      }
+        slot = slots.cross;
+        distance = widthDist(doc, cand.endCp, h.startCp);
+        window = crossClauseMaxW;
+      } else continue;
+      if (slot !== undefined) f[slot] = Math.max(f[slot], closeness(distance, window));
     }
 
     f[F_SAME_STRONG_LR] = Math.max(f[F_SAME_STRONG_L], f[F_SAME_STRONG_R]);
 
-    const nb = idx + 1 < candCount ? candidates[idx + 1].startCp : n;
     f[F_HAS_BRACKET_LABEL_R] = hasBracketedLabelRight(doc, cand.endCp, nb, hits) ? 1 : 0;
     f[F_HAS_IMM_CONNECTOR_L] = hasImmConn ? 1 : 0;
 
@@ -618,8 +552,7 @@ export function computeVetoesAndFeatures(
         if (clauseDelimKind(doc, k) === 1) { noHard = false; break; }
       }
       if (noHard) {
-        const pp = idx >= 2 ? candidates[idx - 2].endCp : 0;
-        const extLs = computeLeftClauseStart(doc, pp, candidates[idx - 1].startCp, sameClauseMaxW);
+        const extLs = leftStarts[idx - 1];
         let bestCr = 0;
         for (const h of hits) {
           if (h.catId === CAT_STRONG_LABEL && h.startCp >= extLs && h.endCp <= candidates[idx - 1].startCp) {
@@ -645,7 +578,7 @@ export function computeVetoesAndFeatures(
     f[F_IS_ALPHANUMERIC] = cand.isAlphanumeric ? 1 : 0;
     f[F_ALPHA_RANDOMNESS] = cand.alphaRandomness;
 
-    const stBits = doc.styleBits[cand.startCp];
+    const stBits = doc.sourceStyles?.[cand.srcStart] ?? 0;
     let prom = 0;
     if ((stBits & STYLE_BOLD) !== 0) prom += 40;
     if ((stBits & STYLE_LARGE_FONT) !== 0) prom += 60;
@@ -653,7 +586,7 @@ export function computeVetoesAndFeatures(
     if ((stBits & STYLE_ISOLATED_BLOCK) !== 0) prom += 50;
     if ((stBits & STYLE_CODE_TAG) !== 0) prom += 40;
     f[F_HTML_PROMINENCE] = Math.min(255, prom);
-    f[F_HTML_IN_LINK] = (stBits & STYLE_IN_LINK) !== 0 ? 1 : 0;
+    f[F_HTML_IN_LINK] = inLink(doc, cand) ? 1 : 0;
     f[F_IS_SENDER_HEADER] = isSenderHeaderCandidate(doc, cand, candidates) ? 1 : 0;
 
     allFeatures.push(f);

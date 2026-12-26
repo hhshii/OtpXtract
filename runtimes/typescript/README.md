@@ -1,6 +1,6 @@
 # otpxtract (TypeScript / JavaScript)
 
-Zero-dependency, synchronous, no-regex OTP extraction for browsers, Cloudflare Workers, Node.js, Bun, Deno, and React Native (Hermes). Ships a single embedded 12.3 KB (gzip) integer GBDT model covering 30+ languages and raw HTML emails.
+Zero-dependency, synchronous, no-regex OTP extraction for browsers, Cloudflare Workers, Node.js, Bun, Deno, and React Native (Hermes). Ships a single embedded 12.6 KB (gzip) integer GBDT model covering 30+ languages and raw HTML emails.
 
 Docs & live playground: https://otpxtract.pages.dev
 
@@ -61,8 +61,8 @@ const { extractCode: extractCodeLite } = require("otpxtract/code");
 
 | Import | What's included | Consumer bundle (min / gzip) |
 | :--- | :--- | ---: |
-| `otpxtract/code` | Plain-text `extractCode` & `createCodeExtractor` (no HTML tokenizer or metadata extractors) | 51.0 KB / 26.0 KB |
-| `otpxtract` | Full API (`extractCode`, `extract`, `analyze`, `extractHtml`, `analyzeHtml`, `createExtractor`) | 73.6 KB / 36.1 KB |
+| `otpxtract/code` | Plain-text `extractCode` & `createCodeExtractor` (no HTML tokenizer or metadata extractors) | 51.4 KB / 25.8 KB |
+| `otpxtract` | Full API (`extractCode`, `extract`, `analyze`, `extractHtml`, `analyzeHtml`, `createExtractor`) | 74.4 KB / 35.9 KB |
 
 Both sizes include the embedded 30-language `.otpx` model.
 

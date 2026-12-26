@@ -1,8 +1,10 @@
 // Zero-Foundation structured extractors: provider, domain, expiresIn (seconds), intent.
 
-private let bracketPairs: [(String, String)] = [
-    ("【", "】"), ("〖", "〗"), ("[", "]"), ("『", "』"),
-    ("「", "」"), ("〈", "〉"), ("《", "》"), ("［", "］"),
+private let bracketPairs: [Unicode.Scalar: Unicode.Scalar] = [
+    "【": "】", "〖": "〗", "[": "]", "『": "』", "「": "」", "〈": "〉", "《": "》", "［": "］",
+]
+private let trailingBrackets: [Unicode.Scalar: Unicode.Scalar] = [
+    "】": "【", "］": "［", "〗": "〖", "]": "[", "』": "『", "」": "「",
 ]
 
 private let carrierNoise: Set<String> = [
@@ -84,11 +86,10 @@ private let writtenNumbers: [String: Int] = [
 
 // Pure scalar helpers (zero Foundation, deterministic across OS/Swift versions)
 private func scalarTrimWS(_ s: String) -> String {
-    let sc = Array(s.unicodeScalars)
-    var a = 0, b = sc.count
-    while a < b && isWS(sc[a].value) { a += 1 }
-    while b > a && isWS(sc[b - 1].value) { b -= 1 }
-    return scalarsToString(sc, a, b)
+    var view = s.unicodeScalars[...]
+    while let first = view.first, isWS(first.value) { view.removeFirst() }
+    while let last = view.last, isWS(last.value) { view.removeLast() }
+    return String(view)
 }
 
 @inline(__always) private func isWS(_ v: UInt32) -> Bool {
@@ -97,9 +98,7 @@ private func scalarTrimWS(_ s: String) -> String {
 
 private func scalarsToString(_ sc: [Unicode.Scalar], _ a: Int, _ b: Int) -> String {
     guard a >= 0 && b >= a && b <= sc.count else { return "" }
-    var sv = String.UnicodeScalarView(); sv.reserveCapacity(b - a)
-    for i in a..<b { sv.append(sc[i]) }
-    return String(sv)
+    return String(String.UnicodeScalarView(sc[a..<b]))
 }
 
 private func indexOfScalars(_ hay: [Unicode.Scalar], _ needle: [Unicode.Scalar], from start: Int = 0) -> Int {
@@ -116,46 +115,16 @@ private func indexOfScalars(_ hay: [Unicode.Scalar], _ needle: [Unicode.Scalar],
     return -1
 }
 
-private func lastIndexOfScalars(_ hay: [Unicode.Scalar], _ needle: [Unicode.Scalar]) -> Int {
-    if needle.isEmpty || hay.count < needle.count { return -1 }
-    var i = hay.count - needle.count
-    while i >= 0 {
-        var ok = true
-        for j in 0..<needle.count { if hay[i + j].value != needle[j].value { ok = false; break } }
-        if ok { return i }
-        i -= 1
-    }
-    return -1
-}
-
-private func hasPrefixScalars(_ hay: [Unicode.Scalar], _ prefix: [Unicode.Scalar], at pos: Int = 0) -> Bool {
-    if pos + prefix.count > hay.count { return false }
-    for j in 0..<prefix.count { if hay[pos + j].value != prefix[j].value { return false } }
-    return true
-}
-
 private func hasSuffixScalars(_ hay: [Unicode.Scalar], _ suffix: [Unicode.Scalar]) -> Bool {
-    if suffix.count > hay.count { return false }
-    let base = hay.count - suffix.count
-    for j in 0..<suffix.count { if hay[base + j].value != suffix[j].value { return false } }
-    return true
+    hay.suffix(suffix.count).elementsEqual(suffix)
 }
 
 private func splitWS(_ s: String) -> [String] {
-    let sc = Array(s.unicodeScalars)
-    var out: [String] = []
-    var i = 0
-    while i < sc.count {
-        while i < sc.count && isWS(sc[i].value) { i += 1 }
-        if i >= sc.count { break }
-        let st = i
-        while i < sc.count && !isWS(sc[i].value) { i += 1 }
-        out.append(scalarsToString(sc, st, i))
-    }
-    return out
+    s.unicodeScalars.split { isWS($0.value) }.map { String($0) }
 }
 
 private func foldFullwidthStr(_ s: String) -> String {
+    guard s.utf8.contains(0xEF) else { return s }
     var sv = String.UnicodeScalarView()
     for sc in s.unicodeScalars {
         let o = sc.value
@@ -181,8 +150,6 @@ private func simpleLower(_ s: String) -> String {
 private let trimLSet: Set<UInt32> = Set(" \t:：-—·•.,;\"'()[]【】「」『』<>".unicodeScalars.map(\.value))
 private let trimRSet: Set<UInt32> = Set(" \t:：-—·•.,;\"'()[]【】「」『』<>的の의".unicodeScalars.map(\.value))
 private let trailingFillersScalars: [[Unicode.Scalar]] = trailingFillers.map { Array($0.unicodeScalars) }
-private let bracketPairsScalars: [([Unicode.Scalar], [Unicode.Scalar])] = bracketPairs.map { (Array($0.0.unicodeScalars), Array($0.1.unicodeScalars)) }
-private let endBracketScalars: [([Unicode.Scalar], [Unicode.Scalar])] = [("【", "】"), ("［", "］"), ("〖", "〗"), ("[", "]"), ("『", "』"), ("「", "」")].map { (Array($0.0.unicodeScalars), Array($0.1.unicodeScalars)) }
 private let endBracketTrimSet: Set<UInt32> = Set(" \t\r\n\u{00A0}\u{3000}。.!！?？".unicodeScalars.map(\.value))
 private let cooldownCuesBytes: [[UInt8]] = [
     "重复获取", "重新获取", "再次获取", "重新发送", "再次发送", "重发", "请勿重复", "勿重复",
@@ -270,15 +237,7 @@ private func cleanProviderCandidate(_ raw: String, _ winningCode: String?) -> St
 }
 
 private func domainToProvider(_ host: String) -> String? {
-    let low = simpleLower(host)
-    var parts: [String] = []
-    var cur: [UInt8] = []
-    for b in low.utf8 {
-        if b == 46 {
-            if !cur.isEmpty { parts.append(String(decoding: cur, as: UTF8.self)); cur.removeAll(keepingCapacity: true) }
-        } else { cur.append(b) }
-    }
-    if !cur.isEmpty { parts.append(String(decoding: cur, as: UTF8.self)) }
+    let parts = host.split(separator: ".").map(String.init)
     if parts.count < 2 { return nil }
     let suffix = parts[parts.count - 2] + "." + parts[parts.count - 1]
     let offset = twoPartTLDs.contains(suffix) ? 3 : 2
@@ -295,41 +254,20 @@ private func domainToProvider(_ host: String) -> String? {
     return label
 }
 
-private func extractFromBrackets(_ section: String, _ winningCode: String?) -> String? {
-    let sc = Array(section.unicodeScalars)
-    let n = sc.count
+private func extractFromBrackets(_ section: [Unicode.Scalar], _ winningCode: String) -> String? {
     var pos = 0
-    while pos < n && isWS(sc[pos].value) { pos += 1 }
-    var foundAny = true
-    while foundAny && pos < n {
-        foundAny = false
-        for (opSc, clSc) in bracketPairsScalars {
-            if hasPrefixScalars(sc, opSc, at: pos) {
-                let end = indexOfScalars(sc, clSc, from: pos + opSc.count)
-                if end > pos + opSc.count && end - pos <= 40 {
-                    let inner = scalarsToString(sc, pos + opSc.count, end)
-                    if let cleaned = cleanProviderCandidate(inner, winningCode) { return cleaned }
-                    pos = end + clSc.count
-                    while pos < n && (sc[pos].value == 32 || sc[pos].value == 9) { pos += 1 }
-                    foundAny = true
-                    break
-                }
-            }
-        }
+    while pos < section.count, let close = bracketPairs[section[pos]] {
+        let limit = min(section.count, pos + 41)
+        guard let end = section[(pos + 1)..<limit].firstIndex(of: close), end > pos + 1 else { break }
+        if let name = cleanProviderCandidate(scalarsToString(section, pos + 1, end), winningCode) { return name }
+        pos = end + 1
+        while pos < section.count && (section[pos] == " " || section[pos] == "\t") { pos += 1 }
     }
-    var trimEnd = n
-    while trimEnd > 0 && endBracketTrimSet.contains(sc[trimEnd - 1].value) { trimEnd -= 1 }
-    let trimmed = Array(sc[0..<trimEnd])
-    for (opSc, clSc) in endBracketScalars {
-        if hasSuffixScalars(trimmed, clSc) {
-            let st = lastIndexOfScalars(trimmed, opSc)
-            if st >= 0 && trimmed.count - st <= 32 {
-                let inner = scalarsToString(trimmed, st + opSc.count, trimmed.count - clSc.count)
-                if let cleaned = cleanProviderCandidate(inner, winningCode) { return cleaned }
-            }
-        }
-    }
-    return nil
+    var end = section.count
+    while end > 0 && endBracketTrimSet.contains(section[end - 1].value) { end -= 1 }
+    guard end > 0, let open = trailingBrackets[section[end - 1]],
+          let start = section[max(0, end - 32)..<end].lastIndex(of: open) else { return nil }
+    return cleanProviderCandidate(scalarsToString(section, start + 1, end - 1), winningCode)
 }
 
 private func selectSection(_ doc: CanonDoc, _ candidates: [Candidate], _ winnerIdx: Int, _ vetoes: [UInt32]? = nil) -> (Int, Int) {
@@ -364,8 +302,12 @@ private func selectSection(_ doc: CanonDoc, _ candidates: [Candidate], _ winnerI
 }
 
 func extractDomain(_ webMatches: [WebOtpMatch], winningCode: String) -> String? {
-    let hosts = Array(Set(webMatches.filter { $0.code == winningCode }.map(\.domain))).sorted()
-    return hosts.count == 1 ? hosts[0] : nil
+    var domain: String?
+    for match in webMatches where match.code == winningCode {
+        if let domain, domain != match.domain { return nil }
+        domain = match.domain
+    }
+    return domain
 }
 
 func extractProvider(
@@ -382,31 +324,38 @@ func extractProvider(
     if secS >= secE { secS = 0; secE = doc.cps.count }
 
     let srcS = doc.srcStart[secS]
-    let srcE = doc.srcEnd[secE - 1]
+    let srcE = doc.sourceEnd(secE)
     var section = scalarTrimWS(doc.sliceSource(srcS, srcE))
     if section.hasPrefix("<#>") {
         section = scalarTrimWS(String(section.unicodeScalars.dropFirst(3)))
     }
 
     // 1. Bracketed signature
-    if let br = extractFromBrackets(section, winner.code) { return br }
+    let secSc = Array(section.unicodeScalars)
+    if let br = extractFromBrackets(secSc, winner.code) { return br }
 
     // 2. WebOTP domain
     if let dom = extractDomain(webMatches, winningCode: winner.code), let db = domainToProvider(dom) { return db }
 
     // 3. Leading Provider: header
-    let strongLbls = hits
-        .filter { $0.catId == ModelConstants.catStrongLabel && $0.startCp >= secS && $0.endCp <= secE }
-        .sorted { ($0.endCp - $0.startCp) > ($1.endCp - $1.startCp) }
-    let shortLbls = hits.filter { h in
-        h.catId == ModelConstants.catShortLabel && h.startCp >= secS && h.endCp <= secE &&
-            !strongLbls.contains { s in s.startCp <= h.startCp && h.endCp <= s.endCp }
+    // Sweep backwards over hits ordered by end position to test containment.
+    var labelHits = hits.filter {
+        $0.catId == ModelConstants.catStrongLabel && $0.startCp >= secS && $0.endCp <= secE
     }
-    let labelHits = strongLbls + shortLbls
+    var short: [LexiconHit] = []
+    var remaining = labelHits.count, earliest = secE
+    for h in hits.reversed() where h.catId == ModelConstants.catShortLabel && h.startCp >= secS && h.endCp <= secE {
+        while remaining > 0 && labelHits[remaining - 1].endCp >= h.endCp {
+            remaining -= 1
+            earliest = min(earliest, labelHits[remaining].startCp)
+        }
+        if h.startCp < earliest { short.append(h) }
+    }
+    labelHits.sort { $0.endCp - $0.startCp > $1.endCp - $1.startCp }
+    labelHits.append(contentsOf: short.reversed())
 
-    let secSc = Array(section.unicodeScalars)
     for sepVal: UInt32 in [58, 0xFF1A] {
-        let cIdx = indexOfScalars(secSc, [Unicode.Scalar(sepVal)!])
+        let cIdx = secSc.prefix(25).firstIndex { $0.value == sepVal } ?? -1
         if cIdx >= 1 && cIdx <= 24 {
             let head = scalarsToString(secSc, 0, cIdx)
             if !asciiContains(head, "\n") && !asciiContains(head, "。") && !asciiContains(head, ",") && !asciiContains(head, "，") {
@@ -447,10 +396,9 @@ func extractProvider(
         }
         let tokens = splitWS(rest)
         var picked: [String] = []
-        for ti in 0..<min(4, tokens.count) {
-            let tok = tokens[ti]
+        for tok in tokens.prefix(4) {
             var tSc = Array(tok.unicodeScalars)
-            while !tSc.isEmpty && (tSc.last!.value == 46 || tSc.last!.value == 44) { tSc.removeLast() }
+            while tSc.last == "." || tSc.last == "," { tSc.removeLast() }
             let tokTrim = scalarsToString(tSc, 0, tSc.count)
             if tokTrim.isEmpty { break }
             let tl = simpleLower(tokTrim)
@@ -461,11 +409,10 @@ func extractProvider(
                 else if (u.value >= 65 && u.value <= 90) || (u.value >= 97 && u.value <= 122) { hasL = true }
             }
             if hasD && !hasL { break }
-            if providerStopWords.contains(tl) && !picked.isEmpty { break }
+            if providerStopWords.contains(tl) { break }
             if (tl == "of" || tl == "and" || tl == "&" || tl == "de" || tl == "du") && !picked.isEmpty {
                 picked.append(tok); continue
             }
-            if providerStopWords.contains(tl) && picked.isEmpty { break }
             if isBare && !isBareLatinBrandToken(tokTrim, tl) { break }
             picked.append(tokTrim)
         }
@@ -474,7 +421,7 @@ func extractProvider(
     }
 
     for lh in labelHits {
-        if let b = brandAfter(doc.srcEnd[lh.endCp - 1], true) { return b }
+        if let b = brandAfter(doc.sourceEnd(lh.endCp), true) { return b }
     }
     if let b = brandAfter(winner.srcEnd, false) { return b }
 
@@ -579,8 +526,7 @@ func extractProvider(
     }
 
     // 6. Brand prefix on candidate
-    if let bp = winner.brandPrefix { return bp }
-    return nil
+    return winner.brandPrefix
 }
 
 private func sliceCanonStr(_ doc: CanonDoc, _ s: Int, _ e: Int) -> String {
@@ -602,88 +548,86 @@ private func isExpiryClauseBreak(_ doc: CanonDoc, _ pos: Int) -> Bool {
     return false
 }
 
-func extractExpiresIn(_ doc: CanonDoc, hits: [LexiconHit]) -> Int? {
-    let unitHits = hits.filter { $0.catId == ModelConstants.catUnitTime }
-    let expiryHits = hits.filter { $0.catId == ModelConstants.catExpiry }
-    if unitHits.isEmpty { return nil }
-
-    let n = doc.cps.count
-    var bestTier = 99
-    var bestDist = 999_999
-    var bestPos = 999_999
-    var bestSecs: Int? = nil
-
-    for uh in unitHits {
-        let unitStr = sliceCanonStr(doc, uh.startCp, uh.endCp)
-        guard let mult = unitSeconds[unitStr] else { continue }
-
-        var cStart = uh.startCp
-        while cStart > 0 && !isExpiryClauseBreak(doc, cStart - 1) { cStart -= 1 }
-        var cEnd = uh.endCp
-        while cEnd < n && !isExpiryClauseBreak(doc, cEnd) { cEnd += 1 }
-        let clauseBytes = Array(sliceCanonStr(doc, cStart, cEnd).utf8)
-        var isCooldown = false
-        for cue in cooldownCuesBytes { if bytesContains(clauseBytes, cue) { isCooldown = true; break } }
-        if isCooldown { continue }
-
-        var candTier = 99
-        var candDist = 999_999
-        for eh in expiryHits {
-            let inClause = eh.startCp >= cStart && eh.endCp <= cEnd
-            let nonOverlap = eh.endCp <= uh.startCp || eh.startCp >= uh.endCp
-            if inClause && nonOverlap {
-                let d = eh.endCp <= uh.startCp ? (uh.startCp - eh.endCp) : (eh.startCp - uh.endCp)
-                if 0 < candTier || (candTier == 0 && d < candDist) { candTier = 0; candDist = d }
-            } else if inClause {
-                if 2 < candTier { candTier = 2; candDist = 0 }
-            } else {
-                let ad = abs(eh.startCp - uh.startCp)
-                if ad <= 36 && (3 < candTier || (candTier == 3 && ad < candDist)) { candTier = 3; candDist = ad }
-            }
+private func durationSeconds(_ doc: CanonDoc, _ start: Int, _ multiplier: Int) -> Int? {
+    var end = start
+    while end > 0 && doc.classes[end - 1] == ModelConstants.ccSpace { end -= 1 }
+    guard end > 0 else { return nil }
+    if multiplier == 3600 && doc.cps[end - 1] == 0x534A { return 1800 }
+    if doc.classes[end - 1] == ModelConstants.ccDigit {
+        var pos = end
+        while pos > 0 && doc.classes[pos - 1] == ModelConstants.ccDigit {
+            pos -= 1
+            if end - pos > 4 { return nil }
         }
-        if (unitStr == "分内" || unitStr == "分內") && 1 < candTier { candTier = 1; candDist = 0 }
-        if candTier >= 99 { continue }
-
-        var p = uh.startCp
-        while p > 0 && doc.classes[p - 1] == ModelConstants.ccSpace { p -= 1 }
-        if p <= 0 { continue }
-        var secs: Int? = nil
-        if mult == 3600 && doc.cps[p - 1] == 0x534A {
-            secs = 1800
-        } else if doc.classes[p - 1] == ModelConstants.ccDigit {
-            let dEnd = p
-            var dStart = dEnd
-            while dStart > 0 && doc.classes[dStart - 1] == ModelConstants.ccDigit { dStart -= 1 }
-            if dEnd - dStart >= 1 && dEnd - dStart <= 4 {
-                if let val = Int(sliceCanonStr(doc, dStart, dEnd)) {
-                    let vSecs = val * mult
-                    if vSecs >= 10 && vSecs <= 86400 { secs = vSecs }
-                }
-            }
-        }
-        if secs == nil {
-            for wlen in [7, 6, 5, 4, 3, 2, 1] {
-                let ws = p - wlen
-                if ws >= 0 {
-                    let word = sliceCanonStr(doc, ws, p)
-                    if let wv = writtenNumbers[word] {
-                        let vSecs = wv * mult
-                        if vSecs >= 10 && vSecs <= 86400 { secs = vSecs; break }
-                    }
-                }
-            }
-        }
-        guard let foundSecs = secs else { continue }
-        if candTier < bestTier ||
-            (candTier == bestTier && candDist < bestDist) ||
-            (candTier == bestTier && candDist == bestDist && uh.startCp < bestPos) {
-            bestTier = candTier
-            bestDist = candDist
-            bestPos = uh.startCp
-            bestSecs = foundSecs
+        guard let value = Int(sliceCanonStr(doc, pos, end)) else { return nil }
+        let seconds = value * multiplier
+        return (10...86400).contains(seconds) ? seconds : nil
+    }
+    for pos in max(0, end - 7)..<end {
+        if let value = writtenNumbers[sliceCanonStr(doc, pos, end)] {
+            let seconds = value * multiplier
+            if (10...86400).contains(seconds) { return seconds }
         }
     }
-    return bestSecs
+    return nil
+}
+
+func extractExpiresIn(_ doc: CanonDoc, hits: [LexiconHit]) -> Int? {
+    guard hits.contains(where: { $0.catId == ModelConstants.catUnitTime }) else { return nil }
+    let cues = hits.filter { $0.catId == ModelConstants.catExpiry }
+    let span = hits.reduce(0) { max($0, $1.endCp - $1.startCp) }
+    var clauseStart = 0, clauseEnd = 0, first = 0, previous = 0
+    var cooldown = false
+    var best = (99, 0, 0)
+    var result: Int?
+
+    for unit in hits where unit.catId == ModelConstants.catUnitTime {
+        let start = unit.startCp, end = unit.endCp
+        let name = sliceCanonStr(doc, start, end)
+        let implicit = name == "分内" || name == "分內"
+        guard implicit || !cues.isEmpty, let mult = unitSeconds[name],
+              let seconds = durationSeconds(doc, start, mult) else { continue }
+
+        if start < clauseStart || end > clauseEnd {
+            clauseStart = start
+            clauseEnd = end
+            while clauseStart > 0 && !isExpiryClauseBreak(doc, clauseStart - 1) { clauseStart -= 1 }
+            while clauseEnd < doc.cps.count && !isExpiryClauseBreak(doc, clauseEnd) { clauseEnd += 1 }
+            let clause = Array(sliceCanonStr(doc, clauseStart, clauseEnd).utf8)
+            cooldown = cooldownCuesBytes.contains { bytesContains(clause, $0) }
+        }
+        if cooldown { continue }
+
+        // Hits are ordered by end. Older cues only matter for the nearest
+        // same-clause match. Allow a full term of overlap on both sides.
+        while first < cues.count && cues[first].endCp < end - span - 36 {
+            if cues[first].startCp >= clauseStart { previous = cues[first].endCp }
+            first += 1
+        }
+        var rank = previous > clauseStart ? (0, start - previous) : (implicit ? 1 : 99, 0)
+        var limit = max(clauseEnd, start + 36 + span)
+        for cue in cues[first...] {
+            if cue.endCp > limit { break }
+            if cue.startCp >= clauseStart && cue.endCp <= clauseEnd {
+                let distance = max(start - cue.endCp, cue.startCp - end)
+                if distance >= 0 {
+                    if (0, distance) < rank { rank = (0, distance) }
+                    limit = min(clauseEnd, end + rank.1 + span)
+                } else if rank.0 > 2 {
+                    rank = (2, 0)
+                }
+            } else {
+                let distance = abs(cue.startCp - start)
+                if distance <= 36 && (3, distance) < rank { rank = (3, distance) }
+            }
+        }
+        let key = (rank.0, rank.1, start)
+        if key < best {
+            best = key
+            result = seconds
+        }
+    }
+    return result
 }
 
 func extractIntent(_ doc: CanonDoc, hits: [LexiconHit]) -> String? {

@@ -1,6 +1,6 @@
 # otpxtract (Python)
 
-Pure-Python, zero-dependency runtime for [OtpXtract](../../README.md). Extracts one-time verification codes from SMS, notifications, and raw HTML emails locally using only the Python standard library and an embedded 12.3 KB (gzip) integer GBDT model.
+Pure-Python, zero-dependency runtime for [OtpXtract](../../README.md). Extracts one-time verification codes from SMS, notifications, and raw HTML emails locally using only the Python standard library and an embedded 12.6 KB (gzip) integer GBDT model.
 
 Docs & live playground: https://otpxtract.pages.dev
 
@@ -73,7 +73,7 @@ if analysis.decision == "uncertain":
 class Options:
     allow_bare_code: bool = False       # Accept 4-8 digit bare codes with no surrounding text
     alphanumeric: Optional[bool] = None # None uses model default (True: strict 5-8 char ASCII alnum)
-    max_length: int = 4096              # Default: 4096 (text) / 262144 (extract_html / analyze_html)
+    max_length: Optional[int] = None    # Default: 4096 (text) / 262144 (HTML)
     format: str = "text"                # "text" | "html" | "auto"
 ```
 

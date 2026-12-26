@@ -66,11 +66,9 @@ internal fun scanLexicon(doc: CanonDoc, automaton: ACAutomaton): List<LexiconHit
                     }
                 }
                 var mask = outCatMask[o]
-                var catId = 0
                 while (mask != 0) {
-                    if ((mask and 1) != 0) hits.add(LexiconHit(catId, startCp, endCp))
-                    mask = mask ushr 1
-                    catId++
+                    hits.add(LexiconHit(mask.countTrailingZeroBits(), startCp, endCp))
+                    mask = mask and (mask - 1)
                 }
             }
         }
@@ -95,53 +93,30 @@ private fun isValidHost(cps: IntArray, s: Int, e: Int): Boolean {
     return hasDot && labelLen >= 2 && cps[e - 1] != 45
 }
 
-internal fun scanWebOtp(doc: CanonDoc): List<WebOtpMatch> {
-    val cps = doc.cps; val n = cps.size
+// Only a complete @host #code [@embedded] line can bind a numeric candidate.
+internal fun scanWebOtp(doc: CanonDoc, candidates: List<Candidate>): List<WebOtpMatch> {
+    val cps = doc.cps
     val matches = ArrayList<WebOtpMatch>()
-    var pos = 0
-    while (pos < n) {
-        var lineEnd = pos
-        while (lineEnd < n && cps[lineEnd] != 0x0A) lineEnd++
-        if (pos < lineEnd && cps[pos] == 64) {
-            val dStart = pos + 1
-            var dEnd = dStart
-            while (dEnd < lineEnd && isHostChar(cps[dEnd])) dEnd++
-            if (isValidHost(cps, dStart, dEnd) && dEnd < lineEnd && cps[dEnd] == 32) {
-                var q = dEnd
-                while (q < lineEnd && cps[q] == 32) q++
-                if (q < lineEnd && cps[q] == 35) {
-                    val cStart = q + 1
-                    var cEnd = cStart
-                    val digits = StringBuilder()
-                    while (cEnd < lineEnd && ((cps[cEnd] in 48..57) || cps[cEnd] == 32 || cps[cEnd] == 45)) {
-                        if (cps[cEnd] == 32 || cps[cEnd] == 45) {
-                            if (cEnd + 1 < lineEnd && cps[cEnd + 1] in 48..57) { cEnd++; continue }
-                            break
-                        }
-                        digits.append(cps[cEnd].toChar())
-                        cEnd++
-                    }
-                    var r = cEnd
-                    while (r < lineEnd && cps[r] == 32) r++
-                    var okTail = r == lineEnd
-                    if (!okTail && cps[r] == 64) {
-                        r++
-                        while (r < lineEnd && isHostChar(cps[r])) r++
-                        while (r < lineEnd && cps[r] == 32) r++
-                        okTail = r == lineEnd
-                    }
-                    if (okTail && digits.length in 4..8) {
-                        val dom = StringBuilder(dEnd - dStart)
-                        for (k in dStart until dEnd) dom.append(cps[k].toChar())
-                        matches.add(WebOtpMatch(digits.toString(), dom.toString(), cStart, cEnd))
-                    }
-                }
-            }
+    for (c in candidates) {
+        val start = c.startCp
+        val end = c.endCp
+        if (c.isAlphanumeric || start < 2 || cps[start - 1] != 35 || cps[start - 2] != 32) continue
+        val hostEnd = start - 2
+        var host = hostEnd
+        while (host > 0 && isHostChar(cps[host - 1])) host--
+        if (host == 0 || cps[host - 1] != 64 || (host > 1 && cps[host - 2] != 10)) continue
+        if (!isValidHost(cps, host, hostEnd) || doc.inLink(start, end)) continue
+        if (end < cps.size && cps[end] != 10) {
+            if (end + 1 >= cps.size || cps[end] != 32 || cps[end + 1] != 64) continue
+            var tail = end + 2
+            while (tail < cps.size && cps[tail] != 10) tail++
+            if (!isValidHost(cps, end + 2, tail)) continue
         }
-        pos = lineEnd + 1
+        matches.add(WebOtpMatch(c.code, String(cps, host, hostEnd - host), start, end))
     }
     return matches
 }
+
 
 private fun isDecimalJoiner(cp: Int): Boolean =
     cp == 46 || cp == 44 || cp == 0x060C || cp == 0x066B || cp == 0x066C || cp == 47 || cp == 45
@@ -161,14 +136,14 @@ private val ALPHA_PREFIX_DENY = setOf(
     "ca", "mu", "cz", "aa", "dl", "ba", "lh", "af", "nh", "sq", "ua",
 )
 
-private fun hasTrailingUnitTime(endCp: Int, doc: CanonDoc, unitStarts: Set<Int>): Boolean {
+private fun hasTrailingUnitTime(endCp: Int, doc: CanonDoc, hits: List<LexiconHit>): Boolean {
     val cps = doc.cps; val n = cps.size
     if (endCp >= n || cps[endCp] != 32) return false
     var p = endCp + 1; var dCnt = 0
-    while (p < n && doc.classes[p] == ModelConstants.CC_DIGIT) { dCnt++; p++ }
+    while (p < n && dCnt < 4 && doc.classes[p] == ModelConstants.CC_DIGIT) { dCnt++; p++ }
     if (dCnt !in 1..3) return false
     while (p < n && cps[p] == 32) p++
-    return p in unitStarts
+    return hits.any { it.catId == ModelConstants.CAT_UNIT_TIME && it.startCp == p }
 }
 
 private fun checkBrandPrefix(startCp: Int, doc: CanonDoc): String? {
@@ -242,7 +217,8 @@ private fun scoreAlphanumericShape(doc: CanonDoc, startCp: Int, endCp: Int, comp
         } else {
             nLetters++
             lastLetterIdx = nDigits + nLetters - 1
-            if (doc.rawUpper[k]) hasUpper = true else hasLower = true
+            val raw = doc.sourceText[doc.u16Start[k]].code
+            if (raw in 65..90 || raw in 0xFF21..0xFF3A) hasUpper = true else hasLower = true
         }
         if (prevIsD >= 0 && prevIsD != isD) transitions++
         prevIsD = isD
@@ -263,17 +239,13 @@ private fun scoreAlphanumericShape(doc: CanonDoc, startCp: Int, endCp: Int, comp
     return minOf(255, score) to false
 }
 
-internal fun scanCandidates(doc: CanonDoc, lexHits: List<LexiconHit>, allowAlphanumeric: Boolean = true): List<Candidate> {
+internal fun scanCandidates(doc: CanonDoc, lexHits: List<LexiconHit>, allowAlphanumeric: Boolean, limit: Int): List<Candidate> {
     val cps = doc.cps; val classes = doc.classes; val scripts = doc.digitScripts; val n = cps.size
     if (n == 0) return emptyList()
-    val unitStarts = HashSet<Int>()
-    for (h in lexHits) if (h.catId == ModelConstants.CAT_UNIT_TIME) unitStarts.add(h.startCp)
 
     val candidates = ArrayList<Candidate>()
-    var claimedUntil = 0
     var i = 0
-    while (i < n) {
-        if (i < claimedUntil) { i++; continue }
+    while (i < n && candidates.size <= limit) {
         val cc = classes[i]
 
         if (cc == ModelConstants.CC_DIGIT) {
@@ -297,49 +269,40 @@ internal fun scanCandidates(doc: CanonDoc, lexHits: List<LexiconHit>, allowAlpha
             val r1Len = r1End - i
             if (mixedScript) { i = r1End; continue }
 
-            if (r1End < n && classes[r1End] == ModelConstants.CC_ASCII_LETTER) {
+            // A numeric first group can belong to a mixed token such as 1234-1A2B.
+            var suffix = r1End
+            if (r1Len in 3..4 && suffix < n && cps[suffix] == 45) {
+                suffix++
+                while (suffix < n && suffix < r1End + 4 && classes[suffix] == ModelConstants.CC_DIGIT) suffix++
+            }
+            if (suffix < n && classes[suffix] == ModelConstants.CC_ASCII_LETTER) {
                 if (!(allowAlphanumeric && script0 == 1)) {
                     while (r1End < n && (classes[r1End] == ModelConstants.CC_DIGIT || classes[r1End] == ModelConstants.CC_ASCII_LETTER)) r1End++
                     i = r1End; continue
                 }
             } else {
-                fun digitRunLen(pos: Int): Int {
-                    var p = pos
-                    while (p < n && classes[p] == ModelConstants.CC_DIGIT && scripts[p] == script0) p++
-                    if (p < n && (classes[p] == ModelConstants.CC_DIGIT || classes[p] == ModelConstants.CC_ASCII_LETTER)) return -1
-                    return p - pos
+                fun sameSizeGroup(start: Int): Boolean {
+                    val end = start + r1Len
+                    if (end > n) return false
+                    for (k in start until end) if (scripts[k] != script0) return false
+                    return end == n || (classes[end] != ModelConstants.CC_DIGIT && classes[end] != ModelConstants.CC_ASCII_LETTER)
                 }
 
-                var candEnd = -1; var isGrouped = false
-                if (r1Len == 4 && r1End + 1 < n && (cps[r1End] == 32 || cps[r1End] == 45)) {
-                    val sep = cps[r1End]
-                    if (digitRunLen(r1End + 1) == 4) {
-                        val e2 = r1End + 5
-                        if (!(e2 + 1 < n && cps[e2] == sep && classes[e2 + 1] == ModelConstants.CC_DIGIT)) { candEnd = e2; isGrouped = true }
+                var candEnd = if (r1Len in 4..8) r1End else -1
+                if (r1Len in 3..4 && r1End < n && (cps[r1End] == 32 || cps[r1End] == 45)) {
+                    if (sameSizeGroup(r1End + 1)) candEnd = r1End + 1 + r1Len
+                } else if (r1Len in 1..2) {
+                    val minimum = if (r1Len == 1) 4 else 3
+                    var p = r1End
+                    var groups = 1
+                    while (groups < 8 / r1Len && p < n && cps[p] == 32 && sameSizeGroup(p + 1)) {
+                        if (groups >= minimum && hasTrailingUnitTime(p, doc, lexHits)) break
+                        p += 1 + r1Len
+                        groups++
                     }
+                    if (groups >= minimum) candEnd = p
                 }
-                if (candEnd < 0 && r1Len == 3 && r1End + 1 < n && (cps[r1End] == 32 || cps[r1End] == 45)) {
-                    val sep = cps[r1End]
-                    if (digitRunLen(r1End + 1) == 3) {
-                        val e2 = r1End + 4
-                        if (!(e2 + 1 < n && cps[e2] == sep && classes[e2 + 1] == ModelConstants.CC_DIGIT)) { candEnd = e2; isGrouped = true }
-                    }
-                }
-                if (candEnd < 0 && r1Len == 2 && r1End + 1 < n && cps[r1End] == 32) {
-                    var p = r1End; var groups = 1
-                    while (groups < 4 && p + 1 < n && cps[p] == 32) {
-                        if (digitRunLen(p + 1) == 2) { p += 3; groups++ } else break
-                    }
-                    if (groups == 3 || groups == 4) { candEnd = p; isGrouped = true }
-                }
-                if (candEnd < 0 && r1Len == 1 && r1End + 1 < n && cps[r1End] == 32) {
-                    var p = r1End; var groups = 1
-                    while (groups < 8 && p + 1 < n && cps[p] == 32) {
-                        if (digitRunLen(p + 1) == 1) { p += 2; groups++ } else break
-                    }
-                    if (groups in 4..8) { candEnd = p; isGrouped = true }
-                }
-                if (candEnd < 0 && r1Len in 4..8) { candEnd = r1End; isGrouped = false }
+                val isGrouped = candEnd > r1End
 
                 if (candEnd > i) {
                     var rightBad = false
@@ -348,19 +311,20 @@ internal fun scanCandidates(doc: CanonDoc, lexHits: List<LexiconHit>, allowAlpha
                         if (ncc == ModelConstants.CC_DIGIT || ncc == ModelConstants.CC_ASCII_LETTER || ncc == ModelConstants.CC_LETTER_CONT) rightBad = true
                         else if (candEnd + 1 < n && isDecimalJoiner(cps[candEnd]) && classes[candEnd + 1] == ModelConstants.CC_DIGIT) rightBad = true
                         else if (candEnd + 1 < n && cps[candEnd] == 32 && classes[candEnd + 1] == ModelConstants.CC_DIGIT) {
-                            if (!hasTrailingUnitTime(candEnd, doc, unitStarts)) rightBad = true
+                            if (!hasTrailingUnitTime(candEnd, doc, lexHits)) rightBad = true
                         }
                     }
                     if (!rightBad) {
                         val sb = StringBuilder()
                         for (k in i until candEnd) if (classes[k] == ModelConstants.CC_DIGIT) sb.append(cps[k].toChar())
-                        val u16s = doc.u16Start[i]; val u16e = doc.u16End[candEnd - 1]
+                        val u16s = doc.u16Start[i]; val u16e = doc.utf16End(candEnd)
                         candidates.add(Candidate(
                             sb.toString(), doc.sourceText.substring(u16s, u16e),
-                            i, candEnd, doc.srcStart[i], doc.srcEnd[candEnd - 1], u16s, u16e,
+                            i, candEnd, doc.srcStart[i], doc.sourceEnd(candEnd), u16s, u16e,
                             isGrouped, false, brandPrefix, 0, false,
                         ))
-                        claimedUntil = candEnd; i = candEnd; continue
+                        i = candEnd
+                        continue
                     }
                 }
                 i = maxOf(i + 1, r1End); continue
@@ -395,7 +359,7 @@ internal fun scanCandidates(doc: CanonDoc, lexHits: List<LexiconHit>, allowAlpha
                     rightOk = false
                 }
             }
-            if (rightOk) {
+            if (rightOk && candEnd - i - (if (isGrouped) 1 else 0) in 5..8) {
                 val lowSb = StringBuilder(); val upSb = StringBuilder()
                 var hasL = false; var hasD = false
                 for (k in i until candEnd) {
@@ -404,15 +368,16 @@ internal fun scanCandidates(doc: CanonDoc, lexHits: List<LexiconHit>, allowAlpha
                     if (c in 97..122) { hasL = true; lowSb.append(c.toChar()); upSb.append((c - 32).toChar()) }
                     else if (c in 48..57) { hasD = true; lowSb.append(c.toChar()); upSb.append(c.toChar()) }
                 }
-                if (lowSb.length in 5..8 && hasL && hasD) {
+                if (hasL && hasD) {
                     val (randScore, isNoise) = scoreAlphanumericShape(doc, i, candEnd, lowSb.toString())
-                    val u16s = doc.u16Start[i]; val u16e = doc.u16End[candEnd - 1]
+                    val u16s = doc.u16Start[i]; val u16e = doc.utf16End(candEnd)
                     candidates.add(Candidate(
                         upSb.toString(), doc.sourceText.substring(u16s, u16e),
-                        i, candEnd, doc.srcStart[i], doc.srcEnd[candEnd - 1], u16s, u16e,
+                        i, candEnd, doc.srcStart[i], doc.sourceEnd(candEnd), u16s, u16e,
                         isGrouped, true, null, if (isNoise) 0 else randScore, isNoise,
                     ))
-                    claimedUntil = candEnd; i = candEnd; continue
+                    i = candEnd
+                    continue
                 }
             }
             i = maxOf(i + 1, candEnd); continue

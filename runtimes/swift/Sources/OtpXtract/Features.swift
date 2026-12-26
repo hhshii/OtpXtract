@@ -43,6 +43,28 @@ enum FeatIdx {
     }
 }
 
+private func proximity(_ category: Int) -> (left: Int?, right: Int?, cross: Int?) {
+    switch category {
+    case ModelConstants.catStrongLabel: return (FeatIdx.sameStrongL, FeatIdx.sameStrongR, FeatIdx.crossStrong)
+    case ModelConstants.catShortLabel: return (FeatIdx.sameShortL, FeatIdx.sameShortR, nil)
+    case ModelConstants.catWeakLabel: return (FeatIdx.sameWeakL, FeatIdx.sameWeakR, nil)
+    case ModelConstants.catAuthPurpose: return (FeatIdx.sameAuthL, FeatIdx.sameAuthR, FeatIdx.crossAuth)
+    case ModelConstants.catInputAction: return (FeatIdx.sameActionL, FeatIdx.sameActionR, nil)
+    case ModelConstants.catExpiry: return (FeatIdx.sameExpiryL, FeatIdx.sameExpiryR, FeatIdx.crossExpiry)
+    case ModelConstants.catSecrecy: return (FeatIdx.sameSecrecyL, FeatIdx.sameSecrecyR, FeatIdx.crossSecrecy)
+    case ModelConstants.catRefBefore: return (FeatIdx.sameRefBeforeL, nil, nil)
+    case ModelConstants.catRefAfter: return (nil, FeatIdx.sameRefAfterR, nil)
+    case ModelConstants.catOtherPurpose: return (FeatIdx.sameOtherPurposeLR, FeatIdx.sameOtherPurposeLR, FeatIdx.crossOtherPurpose)
+    case ModelConstants.catDestination: return (FeatIdx.sameDestinationL, nil, nil)
+    case ModelConstants.catPassiveStatus: return (FeatIdx.samePassiveLR, FeatIdx.samePassiveLR, FeatIdx.crossPassive)
+    case ModelConstants.catDistraction: return (FeatIdx.sameDistractionLR, FeatIdx.sameDistractionLR, nil)
+    case ModelConstants.catCopula: return (FeatIdx.sameCopulaL, nil, nil)
+    case ModelConstants.catChangeContact: return (FeatIdx.sameChangeContactL, nil, nil)
+    case ModelConstants.catApproval: return (nil, FeatIdx.sameApprovalR, nil)
+    default: return (nil, nil, nil)
+    }
+}
+
 @inline(__always) private func widthDist(_ doc: CanonDoc, _ a: Int, _ b: Int) -> Int {
     b <= a ? 0 : doc.prefixWidth[b] - doc.prefixWidth[a]
 }
@@ -73,24 +95,18 @@ private func clauseDelimKind(_ doc: CanonDoc, _ pos: Int) -> Int {
 }
 
 private func computeLeftClauseStart(_ doc: CanonDoc, _ prevBound: Int, _ candStart: Int, _ maxW: Int) -> Int {
-    let targetPw = doc.prefixWidth[candStart] - maxW
-    var minLeft = candStart
-    while minLeft > prevBound && doc.prefixWidth[minLeft] > targetPw { minLeft -= 1 }
-    var clauseStart = minLeft
-    var p = minLeft
-    while p < candStart {
-        let kind = clauseDelimKind(doc, p)
-        if kind == 1 { clauseStart = p + 1 }
-        else if kind == 2 {
-            if !allPureSep(doc, p + 1, candStart) { clauseStart = p + 1 }
-        } else if kind == 3 {
-            let prevNl = p > minLeft && doc.classes[p - 1] == ModelConstants.ccNewline
-            let nextNl = p + 1 < candStart && doc.classes[p + 1] == ModelConstants.ccNewline
-            if prevNl || nextNl || !allPureSep(doc, p + 1, candStart) { clauseStart = p + 1 }
-        }
-        p += 1
+    let target = doc.prefixWidth[candStart] - maxW
+    var pos = candStart
+    var pure = true
+    while pos > prevBound && doc.prefixWidth[pos] > target {
+        pos -= 1
+        let kind = clauseDelimKind(doc, pos)
+        if kind == 1 || (kind != 0 && !pure) { return pos + 1 }
+        if kind == 3 && pos > prevBound && doc.prefixWidth[pos] > target &&
+            doc.classes[pos - 1] == ModelConstants.ccNewline { return pos + 1 }
+        if pure && !isPureSep(doc.cps[pos]) { pure = false }
     }
-    return clauseStart
+    return pos
 }
 
 private func computeRightClauseEnd(_ doc: CanonDoc, _ candEnd: Int, _ nextBound: Int, _ maxW: Int) -> Int {
@@ -104,33 +120,27 @@ private func computeRightClauseEnd(_ doc: CanonDoc, _ candEnd: Int, _ nextBound:
 }
 
 private func computeCrossLeftStart(_ doc: CanonDoc, _ prevBound: Int, _ candStart: Int, _ maxW: Int) -> Int {
-    let targetPw = doc.prefixWidth[candStart] - maxW
-    var minLeft = candStart
-    while minLeft > prevBound && doc.prefixWidth[minLeft] > targetPw { minLeft -= 1 }
-    var crossStart = minLeft
-    var p = minLeft
-    while p < candStart {
-        if doc.classes[p] == ModelConstants.ccNewline {
-            var q = p + 1
-            while q < candStart && doc.classes[q] == ModelConstants.ccSpace { q += 1 }
-            if q < candStart && doc.classes[q] == ModelConstants.ccNewline {
-                crossStart = q + 1; p = q + 1; continue
-            }
+    let target = doc.prefixWidth[candStart] - maxW
+    var left = candStart
+    while left > prevBound && doc.prefixWidth[left] > target { left -= 1 }
+    // The canonicalizer removes any spaces between consecutive newlines.
+    var p = left
+    while p + 1 < candStart {
+        if doc.classes[p] == ModelConstants.ccNewline && doc.classes[p + 1] == ModelConstants.ccNewline {
+            left = p + 2
+            p += 1
         }
         p += 1
     }
-    return crossStart
+    return left
 }
 
 private func computeCrossRightEnd(_ doc: CanonDoc, _ candEnd: Int, _ nextBound: Int, _ maxW: Int) -> Int {
-    let targetPw = doc.prefixWidth[candEnd] + maxW
+    let target = doc.prefixWidth[candEnd] + maxW
     var p = candEnd
-    while p < nextBound && doc.prefixWidth[p] < targetPw {
-        if doc.classes[p] == ModelConstants.ccNewline {
-            var q = p + 1
-            while q < nextBound && doc.classes[q] == ModelConstants.ccSpace { q += 1 }
-            if q < nextBound && doc.classes[q] == ModelConstants.ccNewline { return p }
-        }
+    while p < nextBound && doc.prefixWidth[p] < target {
+        if doc.classes[p] == ModelConstants.ccNewline && p + 1 < nextBound &&
+            doc.classes[p + 1] == ModelConstants.ccNewline { break }
         p += 1
     }
     return p
@@ -271,8 +281,6 @@ func computeVetoesAndFeatures(
 
     var leftStarts = [Int](repeating: 0, count: candCount)
     var rightEnds = [Int](repeating: 0, count: candCount)
-    var crossLefts = [Int](repeating: 0, count: candCount)
-    var crossRights = [Int](repeating: 0, count: candCount)
 
     for idx in 0..<candCount {
         let c = candidates[idx]
@@ -280,8 +288,6 @@ func computeVetoesAndFeatures(
         let nb = idx + 1 < candCount ? candidates[idx + 1].startCp : n
         leftStarts[idx] = computeLeftClauseStart(doc, pb, c.startCp, sameClauseMaxW)
         rightEnds[idx] = computeRightClauseEnd(doc, c.endCp, nb, sameClauseMaxW)
-        crossLefts[idx] = computeCrossLeftStart(doc, pb, c.startCp, crossClauseMaxW)
-        crossRights[idx] = computeCrossRightEnd(doc, c.endCp, nb, crossClauseMaxW)
     }
 
     var vetoes = [UInt32](repeating: 0, count: candCount)
@@ -332,7 +338,7 @@ func computeVetoesAndFeatures(
         if isSenderHeaderCandidate(doc, cand, candidates) {
             v |= VetoFlags.refDirect; isRefVetoed[idx] = true
         }
-        if (doc.styleBits[cand.startCp] & StyleBits.inLink) != 0 {
+        if doc.inLink(cand.startCp, cand.endCp) {
             v |= VetoFlags.inUrl
         }
         vetoes[idx] = v
@@ -370,14 +376,13 @@ func computeVetoesAndFeatures(
         runStart = runEnd + 1
     }
 
-    if hits.contains(where: { $0.catId == ModelConstants.catListIntro }) {
-        if Set(candidates.map(\.code)).count >= 2 {
-            for idx in 0..<candCount { vetoes[idx] |= VetoFlags.listMember }
+    var valueCounts: [String: Int] = [:]
+    if candCount > 1 {
+        for c in candidates { valueCounts[c.code, default: 0] += 1 }
+        if valueCounts.count > 1 && hits.contains(where: { $0.catId == ModelConstants.catListIntro }) {
+            for idx in candidates.indices { vetoes[idx] |= VetoFlags.listMember }
         }
     }
-
-    var valueCounts: [String: Int] = [:]
-    for c in candidates { valueCounts[c.code, default: 0] += 1 }
 
     @inline(__always) func isTldHit(_ h: LexiconHit) -> Bool {
         h.startCp >= 2 && doc.cps[h.startCp - 1] == 46 &&
@@ -393,16 +398,22 @@ func computeVetoesAndFeatures(
     var allFeatures: [[UInt8]] = []
     allFeatures.reserveCapacity(candCount)
 
+    let oneParagraph = !doc.classes.contains(ModelConstants.ccNewline)
     for idx in 0..<candCount {
         let cand = candidates[idx]
         var f = [UInt8](repeating: 0, count: ModelConstants.featureCount)
-        let ls = leftStarts[idx], re = rightEnds[idx], cls = crossLefts[idx], cre = crossRights[idx]
+        let ls = leftStarts[idx], re = rightEnds[idx]
+        let pb = idx > 0 ? candidates[idx - 1].endCp : 0
+        let nb = idx + 1 < candCount ? candidates[idx + 1].startCp : n
+        let withinBounds = oneParagraph && doc.prefixWidth[nb] - doc.prefixWidth[pb] < crossClauseMaxW
+        let cls = withinBounds ? pb : computeCrossLeftStart(doc, pb, cand.startCp, crossClauseMaxW)
+        let cre = withinBounds ? nb : computeCrossRightEnd(doc, cand.endCp, nb, crossClauseMaxW)
 
         f[FeatIdx.digitLen] = UInt8(min(255, cand.code.utf8.count))
         f[FeatIdx.isSixDigits] = (!cand.isAlphanumeric && cand.code.utf8.count == 6) ? 1 : 0
         f[FeatIdx.isGrouped] = cand.isGrouped ? 1 : 0
         f[FeatIdx.candCount] = UInt8(min(8, candCount))
-        f[FeatIdx.isRepeated] = (valueCounts[cand.code] ?? 0) > 1 ? 1 : 0
+        f[FeatIdx.isRepeated] = candCount > 1 && (valueCounts[cand.code] ?? 0) > 1 ? 1 : 0
         f[FeatIdx.isWebOtp] = webCodes.contains(cand.code) ? 1 : 0
         f[FeatIdx.hasBrandPrefix] = cand.brandPrefix != nil ? 1 : 0
         f[FeatIdx.isFirstClause] = ls == 0 ? 1 : 0
@@ -435,111 +446,44 @@ func computeVetoesAndFeatures(
         }
 
         var hasImmConn = false
-
         for h in hits {
             let cat = h.catId
             if cat == ModelConstants.catDistraction && isTldHit(h) { continue }
-
+            let slots = proximity(cat)
+            let label = cat == ModelConstants.catStrongLabel || cat == ModelConstants.catShortLabel || cat == ModelConstants.catWeakLabel
+            let slot: Int?
+            let distance: Int
+            var window = sameClauseMaxW
             if h.startCp >= ls && h.endCp <= cand.startCp {
-                let cl = closeness(widthDist(doc, h.endCp, cand.startCp), sameClauseMaxW)
-                switch cat {
-                case ModelConstants.catStrongLabel:
-                    if h.endCp > maxLeftBlockerEnd {
-                        if cl > f[FeatIdx.sameStrongL] { f[FeatIdx.sameStrongL] = cl }
-                        if !hasImmConn && isConnectorBetween(doc, h.endCp, cand.startCp, copulaSpans) { hasImmConn = true }
-                    }
-                case ModelConstants.catShortLabel:
-                    if h.endCp > maxLeftBlockerEnd {
-                        if cl > f[FeatIdx.sameShortL] { f[FeatIdx.sameShortL] = cl }
-                        if !hasImmConn && isConnectorBetween(doc, h.endCp, cand.startCp, copulaSpans) { hasImmConn = true }
-                    }
-                case ModelConstants.catWeakLabel:
-                    if h.endCp > maxLeftBlockerEnd {
-                        if cl > f[FeatIdx.sameWeakL] { f[FeatIdx.sameWeakL] = cl }
-                        if !hasImmConn && isConnectorBetween(doc, h.endCp, cand.startCp, copulaSpans) { hasImmConn = true }
-                    }
-                case ModelConstants.catAuthPurpose:
-                    if h.endCp > maxLeftBlockerEnd && cl > f[FeatIdx.sameAuthL] { f[FeatIdx.sameAuthL] = cl }
-                case ModelConstants.catInputAction:
-                    if cl > f[FeatIdx.sameActionL] { f[FeatIdx.sameActionL] = cl }
-                case ModelConstants.catExpiry:
-                    if cl > f[FeatIdx.sameExpiryL] { f[FeatIdx.sameExpiryL] = cl }
-                case ModelConstants.catSecrecy:
-                    if cl > f[FeatIdx.sameSecrecyL] { f[FeatIdx.sameSecrecyL] = cl }
-                case ModelConstants.catRefBefore:
-                    if cl > f[FeatIdx.sameRefBeforeL] { f[FeatIdx.sameRefBeforeL] = cl }
-                case ModelConstants.catOtherPurpose:
-                    if cl > f[FeatIdx.sameOtherPurposeLR] { f[FeatIdx.sameOtherPurposeLR] = cl }
-                case ModelConstants.catDestination:
-                    if cl > f[FeatIdx.sameDestinationL] { f[FeatIdx.sameDestinationL] = cl }
-                case ModelConstants.catPassiveStatus:
-                    if cl > f[FeatIdx.samePassiveLR] { f[FeatIdx.samePassiveLR] = cl }
-                case ModelConstants.catDistraction:
-                    if cl > f[FeatIdx.sameDistractionLR] { f[FeatIdx.sameDistractionLR] = cl }
-                case ModelConstants.catChangeContact:
-                    if cl > f[FeatIdx.sameChangeContactL] { f[FeatIdx.sameChangeContactL] = cl }
-                case ModelConstants.catCopula:
-                    if cl > f[FeatIdx.sameCopulaL] { f[FeatIdx.sameCopulaL] = cl }
-                default: break
+                if (label || cat == ModelConstants.catAuthPurpose) && h.endCp <= maxLeftBlockerEnd { continue }
+                if label && !hasImmConn {
+                    hasImmConn = isConnectorBetween(doc, h.endCp, cand.startCp, copulaSpans)
                 }
+                slot = slots.left
+                distance = widthDist(doc, h.endCp, cand.startCp)
             } else if h.startCp >= cand.endCp && h.endCp <= re {
-                let wd = widthDist(doc, cand.endCp, h.startCp)
-                let cl = closeness(wd, sameClauseMaxW)
-                switch cat {
-                case ModelConstants.catStrongLabel:
-                    if h.endCp <= minRightBlockerStart && cl > f[FeatIdx.sameStrongR] { f[FeatIdx.sameStrongR] = cl }
-                case ModelConstants.catShortLabel:
-                    if h.endCp <= minRightBlockerStart && cl > f[FeatIdx.sameShortR] { f[FeatIdx.sameShortR] = cl }
-                case ModelConstants.catWeakLabel:
-                    if h.endCp <= minRightBlockerStart && cl > f[FeatIdx.sameWeakR] { f[FeatIdx.sameWeakR] = cl }
-                case ModelConstants.catAuthPurpose:
-                    if h.endCp <= minRightBlockerStart && cl > f[FeatIdx.sameAuthR] { f[FeatIdx.sameAuthR] = cl }
-                case ModelConstants.catInputAction:
-                    if cl > f[FeatIdx.sameActionR] { f[FeatIdx.sameActionR] = cl }
-                case ModelConstants.catExpiry:
-                    if cl > f[FeatIdx.sameExpiryR] { f[FeatIdx.sameExpiryR] = cl }
-                case ModelConstants.catSecrecy:
-                    if cl > f[FeatIdx.sameSecrecyR] { f[FeatIdx.sameSecrecyR] = cl }
-                case ModelConstants.catRefAfter:
-                    if wd <= 4 && !hasDigitBetween(cand.endCp, h.startCp) && cl > f[FeatIdx.sameRefAfterR] { f[FeatIdx.sameRefAfterR] = cl }
-                case ModelConstants.catOtherPurpose:
-                    if cl > f[FeatIdx.sameOtherPurposeLR] { f[FeatIdx.sameOtherPurposeLR] = cl }
-                case ModelConstants.catPassiveStatus:
-                    if cl > f[FeatIdx.samePassiveLR] { f[FeatIdx.samePassiveLR] = cl }
-                case ModelConstants.catDistraction:
-                    if !hasDigitBetween(cand.endCp, h.startCp) && cl > f[FeatIdx.sameDistractionLR] { f[FeatIdx.sameDistractionLR] = cl }
-                case ModelConstants.catApproval:
-                    if cl > f[FeatIdx.sameApprovalR] { f[FeatIdx.sameApprovalR] = cl }
-                default: break
-                }
+                if (label || cat == ModelConstants.catAuthPurpose) && h.endCp > minRightBlockerStart { continue }
+                distance = widthDist(doc, cand.endCp, h.startCp)
+                if cat == ModelConstants.catRefAfter && distance > 4 { continue }
+                if (cat == ModelConstants.catRefAfter || cat == ModelConstants.catDistraction) && hasDigitBetween(cand.endCp, h.startCp) { continue }
+                slot = slots.right
             } else if h.startCp >= cls && h.endCp <= ls {
-                let cl = closeness(widthDist(doc, h.endCp, cand.startCp), crossClauseMaxW)
-                switch cat {
-                case ModelConstants.catStrongLabel: if cl > f[FeatIdx.crossStrong] { f[FeatIdx.crossStrong] = cl }
-                case ModelConstants.catAuthPurpose: if !hasCrossLeftPassive && cl > f[FeatIdx.crossAuth] { f[FeatIdx.crossAuth] = cl }
-                case ModelConstants.catExpiry: if cl > f[FeatIdx.crossExpiry] { f[FeatIdx.crossExpiry] = cl }
-                case ModelConstants.catSecrecy: if cl > f[FeatIdx.crossSecrecy] { f[FeatIdx.crossSecrecy] = cl }
-                case ModelConstants.catPassiveStatus: if cl > f[FeatIdx.crossPassive] { f[FeatIdx.crossPassive] = cl }
-                case ModelConstants.catOtherPurpose: if cl > f[FeatIdx.crossOtherPurpose] { f[FeatIdx.crossOtherPurpose] = cl }
-                default: break
-                }
+                if cat == ModelConstants.catAuthPurpose && hasCrossLeftPassive { continue }
+                slot = slots.cross
+                distance = widthDist(doc, h.endCp, cand.startCp)
+                window = crossClauseMaxW
             } else if h.startCp >= re && h.endCp <= cre {
-                let cl = closeness(widthDist(doc, cand.endCp, h.startCp), crossClauseMaxW)
-                switch cat {
-                case ModelConstants.catStrongLabel: if cl > f[FeatIdx.crossStrong] { f[FeatIdx.crossStrong] = cl }
-                case ModelConstants.catAuthPurpose: if cl > f[FeatIdx.crossAuth] { f[FeatIdx.crossAuth] = cl }
-                case ModelConstants.catExpiry: if cl > f[FeatIdx.crossExpiry] { f[FeatIdx.crossExpiry] = cl }
-                case ModelConstants.catSecrecy: if cl > f[FeatIdx.crossSecrecy] { f[FeatIdx.crossSecrecy] = cl }
-                case ModelConstants.catPassiveStatus: if cl > f[FeatIdx.crossPassive] { f[FeatIdx.crossPassive] = cl }
-                case ModelConstants.catOtherPurpose: if cl > f[FeatIdx.crossOtherPurpose] { f[FeatIdx.crossOtherPurpose] = cl }
-                default: break
-                }
+                slot = slots.cross
+                distance = widthDist(doc, cand.endCp, h.startCp)
+                window = crossClauseMaxW
+            } else {
+                continue
             }
+            if let slot { f[slot] = max(f[slot], closeness(distance, window)) }
         }
 
         f[FeatIdx.sameStrongLR] = max(f[FeatIdx.sameStrongL], f[FeatIdx.sameStrongR])
 
-        let nb = idx + 1 < candCount ? candidates[idx + 1].startCp : n
         f[FeatIdx.hasBracketLabelR] = hasBracketedLabelRight(doc, cand.endCp, nb, hits) ? 1 : 0
         f[FeatIdx.hasImmConnectorL] = hasImmConn ? 1 : 0
 
@@ -550,8 +494,7 @@ func computeVetoesAndFeatures(
                 if clauseDelimKind(doc, k) == 1 { noHard = false; break }
             }
             if noHard {
-                let pp = idx >= 2 ? candidates[idx - 2].endCp : 0
-                let extLs = computeLeftClauseStart(doc, pp, candidates[idx - 1].startCp, sameClauseMaxW)
+                let extLs = leftStarts[idx - 1]
                 var bestCr: UInt8 = 0
                 for h in hits where h.catId == ModelConstants.catStrongLabel && h.startCp >= extLs && h.endCp <= candidates[idx - 1].startCp {
                     let cl = closeness(widthDist(doc, h.endCp, cand.startCp), sameClauseMaxW)
@@ -575,7 +518,7 @@ func computeVetoesAndFeatures(
         f[FeatIdx.isAlphanumeric] = cand.isAlphanumeric ? 1 : 0
         f[FeatIdx.alphaRandomness] = cand.alphaRandomness
 
-        let stBits = doc.styleBits[cand.startCp]
+        let stBits = doc.style(at: cand.startCp)
         var prom = 0
         if (stBits & StyleBits.bold) != 0 { prom += 40 }
         if (stBits & StyleBits.largeFont) != 0 { prom += 60 }
@@ -583,7 +526,7 @@ func computeVetoesAndFeatures(
         if (stBits & StyleBits.isolatedBlock) != 0 { prom += 50 }
         if (stBits & StyleBits.codeTag) != 0 { prom += 40 }
         f[FeatIdx.htmlProminence] = UInt8(min(255, prom))
-        f[FeatIdx.htmlInLink] = (stBits & StyleBits.inLink) != 0 ? 1 : 0
+        f[FeatIdx.htmlInLink] = doc.inLink(cand.startCp, cand.endCp) ? 1 : 0
         f[FeatIdx.isSenderHeader] = isSenderHeaderCandidate(doc, cand, candidates) ? 1 : 0
 
         allFeatures.append(f)

@@ -7,7 +7,7 @@ const rootDir = path.resolve(__dirname, "../..");
 
 export default defineConfig({
   title: "OtpXtract",
-  description: "Local, no-regex OTP extraction in ~5 µs. One 12.3 KB model across TypeScript, Swift, Python, and Kotlin.",
+  description: "Local, no-regex OTP extraction. One 12.6 KB gzipped model across TypeScript, Swift, Python, and Kotlin.",
   cleanUrls: true,
   head: [
     ["link", { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" }],
@@ -68,7 +68,7 @@ export default defineConfig({
       lang: "zh-CN",
       link: "/zh/",
       title: "OtpXtract",
-      description: "本地 5 微秒提取短信和 HTML 邮件里的验证码。一份 12.3 KB 模型，不用正则，四端结果一致。",
+      description: "本地提取短信和 HTML 邮件里的验证码。模型经 gzip 压缩后为 12.6 KB，不用正则，四端结果一致。",
       themeConfig: {
         nav: [
           { text: "上手", link: "/zh/guide/getting-started" },

@@ -81,9 +81,11 @@ const isEditing = ref(false);
 const isHovered = ref(false);
 const autoPlay = ref(true);
 const prefersReducedMotion = ref(false);
-const cycleEpoch = ref(0);
+const pageVisible = ref(false);
+const playing = computed(() => pageVisible.value && autoPlay.value && !isEditing.value && !isHovered.value);
 const scanPulse = ref(0);
-const copied = ref(false);
+const copyState = ref<"idle" | "copied" | "failed">("idle");
+let copyAttempt = 0;
 
 // Sliding tab pill via GPU-composited clip-path (zero width/layout animation)
 const tabInnerRef = ref<HTMLElement | null>(null);
@@ -94,7 +96,7 @@ const pillStyle = ref<{ clipPath: string; opacity: number }>({
 });
 
 const CYCLE_MS = 4800;
-let timer: ReturnType<typeof setInterval> | null = null;
+let motionQuery: MediaQueryList | undefined;
 let copyTimer: ReturnType<typeof setTimeout> | null = null;
 let resizeObserver: ResizeObserver | null = null;
 
@@ -120,109 +122,72 @@ function updatePill() {
   };
 }
 
-function stopTimer() {
-  if (timer) {
-    clearInterval(timer);
-    timer = null;
-  }
-}
-
-function startTimer() {
-  stopTimer();
-  if (!autoPlay.value || prefersReducedMotion.value || isEditing.value || isHovered.value) return;
-  timer = setInterval(() => {
-    selectPreset((activeIndex.value + 1) % presets.length, false);
-  }, CYCLE_MS);
-}
-
-function onPointerEnter() {
-  isHovered.value = true;
-  stopTimer();
-}
-
-function onPointerLeave() {
-  isHovered.value = false;
-  if (autoPlay.value && !isEditing.value && !prefersReducedMotion.value) {
-    cycleEpoch.value++;
-    startTimer();
-  }
-}
+watch(playing, (enabled, _, onCleanup) => {
+  if (!enabled) return;
+  const timer = setInterval(() => selectPreset((activeIndex.value + 1) % presets.length, false), CYCLE_MS);
+  onCleanup(() => clearInterval(timer));
+});
 
 function selectPreset(idx: number, userTriggered = true) {
-  if (userTriggered) {
-    autoPlay.value = false;
-    stopTimer();
-  }
+  if (userTriggered) autoPlay.value = false;
   activeIndex.value = idx;
   isEditing.value = false;
   inputText.value = presets[idx].text;
   inputFormat.value = presets[idx].format;
-  cycleEpoch.value++;
   scanPulse.value++;
-  copied.value = false;
   nextTick(updatePill);
 }
 
 function toggleAutoPlay() {
   autoPlay.value = !autoPlay.value;
-  if (autoPlay.value) {
-    isEditing.value = false;
-    inputText.value = presets[activeIndex.value].text;
-    inputFormat.value = presets[activeIndex.value].format;
-    cycleEpoch.value++;
-    startTimer();
-    nextTick(updatePill);
-  } else {
-    stopTimer();
-  }
+  if (autoPlay.value && isEditing.value) selectPreset(activeIndex.value, false);
 }
 
 function enterCustomEdit() {
   autoPlay.value = false;
-  stopTimer();
   isEditing.value = true;
   nextTick(updatePill);
 }
 
-function onTextareaInput() {
-  if (!isEditing.value) {
-    autoPlay.value = false;
-    stopTimer();
-    isEditing.value = true;
-    nextTick(updatePill);
-  }
+function resetCopy() {
+  copyAttempt++;
+  if (copyTimer) clearTimeout(copyTimer);
+  copyState.value = "idle";
 }
 
+watch([inputText, inputFormat, alphanumeric, allowBareCode], resetCopy);
+
 async function copyCode(code: string) {
+  resetCopy();
+  const attempt = copyAttempt;
+  let status: "copied" | "failed";
   try {
     await navigator.clipboard.writeText(code);
-    copied.value = true;
-    if (copyTimer) clearTimeout(copyTimer);
-    copyTimer = setTimeout(() => {
-      copied.value = false;
-    }, 1500);
+    status = "copied";
   } catch {
-    // Ignore clipboard failure in restricted contexts
+    status = "failed";
   }
+  if (attempt !== copyAttempt) return;
+  copyState.value = status;
+  copyTimer = setTimeout(resetCopy, 1500);
+}
+
+function updateMotion() {
+  prefersReducedMotion.value = motionQuery?.matches ?? false;
+  if (prefersReducedMotion.value) autoPlay.value = false;
+}
+
+function updateVisibility() {
+  pageVisible.value = !document.hidden;
 }
 
 onMounted(() => {
-  if (typeof window !== "undefined") {
-    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    prefersReducedMotion.value = mq.matches;
-    if (mq.matches) autoPlay.value = false;
-    mq.addEventListener?.("change", (e) => {
-      prefersReducedMotion.value = e.matches;
-      if (e.matches) {
-        autoPlay.value = false;
-        stopTimer();
-      }
-    });
-  }
-  nextTick(() => {
-    updatePill();
-    startTimer();
-  });
+  motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+  updateMotion();
+  updateVisibility();
+  motionQuery.addEventListener?.("change", updateMotion);
+  document.addEventListener("visibilitychange", updateVisibility);
+  nextTick(updatePill);
   if (typeof document !== "undefined" && "fonts" in document) {
     document.fonts.ready.then(updatePill).catch(() => {});
   }
@@ -233,8 +198,9 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
-  stopTimer();
-  if (copyTimer) clearTimeout(copyTimer);
+  resetCopy();
+  motionQuery?.removeEventListener?.("change", updateMotion);
+  document.removeEventListener("visibilitychange", updateVisibility);
   resizeObserver?.disconnect();
 });
 
@@ -264,61 +230,25 @@ interface TextSegment {
 
 const highlightedSegments = computed<TextSegment[]>(() => {
   const raw = inputText.value;
-  const a = runResult.value.analysis;
-  if (inputFormat.value === "html" || !raw) {
-    return [{ text: raw, kind: "plain" }];
-  }
+  const { candidates, result } = runResult.value.analysis;
+  if (!candidates.length && !result) return [{ text: raw, kind: "plain" }];
 
-  // Convert codepoint offsets to UTF-16 indices cleanly
-  const cps = Array.from(raw);
-  const cpToU16: number[] = new Array(cps.length + 1);
-  let u16 = 0;
-  for (let i = 0; i < cps.length; i++) {
-    cpToU16[i] = u16;
-    u16 += cps[i].length;
-  }
-  cpToU16[cps.length] = u16;
-
-  type Mark = { start: number; end: number; kind: "accepted" | "vetoed" | "rejected" };
-  const marks: Mark[] = [];
-
-  if (a.result && a.result.span.end > a.result.span.start) {
-    marks.push({
-      start: cpToU16[Math.min(a.result.span.start, cps.length)],
-      end: cpToU16[Math.min(a.result.span.end, cps.length)],
-      kind: "accepted",
-    });
-  }
-
-  for (const c of a.candidates) {
-    const s = cpToU16[Math.min(c.span.start, cps.length)];
-    const e = cpToU16[Math.min(c.span.end, cps.length)];
-    if (e <= s) continue;
-    const overlapsAccepted = marks.some((m) => s < m.end && e > m.start);
-    if (overlapsAccepted) continue;
-    const isDuplicateAccepted = a.result && c.code === a.result.code && c.vetoes === 0;
-    marks.push({
-      start: s,
-      end: e,
-      kind: isDuplicateAccepted ? "accepted" : (c.vetoes !== 0 ? "vetoed" : "rejected"),
-    });
-  }
-
-  marks.sort((x, y) => x.start - y.start);
-  const segs: TextSegment[] = [];
+  // Spans are ordered, non-overlapping Unicode scalar offsets. Bare codes have no candidate.
+  const chars = Array.from(raw);
+  const segments: TextSegment[] = [];
   let cursor = 0;
-  for (const m of marks) {
-    if (m.start < cursor) continue;
-    if (m.start > cursor) {
-      segs.push({ text: raw.slice(cursor, m.start), kind: "plain" });
-    }
-    segs.push({ text: raw.slice(m.start, m.end), kind: m.kind });
-    cursor = m.end;
+  function mark(start: number, end: number, kind: TextSegment["kind"]) {
+    if (cursor < start) segments.push({ text: chars.slice(cursor, start).join(""), kind: "plain" });
+    segments.push({ text: chars.slice(start, end).join(""), kind });
+    cursor = end;
   }
-  if (cursor < raw.length) {
-    segs.push({ text: raw.slice(cursor), kind: "plain" });
+  if (result && !candidates.length) mark(result.span.start, result.span.end, "accepted");
+  for (const { code, span, vetoes } of candidates) {
+    const accepted = result?.code === code && (vetoes === 0 || result.span.start === span.start);
+    mark(span.start, span.end, accepted ? "accepted" : vetoes ? "vetoed" : "rejected");
   }
-  return segs.length ? segs : [{ text: raw, kind: "plain" }];
+  if (cursor < chars.length) segments.push({ text: chars.slice(cursor).join(""), kind: "plain" });
+  return segments;
 });
 
 const codeChars = computed(() => {
@@ -360,12 +290,12 @@ const vetoedCount = computed(() => runResult.value.analysis.candidates.filter((c
 </script>
 
 <template>
-  <section class="ox-stage" @pointerenter="onPointerEnter" @pointerleave="onPointerLeave">
+  <section class="ox-stage" @pointerenter="isHovered = true" @pointerleave="isHovered = false">
     <!-- Auto-cycle hairline progress (linear scaleX on GPU, only when playing and not hovered) -->
     <div class="ox-progress-rail" aria-hidden="true">
       <div
-        v-if="autoPlay && !isEditing && !isHovered && !prefersReducedMotion"
-        :key="cycleEpoch"
+        v-if="playing && !prefersReducedMotion"
+        :key="scanPulse"
         class="ox-progress-fill"
         :style="{ animationDuration: `${CYCLE_MS}ms` }"
       />
@@ -469,7 +399,6 @@ const vetoedCount = computed(() => runResult.value.analysis.candidates.filter((c
           rows="4"
           class="ox-textarea"
           :placeholder="isZh ? '把真实短信、通知或原始 HTML 邮件粘进来试试…' : 'Paste an SMS, notification, or raw HTML email…'"
-          @input="onTextareaInput"
         />
 
         <!-- Compact pipeline telemetry -->
@@ -539,9 +468,12 @@ const vetoedCount = computed(() => runResult.value.analysis.candidates.filter((c
             <button
               type="button"
               class="ox-copy-btn"
+              aria-live="polite"
               @click="copyCode(runResult.analysis.result.code)"
             >
-              {{ copied ? (isZh ? "已复制" : "Copied") : (isZh ? "复制" : "Copy") }}
+              <template v-if="copyState === 'failed'">{{ isZh ? "复制失败" : "Copy failed" }}</template>
+              <template v-else-if="copyState === 'copied'">{{ isZh ? "已复制" : "Copied" }}</template>
+              <template v-else>{{ isZh ? "复制" : "Copy" }}</template>
             </button>
           </div>
 

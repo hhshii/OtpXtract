@@ -81,20 +81,25 @@ internal fun decodeBase64Chunks(chunks: Array<String>): ByteArray {
 internal fun decompressLzss(data: ByteArray): ByteArray {
     require(data.size >= 4) { "LZSS truncated" }
     val outLen = u32(data, 0).toInt()
+    require(outLen >= 0 && outLen <= 9L * (data.size - 4)) { "Invalid LZSS length" }
     val out = ByteArray(outLen)
     var inp = 4
     var op = 0
     while (op < outLen) {
+        require(inp < data.size) { "LZSS flags truncated" }
         val flags = data[inp++].toInt() and 0xFF
         var bit = 0
         while (bit < 8 && op < outLen) {
             if ((flags and (1 shl bit)) == 0) {
+                require(inp < data.size) { "LZSS literal truncated" }
                 out[op++] = data[inp++]
             } else {
+                require(inp <= data.size - 2) { "LZSS match truncated" }
                 val tok = (data[inp].toInt() and 0xFF) or ((data[inp + 1].toInt() and 0xFF) shl 8)
                 inp += 2
                 val dist = (tok ushr 4) + 1
                 val mlen = (tok and 0x0F) + 3
+                require(dist <= op && mlen <= outLen - op) { "Invalid LZSS match" }
                 val src = op - dist
                 for (k in 0 until mlen) out[op + k] = out[src + k]
                 op += mlen
@@ -129,209 +134,127 @@ private fun i32(b: ByteArray, o: Int): Int =
     u8(b, o) or (u8(b, o + 1) shl 8) or (u8(b, o + 2) shl 16) or (b[o + 3].toInt() shl 24)
 private fun u32(b: ByteArray, o: Int): Long = i32(b, o).toLong() and 0xFFFFFFFFL
 
+// The low byte keeps the original CANN class and width. Higher bits
+// describe a replacement scalar (destination + 1), digit or drop.
 internal class CannTables(payload: ByteArray) {
-    private val classStarts: IntArray
-    private val classEnds: IntArray
-    private val classVals: IntArray
-    private val classWidths: IntArray
-    private val dropStarts: IntArray
-    private val dropEnds: IntArray
-    private val ndZeros: IntArray
-    private val ndScripts: IntArray
-    private val foldRunStarts: IntArray
-    private val foldRunEnds: IntArray
-    private val foldRunStrides: IntArray
-    private val foldRunDeltas: IntArray
-    private val foldSingleSrcs: IntArray
-    private val foldSingleDsts: IntArray
-    private val asciiClass = IntArray(128) { ModelConstants.CC_OTHER }
-    private val asciiWidth = IntArray(128) { 1 }
-    private val asciiFold = IntArray(128) { cp -> if (cp in 65..90) cp + 32 else cp }
-    private val asciiDrop = BooleanArray(128)
-    val asciiLut = IntArray(128)
+    companion object {
+        const val DROP = 1 shl 30
+        const val DIGIT = 1 shl 29
+    }
+
+    private val pages: Array<IntArray>
 
     init {
         var off = 0
         fun readUleb(): Int {
             var v = 0; var sh = 0
             while (true) {
+                require(off < payload.size && sh <= 21) { "Invalid CANN integer" }
                 val b = u8(payload, off++)
                 v = v or ((b and 0x7F) shl sh)
                 if ((b and 0x80) == 0) return v
                 sh += 7
             }
         }
+        fun readCount(): Int = readUleb().also {
+            require(it <= (payload.size - off) / 2) { "Invalid CANN count" }
+        }
         fun readSleb(): Int {
             val u = readUleb()
             return (u ushr 1) xor -(u and 1)
         }
 
-        val rangeCount = readUleb()
-        classStarts = IntArray(rangeCount)
-        classEnds = IntArray(rangeCount)
-        classVals = IntArray(rangeCount)
-        classWidths = IntArray(rangeCount)
+        fun readByte(): Int {
+            require(off < payload.size) { "CANN truncated" }
+            return u8(payload, off++)
+        }
+
+        // Share uniform pages until the first exception is written.
+        val uniform = arrayOfNulls<IntArray>(256)
+        fun shared(cw: Int): IntArray = uniform[cw] ?: IntArray(256) { cw }.also { uniform[cw] = it }
+        val defaultPage = shared(1)
+        pages = Array(0x1100) { defaultPage }
+        fun writable(page: Int): IntArray {
+            val row = pages[page]
+            if (row[0] < 256 && row === uniform[row[0]]) pages[page] = row.copyOf()
+            return pages[page]
+        }
+        fun set(cp: Int, action: Int) {
+            val row = writable(cp ushr 8)
+            val i = cp and 255
+            if ((row[i] and DIGIT) == 0) row[i] = action or (row[i] and (DROP or 255))
+        }
+        fun fold(cp: Int, dst: Int) = set(cp, (dst + 1) shl 8)
+        fun digits(zero: Int, script: Int) {
+            for (i in 0..9) set(zero + i, DIGIT or (script shl 16) or ((48 + i) shl 8))
+        }
+
         var prev = 0
-        for (i in 0 until rangeCount) {
-            val s = prev + readUleb()
-            val e = s + readUleb()
-            val cw = u8(payload, off++)
-            classStarts[i] = s; classEnds[i] = e
-            classVals[i] = cw ushr 2; classWidths[i] = cw and 3
-            prev = e
+        repeat(readCount()) { i ->
+            val start = prev + readUleb()
+            val end = start + readUleb()
+            val cw = readByte()
+            require(end <= 0x10FFFF && (i == 0 || start > prev)) { "Invalid CANN class" }
+            for (page in (start ushr 8)..(end ushr 8)) {
+                val lo = maxOf(0, start - page * 256)
+                val hi = minOf(256, end + 1 - page * 256)
+                if (lo == 0 && hi == 256) pages[page] = shared(cw)
+                else writable(page).fill(cw, lo, hi)
+            }
+            prev = end
+        }
+        prev = 0
+        repeat(readCount()) { i ->
+            val start = prev + readUleb()
+            val end = start + readUleb()
+            require(end <= 0x10FFFF && (i == 0 || start > prev)) { "Invalid CANN drop" }
+            for (cp in start..end) set(cp, DROP)
+            prev = end
         }
 
-        val dropCount = readUleb()
-        dropStarts = IntArray(dropCount)
-        dropEnds = IntArray(dropCount)
+        digits(48, 1)
+        digits(0xFF10, 2)
         prev = 0
-        for (i in 0 until dropCount) {
-            val s = prev + readUleb()
-            val e = s + readUleb()
-            dropStarts[i] = s; dropEnds[i] = e
-            prev = e
+        repeat(readCount()) { i ->
+            val zero = prev + readUleb()
+            val script = readByte()
+            require(script > 0 && zero + 9 <= 0x10FFFF && (i == 0 || zero > prev)) { "Invalid CANN digit" }
+            if (zero >= 0x660) digits(zero, script)
+            prev = zero
         }
 
-        val ndCount = readUleb()
-        ndZeros = IntArray(ndCount)
-        ndScripts = IntArray(ndCount)
+        for (cp in 65..90) fold(cp, cp + 32)
         prev = 0
-        for (i in 0 until ndCount) {
-            val z = prev + readUleb()
-            ndZeros[i] = z; ndScripts[i] = u8(payload, off++)
-            prev = z
+        repeat(readCount()) { i ->
+            val start = prev + readUleb()
+            val end = start + readUleb()
+            val stride = readByte()
+            val delta = readSleb()
+            require(stride > 0 && end <= 0x10FFFF && (i == 0 || start > prev) &&
+                    start + delta >= 0 && end + delta <= 0x10FFFF) { "Invalid CANN fold run" }
+            for (cp in start..end step stride) if (cp >= 128) fold(cp, cp + delta)
+            prev = start
         }
-
-        val frCount = readUleb()
-        foldRunStarts = IntArray(frCount)
-        foldRunEnds = IntArray(frCount)
-        foldRunStrides = IntArray(frCount)
-        foldRunDeltas = IntArray(frCount)
         prev = 0
-        for (i in 0 until frCount) {
-            val s = prev + readUleb()
-            val e = s + readUleb()
-            foldRunStarts[i] = s; foldRunEnds[i] = e
-            foldRunStrides[i] = u8(payload, off++)
-            foldRunDeltas[i] = readSleb()
-            prev = s
-        }
-
-        val fsCount = readUleb()
-        foldSingleSrcs = IntArray(fsCount)
-        foldSingleDsts = IntArray(fsCount)
-        prev = 0
-        for (i in 0 until fsCount) {
+        repeat(readCount()) { i ->
             val src = prev + readUleb()
             val dst = src + readSleb()
-            foldSingleSrcs[i] = src; foldSingleDsts[i] = dst
+            require(src <= 0x10FFFF && (i == 0 || src > prev) && dst in 0..0x10FFFF &&
+                    (src >= 128 || dst < 128)) { "Invalid CANN fold" }
+            fold(src, dst)
             prev = src
         }
-
-        for (i in 0 until dropCount) {
-            if (dropStarts[i] >= 128) break
-            val e = minOf(dropEnds[i], 127)
-            for (cp in dropStarts[i]..e) asciiDrop[cp] = true
-        }
-        for (i in 0 until fsCount) {
-            if (foldSingleSrcs[i] < 128) asciiFold[foldSingleSrcs[i]] = foldSingleDsts[i]
-        }
-        for (i in 0 until rangeCount) {
-            if (classStarts[i] >= 128) break
-            val e = minOf(classEnds[i], 127)
-            for (cp in classStarts[i]..e) {
-                asciiClass[cp] = classVals[i]
-                asciiWidth[cp] = classWidths[i]
-            }
-        }
-        for (cp in 0 until 128) {
-            var kind = 0; var f = asciiFold[cp]; var cc = asciiClass[f]; var w = asciiWidth[f]
-            val up = if (cp in 65..90) 1 else 0
-            when {
-                cp == 0x0D -> { kind = 4; f = 0x0A; cc = ModelConstants.CC_NEWLINE; w = 1 }
-                asciiDrop[cp] -> { kind = 1 }
-                cp == 0x20 || cp == 0x09 || cc == ModelConstants.CC_SPACE -> { kind = 2; f = 0x20; cc = ModelConstants.CC_SPACE; w = 1 }
-                cp == 0x0A -> { kind = 3; f = 0x0A; cc = ModelConstants.CC_NEWLINE; w = 1 }
-                cp in 48..57 -> { kind = 5; f = cp; cc = ModelConstants.CC_DIGIT; w = 1 }
-            }
-            asciiLut[cp] = (f and 0xFF) or ((cc and 0xFF) shl 8) or ((w and 3) shl 16) or (up shl 18) or (kind shl 20)
-        }
     }
 
-    fun isDrop(cp: Int): Boolean {
-        if (cp < 128) return asciiDrop[cp]
-        var lo = 0; var hi = dropStarts.size - 1
-        while (lo <= hi) {
-            val mid = (lo + hi) ushr 1
-            if (cp < dropStarts[mid]) hi = mid - 1
-            else if (cp > dropEnds[mid]) lo = mid + 1
-            else return true
-        }
-        return false
-    }
-
-    fun ndDigitPacked(cp: Int): Int {
-        if (cp in 48..57) return ((cp - 48) shl 8) or 1
-        if (cp < 0x0660) return -1
-        if (cp in 0xFF10..0xFF19) return ((cp - 0xFF10) shl 8) or 2
-        var lo = 0; var hi = ndZeros.size - 1
-        while (lo <= hi) {
-            val mid = (lo + hi) ushr 1
-            val z = ndZeros[mid]
-            if (cp < z) hi = mid - 1
-            else if (cp > z + 9) lo = mid + 1
-            else return ((cp - z) shl 8) or ndScripts[mid]
-        }
-        return -1
-    }
-
-    fun foldCp(cp: Int): Int {
-        if (cp < 128) return asciiFold[cp]
-        var lo = 0; var hi = foldSingleSrcs.size - 1
-        while (lo <= hi) {
-            val mid = (lo + hi) ushr 1
-            val s = foldSingleSrcs[mid]
-            if (cp < s) hi = mid - 1
-            else if (cp > s) lo = mid + 1
-            else return foldSingleDsts[mid]
-        }
-        lo = 0; hi = foldRunStarts.size - 1
-        while (lo <= hi) {
-            val mid = (lo + hi) ushr 1
-            if (cp < foldRunStarts[mid]) hi = mid - 1
-            else if (cp > foldRunEnds[mid]) lo = mid + 1
-            else {
-                val stride = foldRunStrides[mid]
-                return if ((cp - foldRunStarts[mid]) % stride == 0) cp + foldRunDeltas[mid] else cp
-            }
-        }
-        return cp
-    }
-
-    fun classifyPacked(cp: Int): Int {
-        if (cp < 128) return (asciiClass[cp] shl 8) or asciiWidth[cp]
-        var lo = 0; var hi = classStarts.size - 1
-        while (lo <= hi) {
-            val mid = (lo + hi) ushr 1
-            if (cp < classStarts[mid]) hi = mid - 1
-            else if (cp > classEnds[mid]) lo = mid + 1
-            else return (classVals[mid] shl 8) or classWidths[mid]
-        }
-        return (ModelConstants.CC_OTHER shl 8) or 1
-    }
+    fun entry(cp: Int): Int = pages[cp ushr 8][cp and 255]
 }
 
 internal class ACAutomaton(payload: ByteArray) {
-    val numStates: Int
     val rootNext = IntArray(256)
-    val denseMap: IntArray
-    val denseTables = ArrayList<IntArray>()
-    val denseBase = ArrayList<Int>()
-    val denseLen = ArrayList<Int>()
-    val edgeStart: IntArray
-    val edgeByte: IntArray
-    val edgeNext: IntArray
-    val fail: IntArray
+    private val labels: ByteArray
+    private val starts: IntArray
+    private val fail: IntArray
+    private val dense = arrayOfNulls<IntArray>(257)
     val outStart: IntArray
     val outCatMask: IntArray
     val outCpLen: IntArray
@@ -339,219 +262,129 @@ internal class ACAutomaton(payload: ByteArray) {
 
     init {
         var off = 0
+        require(payload.size >= 6) { "LEXI truncated" }
+        val categories = u16(payload, 0)
+        require(categories <= 32) { "Invalid LEXI category count" }
         val entryCount = u32(payload, off + 2).toInt()
+        require(entryCount in 0..(payload.size - 6) / 3) { "Invalid LEXI count" }
         off += 6
 
-        val firstChild = ArrayList<Int>(12000).apply { add(-1) }
-        val lastChild = ArrayList<Int>(12000).apply { add(-1) }
-        val nextSib = ArrayList<Int>(12000).apply { add(-1) }
-        val nodeByte = ArrayList<Int>(12000).apply { add(0) }
-        val nodeOuts = ArrayList<ArrayList<LongArray>>(12000).apply { add(ArrayList()) }
-
+        val terms = ArrayList<ByteArray>(entryCount)
+        val masks = IntArray(entryCount)
+        val lengths = IntArray(entryCount)
+        val boundaries = IntArray(entryCount)
         var prevTerm = ByteArray(0)
         for (e in 0 until entryCount) {
+            require(off <= payload.size - 3) { "LEXI truncated" }
             val plen = u8(payload, off)
             val slen = u8(payload, off + 1)
             val meta = u8(payload, off + 2)
             off += 3
             val flags = if ((meta and 0x80) != 0) 1 else 0
             val catMask = if ((meta and 0x40) == 0) {
+                require((meta and 0x3F) < categories) { "Invalid LEXI category" }
                 1 shl (meta and 0x3F)
             } else {
+                require(off <= payload.size - 3) { "LEXI mask truncated" }
                 val m = u24(payload, off)
                 off += 3
                 m
             }
+            require(plen <= prevTerm.size && plen + slen <= 255 && off <= payload.size - slen) { "Invalid LEXI term" }
             val term = ByteArray(plen + slen)
             if (plen > 0) prevTerm.copyInto(term, 0, 0, plen)
             if (slen > 0) payload.copyInto(term, plen, off, off + slen)
             off += slen
+            var k = plen
+            while (k < prevTerm.size && k < term.size && prevTerm[k] == term[k]) k++
+            require(k < term.size && (k == prevTerm.size || u8(term, k) > u8(prevTerm, k))) { "Invalid LEXI order" }
             prevTerm = term
             var cpLen = 0
             for (rawB in term) if ((rawB.toInt() and 0xC0) != 0x80) cpLen++
+            terms.add(term)
+            masks[e] = catMask
+            lengths[e] = cpLen
+            boundaries[e] = flags
+        }
 
-            var state = 0
-            for (rawB in term) {
-                val b = rawB.toInt() and 0xFF
-                val lc = lastChild[state]
-                if (lc >= 0 && nodeByte[lc] == b) {
-                    state = lc
-                } else {
-                    val nxt = firstChild.size
-                    firstChild.add(-1); lastChild.add(-1); nextSib.add(-1); nodeByte.add(b)
-                    nodeOuts.add(ArrayList())
-                    if (lc >= 0) nextSib[lc] = nxt else firstChild[state] = nxt
-                    lastChild[state] = nxt
-                    state = nxt
+        // Sorted terms with the same prefix form a range. Each child consumes
+        // a suffix byte, and BFS numbering makes its edge index its state ID.
+        val capacity = 1 + payload.size - 6 - 3 * entryCount
+        labels = ByteArray(capacity)
+        starts = IntArray(capacity + 1)
+        fail = IntArray(capacity)
+        outStart = IntArray(capacity + 1)
+        val first = IntArray(capacity)
+        val stop = IntArray(capacity)
+        val entries = ArrayList<Int>(entryCount)
+        stop[0] = entryCount
+        var count = 1
+        var state = 0
+        var depth = 0
+        while (state < count) {
+            val levelEnd = count
+            while (state < levelEnd) {
+                val suffix = fail[state]
+                for (j in outStart[suffix] until outStart[suffix + 1]) entries.add(entries[j])
+                var i = first[state]
+                if (i < stop[state] && terms[i].size == depth) entries.add(i++)
+                outStart[state + 1] = entries.size
+
+                starts[state] = count
+                while (i < stop[state]) {
+                    val byte = u8(terms[i], depth)
+                    first[count] = i++
+                    while (i < stop[state] && u8(terms[i], depth) == byte) i++
+                    stop[count] = i
+                    labels[count] = byte.toByte()
+                    if (state == 0) rootNext[byte] = count else fail[count] = step(suffix, byte)
+                    count++
                 }
-            }
-            nodeOuts[state].add(longArrayOf(catMask.toLong() and 0xFFFFFFFFL, cpLen.toLong(), flags.toLong()))
-        }
-
-        numStates = firstChild.size
-        edgeStart = IntArray(numStates + 1)
-        val ebTmp = ArrayList<Int>(numStates)
-        val enTmp = ArrayList<Int>(numStates)
-        for (s in 0 until numStates) {
-            edgeStart[s] = ebTmp.size
-            var c = firstChild[s]
-            while (c >= 0) {
-                ebTmp.add(nodeByte[c])
-                enTmp.add(c)
-                c = nextSib[c]
-            }
-        }
-        edgeStart[numStates] = ebTmp.size
-        edgeByte = IntArray(ebTmp.size) { ebTmp[it] }
-        edgeNext = IntArray(enTmp.size) { enTmp[it] }
-
-        for (k in edgeStart[0] until edgeStart[1]) rootNext[edgeByte[k]] = edgeNext[k]
-
-        denseMap = IntArray(numStates) { -1 }
-        for (k in edgeStart[0] until edgeStart[1]) {
-            val child = edgeNext[k]
-            val lo = edgeStart[child]; val hi = edgeStart[child + 1]
-            if (hi - lo >= 16) {
-                val minB = edgeByte[lo]; val maxB = edgeByte[hi - 1]
-                if (minB >= 0x80 && maxB <= 0xBF) {
-                    val tbl = IntArray(64)
-                    for (j in lo until hi) tbl[edgeByte[j] - 0x80] = edgeNext[j]
-                    denseMap[child] = denseTables.size
-                    denseTables.add(tbl); denseBase.add(0x80); denseLen.add(64)
-                } else {
-                    val tbl = IntArray(256)
-                    for (j in lo until hi) tbl[edgeByte[j]] = edgeNext[j]
-                    denseMap[child] = denseTables.size
-                    denseTables.add(tbl); denseBase.add(0); denseLen.add(256)
+                starts[state + 1] = count
+                if (depth == 1 && count - starts[state] >= 16 &&
+                    u8(labels, starts[state]) >= 0x80 && u8(labels, count - 1) <= 0xBF) {
+                    val table = IntArray(64)
+                    for (k in starts[state] until count) table[u8(labels, k) - 0x80] = k
+                    dense[state] = table
                 }
+                state++
             }
+            depth++
         }
-
-        fail = IntArray(numStates)
-        val queue = IntArray(numStates)
-        var qHead = 0; var qTail = 0
-        for (k in edgeStart[0] until edgeStart[1]) {
-            val v = edgeNext[k]
-            fail[v] = 0
-            queue[qTail++] = v
-        }
-
-        fun findEdge(st: Int, b: Int): Int {
-            if (st == 0) return rootNext[b]
-            var lo = edgeStart[st]; var hi = edgeStart[st + 1] - 1
-            while (lo <= hi) {
-                val mid = (lo + hi) ushr 1
-                val mb = edgeByte[mid]
-                if (mb == b) return edgeNext[mid]
-                if (mb < b) lo = mid + 1 else hi = mid - 1
-            }
-            return 0
-        }
-
-        while (qHead < qTail) {
-            val u = queue[qHead++]
-            for (k in edgeStart[u] until edgeStart[u + 1]) {
-                val b = edgeByte[k]
-                val v = edgeNext[k]
-                var f = fail[u]
-                while (f != 0 && findEdge(f, b) == 0) f = fail[f]
-                val fv = findEdge(f, b)
-                fail[v] = fv
-                if (nodeOuts[fv].isNotEmpty()) {
-                    val dst = nodeOuts[v]
-                    for (item in nodeOuts[fv]) {
-                        var dup = false
-                        for (ex in dst) {
-                            if (ex[0] == item[0] && ex[1] == item[1] && ex[2] == item[2]) { dup = true; break }
-                        }
-                        if (!dup) dst.add(item)
-                    }
-                }
-                queue[qTail++] = v
-            }
-        }
-
-        outStart = IntArray(numStates + 1)
-        val cmTmp = ArrayList<Int>()
-        val clTmp = ArrayList<Int>()
-        val flTmp = ArrayList<Int>()
-        val cmp = Comparator<LongArray> { a, b ->
-            val c1 = a[1].compareTo(b[1])
-            if (c1 != 0) c1 else {
-                val c2 = a[2].compareTo(b[2])
-                if (c2 != 0) c2 else a[0].compareTo(b[0])
-            }
-        }
-        for (s in 0 until numStates) {
-            outStart[s] = cmTmp.size
-            val arr = nodeOuts[s]
-            arr.sortWith(cmp)
-            for (it in arr) {
-                cmTmp.add(it[0].toInt())
-                clTmp.add(it[1].toInt())
-                flTmp.add(it[2].toInt())
-            }
-        }
-        outStart[numStates] = cmTmp.size
-        outCatMask = IntArray(cmTmp.size) { cmTmp[it] }
-        outCpLen = IntArray(clTmp.size) { clTmp[it] }
-        outFlags = IntArray(flTmp.size) { flTmp[it] }
+        outCatMask = IntArray(entries.size) { masks[entries[it]] }
+        outCpLen = IntArray(entries.size) { lengths[entries[it]] }
+        outFlags = IntArray(entries.size) { boundaries[entries[it]] }
     }
 
-    fun step(startState: Int, b: Int): Int {
+    fun step(startState: Int, byte: Int): Int {
         var state = startState
-        while (true) {
-            if (state == 0) return rootNext[b]
-            val dIdx = denseMap[state]
-            if (dIdx >= 0) {
-                val rel = b - denseBase[dIdx]
-                if (rel >= 0 && rel < denseLen[dIdx]) {
-                    val nxt = denseTables[dIdx][rel]
-                    if (nxt != 0) return nxt
-                } else {
-                    for (k in edgeStart[state] until edgeStart[state + 1]) {
-                        if (edgeByte[k] == b) return edgeNext[k]
-                    }
-                }
-                state = fail[state]
-                continue
-            }
-            val lo = edgeStart[state]; val hi = edgeStart[state + 1]
-            if (hi - lo <= 8) {
-                for (k in lo until hi) if (edgeByte[k] == b) return edgeNext[k]
-            } else {
-                var l = lo; var r = hi - 1
-                while (l <= r) {
-                    val mid = (l + r) ushr 1
-                    val mb = edgeByte[mid]
-                    if (mb == b) return edgeNext[mid]
-                    if (mb < b) l = mid + 1 else r = mid - 1
-                }
-            }
+        while (state != 0) {
+            val table = dense.getOrNull(state)
+            if (table != null) return if (byte in 0x80..0xBF) table[byte - 0x80] else rootNext[byte]
+            for (k in starts[state] until starts[state + 1]) if (u8(labels, k) == byte) return k
             state = fail[state]
         }
+        return rootNext[byte]
     }
 }
 
 internal class TreeHead(
-    val treeCount: Int,
-    val baseLogitQ10: Int,
-    val treeOffsets: IntArray,
-    val featIdx: IntArray,
-    val threshold: IntArray,
-    val rightOrLeaf: IntArray,
+    private val baseLogitQ10: Int,
+    private val roots: IntArray,
+    private val nodes: ByteArray,
 ) {
+    // Each node is three bytes. Read the validated section directly without boxed node lists.
     fun scoreQ10(features: IntArray): Int {
         var total = baseLogitQ10
-        for (root in treeOffsets) {
-            var node = root
+        for (root in roots) {
+            var offset = root
             while (true) {
-                val fi = featIdx[node]
-                if (fi == 0xFF) {
-                    total += rightOrLeaf[node]
+                val feature = u8(nodes, offset)
+                if (feature == 0xFF) {
+                    total += i16(nodes, offset + 1)
                     break
                 }
-                node = if (features[fi] <= threshold[node]) node + 1 else root + rightOrLeaf[node]
+                offset = if (features[feature] <= u8(nodes, offset + 1)) offset + 3 else root + 3 * u8(nodes, offset + 2)
             }
         }
         return total
@@ -601,8 +434,8 @@ class OtpModel private constructor(
             require(featSet == ModelConstants.FEATURE_SET_V1) { "Unsupported featureSet" }
             require(crc32(data, 32) == expectedCrc) { "CRC32 mismatch" }
 
+            require(secCount in 0..(data.size - 32) / 12) { "Section table truncated" }
             val dirEnd = 32 + secCount * 12
-            require(dirEnd <= data.size) { "Section table truncated" }
             val sections = HashMap<String, ByteArray>()
             val knownCritical = setOf("CANN", "LEXI", "FEAT", "TREE", "DECI")
             for (i in 0 until secCount) {
@@ -610,59 +443,51 @@ class OtpModel private constructor(
                 val tag = String(data, sOff, 4, Charsets.US_ASCII)
                 val off = u32(data, sOff + 4).toInt()
                 val len = u32(data, sOff + 8).toInt()
-                require(off >= dirEnd && off + len <= data.size) { "Section out of bounds" }
+                require(off >= dirEnd && len in 0..(data.size - off)) { "Section out of bounds" }
                 val c0 = u8(data, sOff)
                 if (c0 in 65..90 && tag !in knownCritical) throw IllegalArgumentException("Unknown critical section $tag")
                 sections[tag] = data.copyOfRange(off, off + len)
             }
 
             val featBuf = sections["FEAT"] ?: error("Missing FEAT")
+            require(featBuf.size >= 8 + 2 * ModelConstants.FEATURE_COUNT) { "FEAT truncated" }
             val featCount = u16(featBuf, 0)
             val sameW = u16(featBuf, 2)
             val crossW = u16(featBuf, 4)
             require(featCount == ModelConstants.FEATURE_COUNT) { "Unexpected featureCount" }
 
+            require((0 until featCount).all { u16(featBuf, 8 + it * 2) == it }) { "Unexpected FEAT ordering" }
             val cann = CannTables(sections["CANN"] ?: error("Missing CANN"))
             val ac = ACAutomaton(sections["LEXI"] ?: error("Missing LEXI"))
 
             val treeBuf = sections["TREE"] ?: error("Missing TREE")
-            var toff = 0
-            val headCount = u16(treeBuf, toff); toff += 2
+            require(treeBuf.size >= 2) { "TREE truncated" }
+            var toff = 2
             var head0: TreeHead? = null
-            for (h in 0 until headCount) {
+            repeat(u16(treeBuf, 0)) {
+                require(toff <= treeBuf.size - 12 && i32(treeBuf, toff + 8) >= 0) { "Invalid TREE head" }
                 val headId = u16(treeBuf, toff)
                 val treeCount = u16(treeBuf, toff + 2)
                 val baseLogit = i32(treeBuf, toff + 4)
                 toff += 12
-                val tOffsets = ArrayList<Int>(treeCount)
-                val fIdx = ArrayList<Int>()
-                val thr = ArrayList<Int>()
-                val rol = ArrayList<Int>()
-                for (t in 0 until treeCount) {
-                    val nodeCount = u8(treeBuf, toff++)
-                    tOffsets.add(fIdx.size)
-                    for (li in 0 until nodeCount) {
-                        val fi = u8(treeBuf, toff)
-                        if (fi == 0xFF) {
-                            fIdx.add(0xFF); thr.add(0); rol.add(i16(treeBuf, toff + 1))
-                        } else {
-                            fIdx.add(fi); thr.add(u8(treeBuf, toff + 1)); rol.add(u8(treeBuf, toff + 2))
-                        }
+                val roots = IntArray(treeCount)
+                for (t in roots.indices) {
+                    require(toff < treeBuf.size) { "TREE truncated" }
+                    val count = u8(treeBuf, toff++)
+                    require(count > 0 && toff <= treeBuf.size - 3 * count) { "Invalid TREE length" }
+                    roots[t] = toff
+                    for (i in 0 until count) {
+                        val feature = u8(treeBuf, toff)
+                        val right = u8(treeBuf, toff + 2)
+                        require(feature == 0xFF || (feature < featCount && right > i && right < count)) { "Invalid TREE split" }
                         toff += 3
                     }
                 }
-                if (headId == 0) {
-                    head0 = TreeHead(
-                        treeCount, baseLogit,
-                        IntArray(tOffsets.size) { tOffsets[it] },
-                        IntArray(fIdx.size) { fIdx[it] },
-                        IntArray(thr.size) { thr[it] },
-                        IntArray(rol.size) { rol[it] },
-                    )
-                }
+                if (headId == 0) head0 = TreeHead(baseLogit, roots, treeBuf)
             }
             val codeHead = head0 ?: error("Missing TREE head 0")
             val deciBuf = sections["DECI"] ?: error("Missing DECI")
+            require(deciBuf.size >= 24) { "DECI truncated" }
             val thresholds = DecisionThresholds(
                 acceptLogitQ10 = i32(deciBuf, 0),
                 acceptLogitAlphaQ10 = i32(deciBuf, 4),

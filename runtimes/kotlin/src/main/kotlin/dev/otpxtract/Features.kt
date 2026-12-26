@@ -41,6 +41,27 @@ private fun isPureSep(cp: Int): Boolean = when (cp) {
     else -> false
 }
 
+private class Proximity(val left: Int? = null, val right: Int? = null, val cross: Int? = null)
+
+private val proximity = arrayOfNulls<Proximity>(ModelConstants.CAT_APPROVAL + 1).apply {
+    this[ModelConstants.CAT_STRONG_LABEL] = Proximity(left = FeatIdx.SAME_STRONG_L, right = FeatIdx.SAME_STRONG_R, cross = FeatIdx.CROSS_STRONG)
+    this[ModelConstants.CAT_SHORT_LABEL] = Proximity(left = FeatIdx.SAME_SHORT_L, right = FeatIdx.SAME_SHORT_R)
+    this[ModelConstants.CAT_WEAK_LABEL] = Proximity(left = FeatIdx.SAME_WEAK_L, right = FeatIdx.SAME_WEAK_R)
+    this[ModelConstants.CAT_AUTH_PURPOSE] = Proximity(left = FeatIdx.SAME_AUTH_L, right = FeatIdx.SAME_AUTH_R, cross = FeatIdx.CROSS_AUTH)
+    this[ModelConstants.CAT_INPUT_ACTION] = Proximity(left = FeatIdx.SAME_ACTION_L, right = FeatIdx.SAME_ACTION_R)
+    this[ModelConstants.CAT_EXPIRY] = Proximity(left = FeatIdx.SAME_EXPIRY_L, right = FeatIdx.SAME_EXPIRY_R, cross = FeatIdx.CROSS_EXPIRY)
+    this[ModelConstants.CAT_SECRECY] = Proximity(left = FeatIdx.SAME_SECRECY_L, right = FeatIdx.SAME_SECRECY_R, cross = FeatIdx.CROSS_SECRECY)
+    this[ModelConstants.CAT_REF_BEFORE] = Proximity(left = FeatIdx.SAME_REF_BEFORE_L)
+    this[ModelConstants.CAT_REF_AFTER] = Proximity(right = FeatIdx.SAME_REF_AFTER_R)
+    this[ModelConstants.CAT_OTHER_PURPOSE] = Proximity(left = FeatIdx.SAME_OTHER_PURPOSE_LR, right = FeatIdx.SAME_OTHER_PURPOSE_LR, cross = FeatIdx.CROSS_OTHER_PURPOSE)
+    this[ModelConstants.CAT_DESTINATION] = Proximity(left = FeatIdx.SAME_DESTINATION_L)
+    this[ModelConstants.CAT_PASSIVE_STATUS] = Proximity(left = FeatIdx.SAME_PASSIVE_LR, right = FeatIdx.SAME_PASSIVE_LR, cross = FeatIdx.CROSS_PASSIVE)
+    this[ModelConstants.CAT_DISTRACTION] = Proximity(left = FeatIdx.SAME_DISTRACTION_LR, right = FeatIdx.SAME_DISTRACTION_LR)
+    this[ModelConstants.CAT_COPULA] = Proximity(left = FeatIdx.SAME_COPULA_L)
+    this[ModelConstants.CAT_CHANGE_CONTACT] = Proximity(left = FeatIdx.SAME_CHANGE_CONTACT_L)
+    this[ModelConstants.CAT_APPROVAL] = Proximity(right = FeatIdx.SAME_APPROVAL_R)
+}
+
 private fun widthDist(doc: CanonDoc, a: Int, b: Int): Int = if (b <= a) 0 else doc.prefixWidth[b] - doc.prefixWidth[a]
 private fun closeness(wDist: Int, maxW: Int): Int = if (wDist < 0 || wDist > maxW) 0 else 255 - minOf(254, wDist)
 private fun allPureSep(doc: CanonDoc, s: Int, e: Int): Boolean {
@@ -63,22 +84,18 @@ private fun clauseDelimKind(doc: CanonDoc, pos: Int): Int {
 }
 
 private fun computeLeftClauseStart(doc: CanonDoc, prevBound: Int, candStart: Int, maxW: Int): Int {
-    val targetPw = doc.prefixWidth[candStart] - maxW
-    var minLeft = candStart
-    while (minLeft > prevBound && doc.prefixWidth[minLeft] > targetPw) minLeft--
-    var clauseStart = minLeft
-    for (p in minLeft until candStart) {
-        when (clauseDelimKind(doc, p)) {
-            1 -> clauseStart = p + 1
-            2 -> if (!allPureSep(doc, p + 1, candStart)) clauseStart = p + 1
-            3 -> {
-                val prevNl = p > minLeft && doc.classes[p - 1] == ModelConstants.CC_NEWLINE
-                val nextNl = p + 1 < candStart && doc.classes[p + 1] == ModelConstants.CC_NEWLINE
-                if (prevNl || nextNl || !allPureSep(doc, p + 1, candStart)) clauseStart = p + 1
-            }
-        }
+    val target = doc.prefixWidth[candStart] - maxW
+    var pos = candStart
+    var pure = true
+    while (pos > prevBound && doc.prefixWidth[pos] > target) {
+        pos--
+        val kind = clauseDelimKind(doc, pos)
+        if (kind == 1 || (kind != 0 && !pure)) return pos + 1
+        if (kind == 3 && pos > prevBound && doc.prefixWidth[pos] > target &&
+            doc.classes[pos - 1] == ModelConstants.CC_NEWLINE) return pos + 1
+        if (pure && !isPureSep(doc.cps[pos])) pure = false
     }
-    return clauseStart
+    return pos
 }
 
 private fun computeRightClauseEnd(doc: CanonDoc, candEnd: Int, nextBound: Int, maxW: Int): Int {
@@ -92,63 +109,59 @@ private fun computeRightClauseEnd(doc: CanonDoc, candEnd: Int, nextBound: Int, m
 }
 
 private fun computeCrossLeftStart(doc: CanonDoc, prevBound: Int, candStart: Int, maxW: Int): Int {
-    val targetPw = doc.prefixWidth[candStart] - maxW
-    var minLeft = candStart
-    while (minLeft > prevBound && doc.prefixWidth[minLeft] > targetPw) minLeft--
-    var crossStart = minLeft
-    var p = minLeft
-    while (p < candStart) {
-        if (doc.classes[p] == ModelConstants.CC_NEWLINE) {
-            var q = p + 1
-            while (q < candStart && doc.classes[q] == ModelConstants.CC_SPACE) q++
-            if (q < candStart && doc.classes[q] == ModelConstants.CC_NEWLINE) { crossStart = q + 1; p = q + 1; continue }
+    val target = doc.prefixWidth[candStart] - maxW
+    var left = candStart
+    while (left > prevBound && doc.prefixWidth[left] > target) left--
+    // The canonicalizer removes any spaces between consecutive newlines.
+    var p = left
+    while (p + 1 < candStart) {
+        if (doc.classes[p] == ModelConstants.CC_NEWLINE && doc.classes[p + 1] == ModelConstants.CC_NEWLINE) {
+            left = p + 2
+            p++
         }
         p++
     }
-    return crossStart
+    return left
 }
 
 private fun computeCrossRightEnd(doc: CanonDoc, candEnd: Int, nextBound: Int, maxW: Int): Int {
-    val targetPw = doc.prefixWidth[candEnd] + maxW
+    val target = doc.prefixWidth[candEnd] + maxW
     var p = candEnd
-    while (p < nextBound && doc.prefixWidth[p] < targetPw) {
-        if (doc.classes[p] == ModelConstants.CC_NEWLINE) {
-            var q = p + 1
-            while (q < nextBound && doc.classes[q] == ModelConstants.CC_SPACE) q++
-            if (q < nextBound && doc.classes[q] == ModelConstants.CC_NEWLINE) return p
-        }
+    while (p < nextBound && doc.prefixWidth[p] < target) {
+        if (doc.classes[p] == ModelConstants.CC_NEWLINE && p + 1 < nextBound &&
+            doc.classes[p + 1] == ModelConstants.CC_NEWLINE) break
         p++
     }
     return p
 }
 
-private fun isConnectorBetween(doc: CanonDoc, sIn: Int, eIn: Int, copulaSpans: List<Pair<Int, Int>>): Boolean {
+private fun isConnectorBetween(doc: CanonDoc, sIn: Int, eIn: Int, copulaSpans: List<LexiconHit>): Boolean {
     var s = sIn; var e = eIn
     while (s < e && isPureSep(doc.cps[s])) s++
     while (e > s && isPureSep(doc.cps[e - 1])) e--
     if (s >= e) return true
-    for ((cs, ce) in copulaSpans) if (cs == s && ce == e) return true
+    for ((_, cs, ce) in copulaSpans) if (cs == s && ce == e) return true
     return false
 }
 
-private fun hasAssignmentCueLeft(doc: CanonDoc, leftLimit: Int, candStart: Int, copulaSpans: List<Pair<Int, Int>>): Boolean {
+private fun hasAssignmentCueLeft(doc: CanonDoc, leftLimit: Int, candStart: Int, copulaSpans: List<LexiconHit>): Boolean {
     var e = candStart
     while (e > leftLimit && (doc.cps[e - 1] == 32 || doc.cps[e - 1] == 10)) e--
     if (e <= leftLimit) return false
     val last = doc.cps[e - 1]
     if (last == 58 || last == 0xFF1A || last == 61 || last == 45 || last == 0x2014) return true
-    for ((cs, ce) in copulaSpans) if (ce == e && cs >= leftLimit) return true
+    for ((_, cs, ce) in copulaSpans) if (ce == e && cs >= leftLimit) return true
     return false
 }
 
-private fun isAlternativeBetween(doc: CanonDoc, sIn: Int, eIn: Int, altSpans: List<Pair<Int, Int>>): Boolean {
+private fun isAlternativeBetween(doc: CanonDoc, sIn: Int, eIn: Int, altSpans: List<LexiconHit>): Boolean {
     if (sIn >= eIn || eIn - sIn > 20) return false
     var s = sIn; var e = eIn
     while (s < e && (doc.cps[s] == 32 || doc.cps[s] == 0x0A)) s++
     while (e > s && (doc.cps[e - 1] == 32 || doc.cps[e - 1] == 0x0A)) e--
     if (s >= e) return false
     if (e - s == 1 && (doc.cps[s] == 44 || doc.cps[s] == 0x3001 || doc.cps[s] == 47)) return true
-    for ((aS, aE) in altSpans) if (aS == s && aE == e) return true
+    for ((_, aS, aE) in altSpans) if (aS == s && aE == e) return true
     return false
 }
 
@@ -213,136 +226,126 @@ private fun isSenderHeaderCandidate(doc: CanonDoc, cand: Candidate, allCands: Li
     return p + 1 < n && doc.classes[p] == ModelConstants.CC_NEWLINE && doc.classes[p + 1] == ModelConstants.CC_NEWLINE
 }
 
-internal fun computeVetoesAndFeatures(
-    doc: CanonDoc,
-    candidates: List<Candidate>,
-    hits: List<LexiconHit>,
-    webMatches: List<WebOtpMatch>,
-    sameClauseMaxW: Int = 80,
-    crossClauseMaxW: Int = 160,
-): Pair<IntArray, Array<IntArray>> {
-    val candCount = candidates.size
-    if (candCount == 0) return IntArray(0) to emptyArray()
-    val n = doc.cps.size
-    val copulaSpans = ArrayList<Pair<Int, Int>>()
-    val altSpans = ArrayList<Pair<Int, Int>>()
-    for (h in hits) {
-        if (h.catId == ModelConstants.CAT_COPULA) copulaSpans.add(h.startCp to h.endCp)
-        else if (h.catId == ModelConstants.CAT_ALTERNATIVE) altSpans.add(h.startCp to h.endCp)
-    }
-    val webCodes = webMatches.map { it.code }.toHashSet()
-
-    val leftStarts = IntArray(candCount)
-    val rightEnds = IntArray(candCount)
-    val crossLefts = IntArray(candCount)
-    val crossRights = IntArray(candCount)
-    for (idx in 0 until candCount) {
-        val c = candidates[idx]
-        val pb = if (idx > 0) candidates[idx - 1].endCp else 0
-        val nb = if (idx + 1 < candCount) candidates[idx + 1].startCp else n
-        leftStarts[idx] = computeLeftClauseStart(doc, pb, c.startCp, sameClauseMaxW)
-        rightEnds[idx] = computeRightClauseEnd(doc, c.endCp, nb, sameClauseMaxW)
-        crossLefts[idx] = computeCrossLeftStart(doc, pb, c.startCp, crossClauseMaxW)
-        crossRights[idx] = computeCrossRightEnd(doc, c.endCp, nb, crossClauseMaxW)
-    }
+internal class CandidateFeatures(
+    private val doc: CanonDoc,
+    private val candidates: List<Candidate>,
+    private val hits: List<LexiconHit>,
+    private val webMatches: List<WebOtpMatch>,
+    private val sameClauseMaxW: Int,
+    private val crossClauseMaxW: Int,
+) {
+    private val n = doc.cps.size
+    private val candCount = candidates.size
+    private val oneParagraph = ModelConstants.CC_NEWLINE !in doc.classes
+    private val leftStarts = IntArray(candCount)
+    private val rightEnds = IntArray(candCount)
+    private val isRefVetoed = BooleanArray(candCount)
+    private val copulaSpans = hits.filter { it.catId == ModelConstants.CAT_COPULA }
+    private val altSpans = if (candCount == 1) emptyList() else hits.filter { it.catId == ModelConstants.CAT_ALTERNATIVE }
+    private val valueCounts = if (candCount > 1) HashMap<String, Int>() else null
 
     val vetoes = IntArray(candCount)
-    val isRefVetoed = BooleanArray(candCount)
-    for (idx in 0 until candCount) {
-        val cand = candidates[idx]
+    val rows = Array(candCount) { IntArray(ModelConstants.FEATURE_COUNT) }
+
+    init {
+        for (idx in candidates.indices) {
+            val cand = candidates[idx]
+            val prev = if (idx > 0) candidates[idx - 1].endCp else 0
+            val next = if (idx + 1 < candCount) candidates[idx + 1].startCp else n
+            leftStarts[idx] = computeLeftClauseStart(doc, prev, cand.startCp, sameClauseMaxW)
+            rightEnds[idx] = computeRightClauseEnd(doc, cand.endCp, next, sameClauseMaxW)
+            markVetoes(idx, cand, leftStarts[idx], rightEnds[idx])
+        }
+        if (valueCounts != null) {
+            markLists()
+            for (c in candidates) valueCounts[c.code] = (valueCounts[c.code] ?: 0) + 1
+            if (valueCounts.size > 1 && hits.any { it.catId == ModelConstants.CAT_LIST_INTRO }) {
+                for (idx in candidates.indices) vetoes[idx] = vetoes[idx] or VetoFlags.LIST_MEMBER
+            }
+        }
+        for (idx in candidates.indices) fillRow(idx, candidates[idx], rows[idx])
+    }
+
+    private fun markVetoes(idx: Int, cand: Candidate, left: Int, right: Int) {
         var v = 0
-        if (cand.isAlphaNoise) v = v or VetoFlags.ALPHANUM_NOISE
-        if (isInUrlOrEmailOrMustache(cand.startCp, cand.endCp, doc)) v = v or VetoFlags.IN_URL
 
         var p = cand.startCp - 1
-        while (p >= leftStarts[idx] && doc.classes[p] == ModelConstants.CC_SPACE) p--
-        if (p >= leftStarts[idx] && doc.classes[p] == ModelConstants.CC_CURRENCY) { v = v or VetoFlags.CURRENCY; isRefVetoed[idx] = true }
+        while (p >= left && doc.classes[p] == ModelConstants.CC_SPACE) p--
+        if (p >= left && doc.classes[p] == ModelConstants.CC_CURRENCY) { v = v or VetoFlags.CURRENCY }
 
-        if (hasTextDestinationPattern(doc, leftStarts[idx], cand.startCp, cand.endCp, rightEnds[idx], hits)) {
-            v = v or VetoFlags.DESTINATION; isRefVetoed[idx] = true
+        if (hasTextDestinationPattern(doc, left, cand.startCp, cand.endCp, right, hits)) {
+            v = v or VetoFlags.DESTINATION
         }
 
         for (h in hits) {
-            if (h.catId == ModelConstants.CAT_REF_BEFORE && h.startCp >= leftStarts[idx] && h.endCp <= cand.startCp) {
+            if (h.catId == ModelConstants.CAT_REF_BEFORE && h.startCp >= left && h.endCp <= cand.startCp) {
                 val gw = widthDist(doc, h.endCp, cand.startCp)
-                if (gw <= 6 && allPureSep(doc, h.endCp, cand.startCp)) { v = v or VetoFlags.REF_DIRECT; isRefVetoed[idx] = true }
-                else if (gw <= 8 && isConnectorBetween(doc, h.endCp, cand.startCp, copulaSpans)) { v = v or VetoFlags.REF_DIRECT; isRefVetoed[idx] = true }
-            } else if ((h.catId == ModelConstants.CAT_REF_AFTER || h.catId == ModelConstants.CAT_UNIT_TIME) && h.startCp >= cand.endCp && h.endCp <= rightEnds[idx]) {
+                if (gw <= 8 && isConnectorBetween(doc, h.endCp, cand.startCp, copulaSpans)) v = v or VetoFlags.REF_DIRECT
+            } else if ((h.catId == ModelConstants.CAT_REF_AFTER || h.catId == ModelConstants.CAT_UNIT_TIME) && h.startCp >= cand.endCp && h.endCp <= right) {
                 val gw = widthDist(doc, cand.endCp, h.startCp)
-                if (gw <= 4 && allPureSep(doc, cand.endCp, h.startCp)) { v = v or VetoFlags.REF_DIRECT; isRefVetoed[idx] = true }
-            } else if (h.catId == ModelConstants.CAT_OTHER_PURPOSE && h.startCp >= leftStarts[idx] && h.endCp <= rightEnds[idx]) {
-                v = v or VetoFlags.OTHER_PURPOSE; isRefVetoed[idx] = true
+                if (gw <= 4 && allPureSep(doc, cand.endCp, h.startCp)) { v = v or VetoFlags.REF_DIRECT }
+            } else if (h.catId == ModelConstants.CAT_OTHER_PURPOSE && h.startCp >= left && h.endCp <= right) {
+                v = v or VetoFlags.OTHER_PURPOSE
             }
         }
 
-        if (cand.endCp < rightEnds[idx] && doc.cps[cand.endCp] == 37) {
-            v = v or VetoFlags.DATE_PHONE; isRefVetoed[idx] = true
-        } else {
-            for (k in cand.endCp until rightEnds[idx]) {
-                if (doc.cps[k] == 37) { v = v or VetoFlags.OTHER_PURPOSE; isRefVetoed[idx] = true; break }
+        for (k in cand.endCp until right) {
+            if (doc.cps[k] == 37) {
+                v = v or (if (k == cand.endCp) VetoFlags.DATE_PHONE else VetoFlags.OTHER_PURPOSE)
+                break
             }
         }
-        if (isSenderHeaderCandidate(doc, cand, candidates)) { v = v or VetoFlags.REF_DIRECT; isRefVetoed[idx] = true }
-        if ((doc.styleBits[cand.startCp] and StyleBits.IN_LINK) != 0) v = v or VetoFlags.IN_URL
+        if (isSenderHeaderCandidate(doc, cand, candidates)) v = v or VetoFlags.REF_DIRECT
+        isRefVetoed[idx] = v != 0
+        if (cand.isAlphaNoise) v = v or VetoFlags.ALPHANUM_NOISE
+        if (doc.inLink(cand.startCp, cand.endCp) || isInUrlOrEmailOrMustache(cand.startCp, cand.endCp, doc)) {
+            v = v or VetoFlags.IN_URL
+        }
         vetoes[idx] = v
     }
 
-    var runStart = 0
-    while (runStart < candCount) {
-        var runEnd = runStart
-        while (runEnd + 1 < candCount && isAlternativeBetween(doc, candidates[runEnd].endCp, candidates[runEnd + 1].startCp, altSpans)) runEnd++
-        val runLen = runEnd - runStart + 1
-        if (runLen >= 3) {
-            val distinct = HashSet<String>()
-            for (k in runStart..runEnd) distinct.add(candidates[k].code)
-            if (distinct.size >= 3) for (k in runStart..runEnd) vetoes[k] = vetoes[k] or VetoFlags.LIST_MEMBER
-        } else if (runLen == 2) {
-            if (isRefVetoed[runStart] && candidates[runStart].isAlphanumeric == candidates[runEnd].isAlphanumeric) {
-                val c2 = candidates[runEnd]; val r2End = rightEnds[runEnd]
-                var hasOwn = hasBracketedLabelRight(doc, c2.endCp, if (runEnd + 1 < candCount) candidates[runEnd + 1].startCp else n, hits)
-                if (!hasOwn) {
-                    for (h in hits) {
-                        if ((h.catId == ModelConstants.CAT_STRONG_LABEL || h.catId == ModelConstants.CAT_SHORT_LABEL) && h.startCp >= c2.endCp && h.endCp <= r2End) {
-                            hasOwn = true; break
-                        }
-                    }
+    private fun markLists() {
+        var runStart = 0
+        while (runStart < candCount) {
+            var runEnd = runStart
+            while (runEnd + 1 < candCount && isAlternativeBetween(doc, candidates[runEnd].endCp, candidates[runEnd + 1].startCp, altSpans)) runEnd++
+            val runLen = runEnd - runStart + 1
+            if (runLen >= 3) {
+                val distinct = HashSet<String>()
+                for (k in runStart..runEnd) distinct.add(candidates[k].code)
+                if (distinct.size >= 3) for (k in runStart..runEnd) vetoes[k] = vetoes[k] or VetoFlags.LIST_MEMBER
+            } else if (runLen == 2 && isRefVetoed[runStart] && candidates[runStart].isAlphanumeric == candidates[runEnd].isAlphanumeric) {
+                val c2 = candidates[runEnd]
+                val next = if (runEnd + 1 < candCount) candidates[runEnd + 1].startCp else n
+                val hasOwn = hasBracketedLabelRight(doc, c2.endCp, next, hits) || hits.any {
+                    (it.catId == ModelConstants.CAT_STRONG_LABEL || it.catId == ModelConstants.CAT_SHORT_LABEL) &&
+                        it.startCp >= c2.endCp && it.endCp <= rightEnds[runEnd]
                 }
-                if (!hasOwn) { vetoes[runEnd] = vetoes[runEnd] or VetoFlags.LIST_MEMBER; isRefVetoed[runEnd] = true }
+                if (!hasOwn) {
+                    vetoes[runEnd] = vetoes[runEnd] or VetoFlags.LIST_MEMBER
+                    isRefVetoed[runEnd] = true
+                }
             }
-        }
-        runStart = runEnd + 1
-    }
-
-    if (hits.any { it.catId == ModelConstants.CAT_LIST_INTRO }) {
-        if (candidates.map { it.code }.toHashSet().size >= 2) {
-            for (idx in 0 until candCount) vetoes[idx] = vetoes[idx] or VetoFlags.LIST_MEMBER
+            runStart = runEnd + 1
         }
     }
 
-    val valueCounts = HashMap<String, Int>()
-    for (c in candidates) valueCounts[c.code] = (valueCounts[c.code] ?: 0) + 1
-
-    fun isTldHit(h: LexiconHit): Boolean =
+    private fun isTldHit(h: LexiconHit): Boolean =
         h.startCp >= 2 && doc.cps[h.startCp - 1] == 46 && (doc.cps[h.startCp - 2] in 97..122 || doc.cps[h.startCp - 2] in 48..57)
 
-    fun hasDigitBetween(a: Int, b: Int): Boolean {
+    private fun hasDigitBetween(a: Int, b: Int): Boolean {
         for (k in a until b) if (doc.cps[k] in 48..57) return true
         return false
     }
 
-    val allFeatures = Array(candCount) { IntArray(ModelConstants.FEATURE_COUNT) }
-    for (idx in 0 until candCount) {
-        val cand = candidates[idx]; val f = allFeatures[idx]
-        val ls = leftStarts[idx]; val re = rightEnds[idx]; val cls = crossLefts[idx]; val cre = crossRights[idx]
-
-        f[FeatIdx.DIGIT_LEN] = minOf(255, cand.code.length)
-        f[FeatIdx.IS_SIX_DIGITS] = if (!cand.isAlphanumeric && cand.code.length == 6) 1 else 0
-        f[FeatIdx.IS_GROUPED] = if (cand.isGrouped) 1 else 0
-        f[FeatIdx.CAND_COUNT] = minOf(8, candCount)
-        f[FeatIdx.IS_REPEATED] = if ((valueCounts[cand.code] ?: 0) > 1) 1 else 0
-        f[FeatIdx.IS_WEBOTP] = if (cand.code in webCodes) 1 else 0
-        f[FeatIdx.HAS_BRAND_PREFIX] = if (cand.brandPrefix != null) 1 else 0
-        f[FeatIdx.IS_FIRST_CLAUSE] = if (ls == 0) 1 else 0
+    private fun addProximity(idx: Int, cand: Candidate, f: IntArray) {
+        val ls = leftStarts[idx]
+        val re = rightEnds[idx]
+        val pb = if (idx > 0) candidates[idx - 1].endCp else 0
+        val nb = if (idx + 1 < candCount) candidates[idx + 1].startCp else n
+        val withinBounds = oneParagraph && doc.prefixWidth[nb] - doc.prefixWidth[pb] < crossClauseMaxW
+        val cls = if (withinBounds) pb else computeCrossLeftStart(doc, pb, cand.startCp, crossClauseMaxW)
+        val cre = if (withinBounds) nb else computeCrossRightEnd(doc, cand.endCp, nb, crossClauseMaxW)
 
         var maxLeftBlockerEnd = -1; var minRightBlockerStart = n + 1; var hasCrossLeftPassive = false
         for (h in hits) {
@@ -368,85 +371,57 @@ internal fun computeVetoesAndFeatures(
         var hasImmConn = false
         for (h in hits) {
             val cat = h.catId
+            val slots = proximity.getOrNull(cat) ?: continue
             if (cat == ModelConstants.CAT_DISTRACTION && isTldHit(h)) continue
+            val label = cat == ModelConstants.CAT_STRONG_LABEL || cat == ModelConstants.CAT_SHORT_LABEL || cat == ModelConstants.CAT_WEAK_LABEL
+            val slot: Int
+            val distance: Int
+            var window = sameClauseMaxW
             if (h.startCp >= ls && h.endCp <= cand.startCp) {
-                val cl = closeness(widthDist(doc, h.endCp, cand.startCp), sameClauseMaxW)
-                when (cat) {
-                    ModelConstants.CAT_STRONG_LABEL -> if (h.endCp > maxLeftBlockerEnd) {
-                        if (cl > f[FeatIdx.SAME_STRONG_L]) f[FeatIdx.SAME_STRONG_L] = cl
-                        if (!hasImmConn && isConnectorBetween(doc, h.endCp, cand.startCp, copulaSpans)) hasImmConn = true
-                    }
-                    ModelConstants.CAT_SHORT_LABEL -> if (h.endCp > maxLeftBlockerEnd) {
-                        if (cl > f[FeatIdx.SAME_SHORT_L]) f[FeatIdx.SAME_SHORT_L] = cl
-                        if (!hasImmConn && isConnectorBetween(doc, h.endCp, cand.startCp, copulaSpans)) hasImmConn = true
-                    }
-                    ModelConstants.CAT_WEAK_LABEL -> if (h.endCp > maxLeftBlockerEnd) {
-                        if (cl > f[FeatIdx.SAME_WEAK_L]) f[FeatIdx.SAME_WEAK_L] = cl
-                        if (!hasImmConn && isConnectorBetween(doc, h.endCp, cand.startCp, copulaSpans)) hasImmConn = true
-                    }
-                    ModelConstants.CAT_AUTH_PURPOSE -> if (h.endCp > maxLeftBlockerEnd && cl > f[FeatIdx.SAME_AUTH_L]) f[FeatIdx.SAME_AUTH_L] = cl
-                    ModelConstants.CAT_INPUT_ACTION -> if (cl > f[FeatIdx.SAME_ACTION_L]) f[FeatIdx.SAME_ACTION_L] = cl
-                    ModelConstants.CAT_EXPIRY -> if (cl > f[FeatIdx.SAME_EXPIRY_L]) f[FeatIdx.SAME_EXPIRY_L] = cl
-                    ModelConstants.CAT_SECRECY -> if (cl > f[FeatIdx.SAME_SECRECY_L]) f[FeatIdx.SAME_SECRECY_L] = cl
-                    ModelConstants.CAT_REF_BEFORE -> if (cl > f[FeatIdx.SAME_REF_BEFORE_L]) f[FeatIdx.SAME_REF_BEFORE_L] = cl
-                    ModelConstants.CAT_OTHER_PURPOSE -> if (cl > f[FeatIdx.SAME_OTHER_PURPOSE_LR]) f[FeatIdx.SAME_OTHER_PURPOSE_LR] = cl
-                    ModelConstants.CAT_DESTINATION -> if (cl > f[FeatIdx.SAME_DESTINATION_L]) f[FeatIdx.SAME_DESTINATION_L] = cl
-                    ModelConstants.CAT_PASSIVE_STATUS -> if (cl > f[FeatIdx.SAME_PASSIVE_LR]) f[FeatIdx.SAME_PASSIVE_LR] = cl
-                    ModelConstants.CAT_DISTRACTION -> if (cl > f[FeatIdx.SAME_DISTRACTION_LR]) f[FeatIdx.SAME_DISTRACTION_LR] = cl
-                    ModelConstants.CAT_CHANGE_CONTACT -> if (cl > f[FeatIdx.SAME_CHANGE_CONTACT_L]) f[FeatIdx.SAME_CHANGE_CONTACT_L] = cl
-                    ModelConstants.CAT_COPULA -> if (cl > f[FeatIdx.SAME_COPULA_L]) f[FeatIdx.SAME_COPULA_L] = cl
-                }
+                if ((label || cat == ModelConstants.CAT_AUTH_PURPOSE) && h.endCp <= maxLeftBlockerEnd) continue
+                if (label && !hasImmConn) hasImmConn = isConnectorBetween(doc, h.endCp, cand.startCp, copulaSpans)
+                slot = slots.left ?: continue
+                distance = widthDist(doc, h.endCp, cand.startCp)
             } else if (h.startCp >= cand.endCp && h.endCp <= re) {
-                val wd = widthDist(doc, cand.endCp, h.startCp)
-                val cl = closeness(wd, sameClauseMaxW)
-                when (cat) {
-                    ModelConstants.CAT_STRONG_LABEL -> if (h.endCp <= minRightBlockerStart && cl > f[FeatIdx.SAME_STRONG_R]) f[FeatIdx.SAME_STRONG_R] = cl
-                    ModelConstants.CAT_SHORT_LABEL -> if (h.endCp <= minRightBlockerStart && cl > f[FeatIdx.SAME_SHORT_R]) f[FeatIdx.SAME_SHORT_R] = cl
-                    ModelConstants.CAT_WEAK_LABEL -> if (h.endCp <= minRightBlockerStart && cl > f[FeatIdx.SAME_WEAK_R]) f[FeatIdx.SAME_WEAK_R] = cl
-                    ModelConstants.CAT_AUTH_PURPOSE -> if (h.endCp <= minRightBlockerStart && cl > f[FeatIdx.SAME_AUTH_R]) f[FeatIdx.SAME_AUTH_R] = cl
-                    ModelConstants.CAT_INPUT_ACTION -> if (cl > f[FeatIdx.SAME_ACTION_R]) f[FeatIdx.SAME_ACTION_R] = cl
-                    ModelConstants.CAT_EXPIRY -> if (cl > f[FeatIdx.SAME_EXPIRY_R]) f[FeatIdx.SAME_EXPIRY_R] = cl
-                    ModelConstants.CAT_SECRECY -> if (cl > f[FeatIdx.SAME_SECRECY_R]) f[FeatIdx.SAME_SECRECY_R] = cl
-                    ModelConstants.CAT_REF_AFTER -> if (wd <= 4 && !hasDigitBetween(cand.endCp, h.startCp) && cl > f[FeatIdx.SAME_REF_AFTER_R]) f[FeatIdx.SAME_REF_AFTER_R] = cl
-                    ModelConstants.CAT_OTHER_PURPOSE -> if (cl > f[FeatIdx.SAME_OTHER_PURPOSE_LR]) f[FeatIdx.SAME_OTHER_PURPOSE_LR] = cl
-                    ModelConstants.CAT_PASSIVE_STATUS -> if (cl > f[FeatIdx.SAME_PASSIVE_LR]) f[FeatIdx.SAME_PASSIVE_LR] = cl
-                    ModelConstants.CAT_DISTRACTION -> if (!hasDigitBetween(cand.endCp, h.startCp) && cl > f[FeatIdx.SAME_DISTRACTION_LR]) f[FeatIdx.SAME_DISTRACTION_LR] = cl
-                    ModelConstants.CAT_APPROVAL -> if (cl > f[FeatIdx.SAME_APPROVAL_R]) f[FeatIdx.SAME_APPROVAL_R] = cl
-                }
+                if ((label || cat == ModelConstants.CAT_AUTH_PURPOSE) && h.endCp > minRightBlockerStart) continue
+                slot = slots.right ?: continue
+                distance = widthDist(doc, cand.endCp, h.startCp)
+                if (cat == ModelConstants.CAT_REF_AFTER && distance > 4) continue
+                if ((cat == ModelConstants.CAT_REF_AFTER || cat == ModelConstants.CAT_DISTRACTION) && hasDigitBetween(cand.endCp, h.startCp)) continue
             } else if (h.startCp >= cls && h.endCp <= ls) {
-                val cl = closeness(widthDist(doc, h.endCp, cand.startCp), crossClauseMaxW)
-                when (cat) {
-                    ModelConstants.CAT_STRONG_LABEL -> if (cl > f[FeatIdx.CROSS_STRONG]) f[FeatIdx.CROSS_STRONG] = cl
-                    ModelConstants.CAT_AUTH_PURPOSE -> if (!hasCrossLeftPassive && cl > f[FeatIdx.CROSS_AUTH]) f[FeatIdx.CROSS_AUTH] = cl
-                    ModelConstants.CAT_EXPIRY -> if (cl > f[FeatIdx.CROSS_EXPIRY]) f[FeatIdx.CROSS_EXPIRY] = cl
-                    ModelConstants.CAT_SECRECY -> if (cl > f[FeatIdx.CROSS_SECRECY]) f[FeatIdx.CROSS_SECRECY] = cl
-                    ModelConstants.CAT_PASSIVE_STATUS -> if (cl > f[FeatIdx.CROSS_PASSIVE]) f[FeatIdx.CROSS_PASSIVE] = cl
-                    ModelConstants.CAT_OTHER_PURPOSE -> if (cl > f[FeatIdx.CROSS_OTHER_PURPOSE]) f[FeatIdx.CROSS_OTHER_PURPOSE] = cl
-                }
+                if (cat == ModelConstants.CAT_AUTH_PURPOSE && hasCrossLeftPassive) continue
+                slot = slots.cross ?: continue
+                distance = widthDist(doc, h.endCp, cand.startCp)
+                window = crossClauseMaxW
             } else if (h.startCp >= re && h.endCp <= cre) {
-                val cl = closeness(widthDist(doc, cand.endCp, h.startCp), crossClauseMaxW)
-                when (cat) {
-                    ModelConstants.CAT_STRONG_LABEL -> if (cl > f[FeatIdx.CROSS_STRONG]) f[FeatIdx.CROSS_STRONG] = cl
-                    ModelConstants.CAT_AUTH_PURPOSE -> if (cl > f[FeatIdx.CROSS_AUTH]) f[FeatIdx.CROSS_AUTH] = cl
-                    ModelConstants.CAT_EXPIRY -> if (cl > f[FeatIdx.CROSS_EXPIRY]) f[FeatIdx.CROSS_EXPIRY] = cl
-                    ModelConstants.CAT_SECRECY -> if (cl > f[FeatIdx.CROSS_SECRECY]) f[FeatIdx.CROSS_SECRECY] = cl
-                    ModelConstants.CAT_PASSIVE_STATUS -> if (cl > f[FeatIdx.CROSS_PASSIVE]) f[FeatIdx.CROSS_PASSIVE] = cl
-                    ModelConstants.CAT_OTHER_PURPOSE -> if (cl > f[FeatIdx.CROSS_OTHER_PURPOSE]) f[FeatIdx.CROSS_OTHER_PURPOSE] = cl
-                }
-            }
+                slot = slots.cross ?: continue
+                distance = widthDist(doc, cand.endCp, h.startCp)
+                window = crossClauseMaxW
+            } else continue
+            f[slot] = maxOf(f[slot], closeness(distance, window))
         }
 
-        f[FeatIdx.SAME_STRONG_LR] = maxOf(f[FeatIdx.SAME_STRONG_L], f[FeatIdx.SAME_STRONG_R])
-        val nb = if (idx + 1 < candCount) candidates[idx + 1].startCp else n
         f[FeatIdx.HAS_BRACKET_LABEL_R] = if (hasBracketedLabelRight(doc, cand.endCp, nb, hits)) 1 else 0
         f[FeatIdx.HAS_IMM_CONNECTOR_L] = if (hasImmConn) 1 else 0
+    }
 
+    private fun fillRow(idx: Int, cand: Candidate, f: IntArray) {
+        f[FeatIdx.DIGIT_LEN] = minOf(255, cand.code.length)
+        f[FeatIdx.IS_SIX_DIGITS] = if (!cand.isAlphanumeric && cand.code.length == 6) 1 else 0
+        f[FeatIdx.IS_GROUPED] = if (cand.isGrouped) 1 else 0
+        f[FeatIdx.CAND_COUNT] = minOf(8, candCount)
+        f[FeatIdx.IS_REPEATED] = if ((valueCounts?.get(cand.code) ?: 0) > 1) 1 else 0
+        f[FeatIdx.IS_WEBOTP] = if (webMatches.any { it.code == cand.code }) 1 else 0
+        f[FeatIdx.HAS_BRAND_PREFIX] = if (cand.brandPrefix != null) 1 else 0
+        f[FeatIdx.IS_FIRST_CLAUSE] = if (leftStarts[idx] == 0) 1 else 0
+
+        addProximity(idx, cand, f)
+        f[FeatIdx.SAME_STRONG_LR] = maxOf(f[FeatIdx.SAME_STRONG_L], f[FeatIdx.SAME_STRONG_R])
         if (idx > 0 && vetoes[idx] == 0 && isRefVetoed[idx - 1] && hasAssignmentCueLeft(doc, candidates[idx - 1].endCp, cand.startCp, copulaSpans)) {
             var noHard = true
             for (k in candidates[idx - 1].endCp until cand.startCp) if (clauseDelimKind(doc, k) == 1) { noHard = false; break }
             if (noHard) {
-                val pp = if (idx >= 2) candidates[idx - 2].endCp else 0
-                val extLs = computeLeftClauseStart(doc, pp, candidates[idx - 1].startCp, sameClauseMaxW)
+                val extLs = leftStarts[idx - 1]
                 var bestCr = 0
                 for (h in hits) {
                     if (h.catId == ModelConstants.CAT_STRONG_LABEL && h.startCp >= extLs && h.endCp <= candidates[idx - 1].startCp) {
@@ -471,7 +446,7 @@ internal fun computeVetoesAndFeatures(
         f[FeatIdx.IS_ALPHANUMERIC] = if (cand.isAlphanumeric) 1 else 0
         f[FeatIdx.ALPHA_RANDOMNESS] = cand.alphaRandomness
 
-        val stBits = doc.styleBits[cand.startCp]
+        val stBits = doc.styleAt(cand.startCp)
         var prom = 0
         if ((stBits and StyleBits.BOLD) != 0) prom += 40
         if ((stBits and StyleBits.LARGE_FONT) != 0) prom += 60
@@ -479,8 +454,7 @@ internal fun computeVetoesAndFeatures(
         if ((stBits and StyleBits.ISOLATED_BLOCK) != 0) prom += 50
         if ((stBits and StyleBits.CODE_TAG) != 0) prom += 40
         f[FeatIdx.HTML_PROMINENCE] = minOf(255, prom)
-        f[FeatIdx.HTML_IN_LINK] = if ((stBits and StyleBits.IN_LINK) != 0) 1 else 0
+        f[FeatIdx.HTML_IN_LINK] = if (doc.inLink(cand.startCp, cand.endCp)) 1 else 0
         f[FeatIdx.IS_SENDER_HEADER] = if (isSenderHeaderCandidate(doc, cand, candidates)) 1 else 0
     }
-    return vetoes to allFeatures
 }

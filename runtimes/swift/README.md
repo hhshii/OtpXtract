@@ -105,7 +105,7 @@ public struct Options: Sendable, Equatable {
 
 ### Loading a custom `.otpx` model
 
-The embedded 12.3 KB (gzip) model loads automatically on first call to `OTPX.shared`. To hot-load a custom or updated `.otpx` binary from bytes (zero filesystem I/O in the core library):
+The embedded 12.6 KB (gzip) model loads automatically on first call to `OTPX.shared`. To hot-load a custom or updated `.otpx` binary from bytes (zero filesystem I/O in the core library):
 
 ```swift
 // From [UInt8]

@@ -1,6 +1,6 @@
 // Zero-regex structured extractors: provider, domain, expiresIn (seconds), intent.
 
-import { CanonDoc } from "./canon.js";
+import { CanonDoc, utf16End } from "./canon.js";
 import {
   CAT_CHANGE_CONTACT,
   CAT_EXPIRY,
@@ -98,6 +98,17 @@ function simpleLower(s: string): string {
   return out;
 }
 
+function splitWords(text: string): string[] {
+  const words: string[] = [];
+  let start = 0;
+  for (let i = 0; i <= text.length; i++) {
+    if (i !== text.length && text[i].trim()) continue;
+    if (i > start) words.push(text.slice(start, i));
+    start = i + 1;
+  }
+  return words;
+}
+
 function isBareLatinBrandToken(tok: string, tl: string): boolean {
   if (!tok) return false;
   for (let i = 0; i < tok.length; i++) if (tok.charCodeAt(i) >= 0x0250) return false;
@@ -120,9 +131,8 @@ function cleanProviderCandidate(raw: string, winningCode: string | null): string
   while (s.length > 0 && TRIM_R.includes(s[s.length - 1])) s = s.slice(0, -1);
   s = s.trim();
   if (!s || s.length > 36) return null;
-  if (s.includes("@") || s.includes("://") || simpleLower(s).includes("www.")) return null;
-
   let low = simpleLower(s);
+  if (s.includes("@") || s.includes("://") || low.includes("www.")) return null;
   for (const f of TRAILING_FILLERS) {
     if (low.endsWith(f) && s.length > f.length + 1) {
       s = s.slice(0, s.length - f.length).trim();
@@ -147,7 +157,7 @@ function cleanProviderCandidate(raw: string, winningCode: string | null): string
   if (!hasNonDigit) return null;
   if (CARRIER_NOISE.has(low) || PROVIDER_STOP_WORDS.has(low)) return null;
 
-  const words = low.split(/\s+/).filter(Boolean);
+  const words = splitWords(low);
   if (words.length > 0 && words.every((w) => PROVIDER_STOP_WORDS.has(w))) return null;
 
   if (Object.prototype.hasOwnProperty.call(KNOWN_LOWER_CASING, low) && s === low) {
@@ -157,7 +167,7 @@ function cleanProviderCandidate(raw: string, winningCode: string | null): string
 }
 
 function domainToProvider(host: string): string | null {
-  const parts = simpleLower(host).split(".").filter(Boolean);
+  const parts = host.split(".");
   if (parts.length < 2) return null;
   const suffix = parts[parts.length - 2] + "." + parts[parts.length - 1];
   const offset = TWO_PART_TLDS.has(suffix) ? 3 : 2;
@@ -209,8 +219,7 @@ function selectSection(doc: CanonDoc, candidates: Candidate[], winnerIdx: number
   const n = doc.cps.length;
   if (candidates.length <= 1) return [0, n];
   const wCand = candidates[winnerIdx];
-  let hasNl = false;
-  for (let k = 0; k < n; k++) if (doc.classes[k] === CC_NEWLINE) { hasNl = true; break; }
+  const hasNl = doc.classes.includes(CC_NEWLINE);
   let start = 0, end = n;
   if (winnerIdx > 0) {
     const prevEnd = candidates[winnerIdx - 1].endCp;
@@ -236,8 +245,13 @@ function selectSection(doc: CanonDoc, candidates: Candidate[], winnerIdx: number
 }
 
 export function extractDomain(webMatches: WebOtpMatch[], winningCode: string): string | null {
-  const hosts = Array.from(new Set(webMatches.filter((w) => w.code === winningCode).map((w) => w.domain))).sort();
-  return hosts.length === 1 ? hosts[0] : null;
+  let domain: string | null = null;
+  for (const match of webMatches) {
+    if (match.code !== winningCode) continue;
+    if (domain !== null && domain !== match.domain) return null;
+    domain = match.domain;
+  }
+  return domain;
 }
 
 export function extractProvider(
@@ -254,7 +268,7 @@ export function extractProvider(
   if (secS >= secE) { secS = 0; secE = doc.cps.length; }
 
   const srcU16S = doc.u16Start[secS];
-  const srcU16E = doc.u16End[secE - 1];
+  const srcU16E = utf16End(doc, secE);
   let section = doc.sourceText.slice(srcU16S, srcU16E).trim();
   if (section.startsWith("<#>")) section = section.slice(3).trim();
 
@@ -270,14 +284,21 @@ export function extractProvider(
   }
 
   // 3. Leading Provider: header
-  const strongLbls = hits
-    .filter((h) => h.catId === CAT_STRONG_LABEL && h.startCp >= secS && h.endCp <= secE)
-    .sort((a, b) => (b.endCp - b.startCp) - (a.endCp - a.startCp));
-  const shortLbls = hits.filter(
-    (h) => h.catId === CAT_SHORT_LABEL && h.startCp >= secS && h.endCp <= secE &&
-      !strongLbls.some((s) => s.startCp <= h.startCp && h.endCp <= s.endCp),
-  );
-  const labelHits = [...strongLbls, ...shortLbls];
+  // Traverse by decreasing end offset. A short label is covered exactly
+  // when a strong label ending at or after it starts no later.
+  const labelHits = hits.filter(h => h.catId === CAT_STRONG_LABEL && h.startCp >= secS && h.endCp <= secE);
+  const short: LexiconHit[] = [];
+  let remaining = labelHits.length, earliest = secE;
+  for (let i = hits.length - 1; i >= 0; i--) {
+    const h = hits[i];
+    if (h.catId !== CAT_SHORT_LABEL || h.startCp < secS || h.endCp > secE) continue;
+    while (remaining && labelHits[remaining - 1].endCp >= h.endCp) {
+      earliest = Math.min(earliest, labelHits[--remaining].startCp);
+    }
+    if (h.startCp < earliest) short.push(h);
+  }
+  labelHits.sort((a, b) => (b.endCp - b.startCp) - (a.endCp - a.startCp));
+  for (let i = short.length - 1; i >= 0; i--) labelHits.push(short[i]);
 
   for (const sepCh of [":", "："]) {
     const cIdx = section.indexOf(sepCh);
@@ -318,11 +339,13 @@ export function extractProvider(
     } else {
       return null;
     }
-    const tokens = rest.split(/\s+/).filter(Boolean);
+    const tokens = splitWords(rest);
     const picked: string[] = [];
     for (let ti = 0; ti < Math.min(4, tokens.length); ti++) {
       const tok = tokens[ti];
-      const tokTrim = tok.replace(/[.,]+$/, "");
+      let end = tok.length;
+      while (end && (tok[end - 1] === "." || tok[end - 1] === ",")) end--;
+      const tokTrim = tok.slice(0, end);
       if (!tokTrim) break;
       const tl = simpleLower(tokTrim);
       if (COPULA_STOP.has(tl)) break;
@@ -333,11 +356,10 @@ export function extractProvider(
         else if ((c >= 65 && c <= 90) || (c >= 97 && c <= 122)) hasL = true;
       }
       if (hasD && !hasL) break;
-      if (PROVIDER_STOP_WORDS.has(tl) && picked.length > 0) break;
+      if (PROVIDER_STOP_WORDS.has(tl)) break;
       if ((tl === "of" || tl === "and" || tl === "&" || tl === "de" || tl === "du") && picked.length > 0) {
         picked.push(tok); continue;
       }
-      if (PROVIDER_STOP_WORDS.has(tl) && picked.length === 0) break;
       if (isBare && !isBareLatinBrandToken(tokTrim, tl)) break;
       picked.push(tokTrim);
     }
@@ -346,7 +368,7 @@ export function extractProvider(
   };
 
   for (const lh of labelHits) {
-    const b = brandAfter(doc.u16End[lh.endCp - 1], true);
+    const b = brandAfter(utf16End(doc, lh.endCp), true);
     if (b !== null) return b;
   }
   const bAfterCode = brandAfter(winner.u16End, false);
@@ -398,7 +420,7 @@ export function extractProvider(
     if (!leftFrag) continue;
 
     if (leftFrag.includes(" ")) {
-      const toks = leftFrag.split(/\s+/).filter(Boolean);
+      const toks = splitWords(leftFrag);
       const kept: string[] = [];
       for (let ti = toks.length - 1; ti >= 0; ti--) {
         const tok = toks[ti];
@@ -460,23 +482,12 @@ export function extractProvider(
   return null;
 }
 
-function sliceCanonStr(doc: CanonDoc, s: number, e: number): string {
-  const cps = doc.cps;
-  const len = e - s;
-  if (len <= 0) return "";
-  if (len <= 128) {
-    const chunk: number[] = new Array(len);
-    for (let k = 0; k < len; k++) chunk[k] = cps[s + k];
-    return String.fromCodePoint(...chunk);
+function sliceCanonStr(doc: CanonDoc, start: number, end: number): string {
+  let text = "";
+  for (let i = start; i < end; i += 256) {
+    text += String.fromCodePoint(...doc.cps.subarray(i, Math.min(i + 256, end)));
   }
-  let out = "";
-  for (let p = s; p < e; p += 128) {
-    const end = p + 128 < e ? p + 128 : e;
-    const chunk: number[] = new Array(end - p);
-    for (let k = p; k < end; k++) chunk[k - p] = cps[k];
-    out += String.fromCodePoint(...chunk);
-  }
-  return out;
+  return text;
 }
 
 function isExpiryClauseBreak(doc: CanonDoc, pos: number): boolean {
@@ -490,97 +501,96 @@ function isExpiryClauseBreak(doc: CanonDoc, pos: number): boolean {
   return false;
 }
 
+function durationSeconds(doc: CanonDoc, start: number, multiplier: number): number | null {
+  let end = start;
+  while (end > 0 && doc.classes[end - 1] === CC_SPACE) end--;
+  if (multiplier === 3600 && doc.cps[end - 1] === 0x534a) return 1800;
+  if (doc.classes[end - 1] === CC_DIGIT) {
+    let pos = end;
+    while (pos > 0 && doc.classes[pos - 1] === CC_DIGIT) {
+      pos--;
+      if (end - pos > 4) return null;
+    }
+    const seconds = Number(sliceCanonStr(doc, pos, end)) * multiplier;
+    return seconds >= 10 && seconds <= 86400 ? seconds : null;
+  }
+  for (let pos = Math.max(0, end - 7); pos < end; pos++) {
+    const seconds = WRITTEN_NUMBERS[sliceCanonStr(doc, pos, end)] * multiplier;
+    if (seconds >= 10 && seconds <= 86400) return seconds;
+  }
+  return null;
+}
+
 export function extractExpiresIn(doc: CanonDoc, hits: LexiconHit[]): number | null {
-  let hasUnit = false;
-  for (let i = 0; i < hits.length; i++) if (hits[i].catId === CAT_UNIT_TIME) { hasUnit = true; break; }
-  if (!hasUnit) return null;
+  if (!hits.some(h => h.catId === CAT_UNIT_TIME)) return null;
+  const cues = hits.filter(h => h.catId === CAT_EXPIRY);
+  const span = hits.reduce((size, hit) => Math.max(size, hit.endCp - hit.startCp), 0);
+  let clauseStart = 0, clauseEnd = 0, first = 0, previous = 0;
+  let cooldown = false;
+  let bestTier = 99, bestDist = 0, bestPos = 0;
+  let result: number | null = null;
 
-  const n = doc.cps.length;
-  let bestTier = 99;
-  let bestDist = 999999;
-  let bestPos = 999999;
-  let bestSecs: number | null = null;
+  for (const unit of hits) {
+    if (unit.catId !== CAT_UNIT_TIME) continue;
+    const { startCp: start, endCp: end } = unit;
+    const name = sliceCanonStr(doc, start, end);
+    const implicit = name === "分内" || name === "分內";
+    if (!implicit && !cues.length) continue;
+    const mult = UNIT_SECONDS[name];
+    if (typeof mult !== "number") continue;
+    const seconds = durationSeconds(doc, start, mult);
+    if (seconds === null) continue;
 
-  for (let i = 0; i < hits.length; i++) {
-    const uh = hits[i];
-    if (uh.catId !== CAT_UNIT_TIME) continue;
-    const unitStr = sliceCanonStr(doc, uh.startCp, uh.endCp);
-    const mult = UNIT_SECONDS[unitStr];
-    if (mult === undefined) continue;
-
-    let cStart = uh.startCp;
-    while (cStart > 0 && !isExpiryClauseBreak(doc, cStart - 1)) cStart--;
-    let cEnd = uh.endCp;
-    while (cEnd < n && !isExpiryClauseBreak(doc, cEnd)) cEnd++;
-    const clauseStr = sliceCanonStr(doc, cStart, cEnd);
-    let isCooldown = false;
-    for (let c = 0; c < COOLDOWN_CUES.length; c++) {
-      if (clauseStr.includes(COOLDOWN_CUES[c])) { isCooldown = true; break; }
+    if (start < clauseStart || end > clauseEnd) {
+      clauseStart = start;
+      clauseEnd = end;
+      while (clauseStart > 0 && !isExpiryClauseBreak(doc, clauseStart - 1)) clauseStart--;
+      while (clauseEnd < doc.cps.length && !isExpiryClauseBreak(doc, clauseEnd)) clauseEnd++;
+      const clause = sliceCanonStr(doc, clauseStart, clauseEnd);
+      cooldown = COOLDOWN_CUES.some(word => clause.includes(word));
     }
-    if (isCooldown) continue;
+    if (cooldown) continue;
 
-    let candTier = 99;
-    let candDist = 999999;
-    for (let j = 0; j < hits.length; j++) {
-      const eh = hits[j];
-      if (eh.catId !== CAT_EXPIRY) continue;
-      const inClause = eh.startCp >= cStart && eh.endCp <= cEnd;
-      const nonOverlap = eh.endCp <= uh.startCp || eh.startCp >= uh.endCp;
-      if (inClause && nonOverlap) {
-        const d = eh.endCp <= uh.startCp ? uh.startCp - eh.endCp : eh.startCp - uh.endCp;
-        if (0 < candTier || (candTier === 0 && d < candDist)) { candTier = 0; candDist = d; }
-      } else if (inClause) {
-        if (2 < candTier) { candTier = 2; candDist = 0; }
+    // Hits are ordered by end. Keep the nearest older same-clause cue
+    // outside the 36-scalar window and allow for overlapping terms.
+    while (first < cues.length && cues[first].endCp < end - span - 36) {
+      if (cues[first].startCp >= clauseStart) previous = cues[first].endCp;
+      first++;
+    }
+    let tier = implicit ? 1 : 99, dist = 0;
+    if (previous > clauseStart) {
+      tier = 0;
+      dist = start - previous;
+    }
+    let limit = Math.max(clauseEnd, start + 36 + span);
+    for (let j = first; j < cues.length && cues[j].endCp <= limit; j++) {
+      const cue = cues[j];
+      if (cue.startCp >= clauseStart && cue.endCp <= clauseEnd) {
+        const gap = Math.max(start - cue.endCp, cue.startCp - end);
+        if (gap >= 0) {
+          dist = tier === 0 ? Math.min(dist, gap) : gap;
+          tier = 0;
+          limit = Math.min(clauseEnd, end + dist + span);
+        } else if (tier > 2) {
+          tier = 2;
+          dist = 0;
+        }
       } else {
-        const ad = Math.abs(eh.startCp - uh.startCp);
-        if (ad <= 36 && (3 < candTier || (candTier === 3 && ad < candDist))) { candTier = 3; candDist = ad; }
-      }
-    }
-    if ((unitStr === "分内" || unitStr === "分內") && 1 < candTier) { candTier = 1; candDist = 0; }
-    if (candTier >= 99) continue;
-
-    let p = uh.startCp;
-    while (p > 0 && doc.classes[p - 1] === CC_SPACE) p--;
-    if (p <= 0) continue;
-    let secs: number | null = null;
-    if (mult === 3600 && doc.cps[p - 1] === 0x534a) {
-      secs = 1800;
-    } else if (doc.classes[p - 1] === CC_DIGIT) {
-      const dEnd = p;
-      let dStart = dEnd;
-      while (dStart > 0 && doc.classes[dStart - 1] === CC_DIGIT) dStart--;
-      if (dEnd - dStart >= 1 && dEnd - dStart <= 4) {
-        const val = parseInt(sliceCanonStr(doc, dStart, dEnd), 10);
-        const vSecs = val * mult;
-        if (vSecs >= 10 && vSecs <= 86400) secs = vSecs;
-      }
-    }
-    if (secs === null) {
-      for (let wlen = 7; wlen >= 1; wlen--) {
-        const ws = p - wlen;
-        if (ws >= 0) {
-          const word = sliceCanonStr(doc, ws, p);
-          if (Object.prototype.hasOwnProperty.call(WRITTEN_NUMBERS, word)) {
-            const vSecs = WRITTEN_NUMBERS[word] * mult;
-            if (vSecs >= 10 && vSecs <= 86400) { secs = vSecs; break; }
-          }
+        const gap = Math.abs(cue.startCp - start);
+        if (gap <= 36 && (tier > 3 || (tier === 3 && gap < dist))) {
+          tier = 3;
+          dist = gap;
         }
       }
     }
-    if (secs === null) continue;
-
-    if (
-      candTier < bestTier ||
-      (candTier === bestTier && candDist < bestDist) ||
-      (candTier === bestTier && candDist === bestDist && uh.startCp < bestPos)
-    ) {
-      bestTier = candTier;
-      bestDist = candDist;
-      bestPos = uh.startCp;
-      bestSecs = secs;
+    if (tier < bestTier || (tier === bestTier && (dist < bestDist || (dist === bestDist && start < bestPos)))) {
+      bestTier = tier;
+      bestDist = dist;
+      bestPos = start;
+      result = seconds;
     }
   }
-  return bestSecs;
+  return result;
 }
 
 export function extractIntent(doc: CanonDoc, hits: LexiconHit[]): string | null {

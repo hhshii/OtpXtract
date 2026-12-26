@@ -20,7 +20,7 @@
 
 ## 关于 OtpXtract
 
-OtpXtract 通过单遍确定性管线在纯 CPU 上提取短信、通知与邮件中的一次性验证码：查表式 Unicode 规整、UTF-8 Aho-Corasick 词典自动机、48 维整型特征与量化单调约束 GBDT 模型，全部打包进单个 22.0 KB 二进制模型文件（[model/model.otpx](model/model.otpx)，gzip 后 12.6 KB）。
+OtpXtract 通过单遍确定性管线在纯 CPU 上提取短信、通知与邮件中的一次性验证码：查表式 Unicode 规整、UTF-8 Aho-Corasick 词典自动机、48 维整型特征与量化单调约束 GBDT 模型，全部打包进单个 21.7 KB 二进制模型文件（[model/model.otpx](model/model.otpx)，gzip 后 12.6 KB）。
 
 决策路径无任何第三方运行时依赖，不调用正则表达式，也不依赖宿主平台的 Unicode 大小写/分词实现，在 Python、TypeScript、Swift 与 Kotlin 四端输出逐比特一致的结果。本项目仅用于文本与邮件中的 OTP 结构化提取，不涉及任何图形或人机验证码（CAPTCHA）识别。
 
@@ -78,7 +78,7 @@ res = extract("【Stripe】验证码 739104，5分钟内有效")
 analysis = analyze("Use 123456 or 654321 for your login")
 ```
 
-**TypeScript / JS**（`runtimes/typescript`，ESM / CJS / 浏览器；轻量入口 `otpxtract/code` 25.1 KB gz，全功能 `otpxtract` 35.0 KB gz，均内置 30 语种模型）：
+**TypeScript / JS**（`runtimes/typescript`，ESM / CJS / 浏览器；轻量入口 `otpxtract/code` 25.8 KB gz，全功能 `otpxtract` 35.9 KB gz，均内置 30 语种模型）：
 
 ```ts
 import { extractCode } from "otpxtract/code"; // 仅提取验证码的轻量入口
@@ -105,11 +105,11 @@ val res = OtpXtract.extract("【Stripe】验证码 739104，5分钟内有效")
 
 | 方案 | Core 257 | 5,159 负例 FA | 字母数字 (180) | HTML (120) | 杂乱场景 (200) | 服务商 | Core p50 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **OtpXtract v1.0** | 0 / 97.9% | 0 | 0 / 100.0% | 0 / 100.0% | 0 / 100.0% | 95.5% | 5.0 µs (TS) · 5.1 µs (Swift) |
-| `parse-otp-message` (npm) | 138 / 74.3% | 4,673 | 79 / 61.0% | 62 / 68.6% | 97 / 33.6% | 6.9% | 13.8 µs (JS) |
-| Keyword Regex | 41 / 28.5% | 1,164 | 1 / 0.0% | 17 / 41.4% | 40 / 40.0% | — | 4.1 µs (Py) |
+| **OtpXtract v1.0** | 0 / 100.0% | 0 | 0 / 100.0% | 0 / 100.0% | 0 / 100.0% | 100.0% | 4.25 µs (TS) · 5.00 µs (Swift) |
+| `parse-otp-message` (npm) | 138 / 74.3% | 4,673 | 79 / 61.0% | 62 / 68.6% | 97 / 33.6% | 6.9% | 15.08 µs (JS) |
+| Keyword Regex | 41 / 28.5% | 1,164 | 1 / 0.0% | 17 / 41.4% | 40 / 40.0% | — | 4.29 µs (Py) |
 
-Apple Silicon 上 Core 257 `extractCode` 延迟（p50 / p99）：TypeScript (Bun) 5.0 / 16.5 µs，Swift（零 Foundation）5.1 / 12.2 µs，Kotlin (JVM) 11.6 / 32.7 µs（负例 3.5 µs），Python 193 µs。模型体积 22.0 KB 原始 / 12.6 KB gzip。
+在 Apple M2 Pro 上运行 Core 257，`extractCode` 的 p50 / p99 延迟为 TypeScript (Bun) 4.25 / 14.88 µs，Swift 5.00 / 21.00 µs，Kotlin (JVM) 5.50 / 22.00 µs，Python 138.87 / 501.29 µs。
 
 ## 隐私与离线边界
 

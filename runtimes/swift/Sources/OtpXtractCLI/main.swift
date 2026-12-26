@@ -11,6 +11,7 @@ private struct CliTask: Decodable {
     let format: String?
     let allowBareCode: Bool?
     let alphanumeric: Bool?
+    let maxLength: Int?
 }
 
 private struct BenchRow: Decodable {
@@ -143,7 +144,7 @@ private func runCLI() throws {
                 exit(1)
             }
             let fmt: InputFormat = task.format == "html" ? .html : (task.format == "auto" ? .auto : .text)
-            let opts = Options(allowBareCode: task.allowBareCode ?? false, alphanumeric: task.alphanumeric, format: fmt)
+            let opts = Options(allowBareCode: task.allowBareCode ?? false, alphanumeric: task.alphanumeric, maxLength: task.maxLength, format: fmt)
             let a = ext.analyze(task.text, options: opts)
             let obj = analysisToJsonObject(a)
             let out = try JSONSerialization.data(withJSONObject: obj, options: [.withoutEscapingSlashes])

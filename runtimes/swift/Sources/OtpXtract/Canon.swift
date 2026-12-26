@@ -12,17 +12,22 @@ enum StyleBits {
 struct CanonDoc: Sendable {
     let cps: [UInt32]
     let classes: [UInt8]
-    let widths: [UInt8]
     let digitScripts: [UInt8]
     let srcStart: [Int]       // Source Unicode scalar index
-    let srcEnd: [Int]
-    let rawUpper: [Bool]
-    let styleBits: [UInt8]
+    let sourceStyles: [UInt8]?
     let prefixWidth: [Int]
     let sourceScalars: [Unicode.Scalar]
     let digitCount: Int
     let hasAt: Bool
     let hasHash: Bool
+
+    // Every emitted scalar comes from exactly one source scalar.
+    func sourceEnd(_ endCp: Int) -> Int { srcStart[endCp - 1] + 1 }
+    func style(at index: Int) -> UInt8 { sourceStyles?[srcStart[index]] ?? 0 }
+
+    func inLink(_ start: Int, _ end: Int) -> Bool {
+        sourceStyles != nil && (start..<end).contains { style(at: $0) & StyleBits.inLink != 0 }
+    }
 
     func sliceSource(_ s: Int, _ e: Int) -> String {
         guard s >= 0 && e >= s && e <= sourceScalars.count else { return "" }
@@ -33,118 +38,78 @@ struct CanonDoc: Sendable {
     }
 }
 
-func canonicalize(_ text: String, cann: CannTables, perScalarStyles: [UInt8]? = nil) -> CanonDoc {
-    let scalars = Array(text.unicodeScalars)
+func canonicalize(_ scalars: [Unicode.Scalar], cann: CannTables, perScalarStyles: [UInt8]? = nil) -> CanonDoc {
     let n = scalars.count
-    var cps: [UInt32] = []; cps.reserveCapacity(n)
-    var classes: [UInt8] = []; classes.reserveCapacity(n)
-    var widths: [UInt8] = []; widths.reserveCapacity(n)
-    var digitScripts: [UInt8] = []; digitScripts.reserveCapacity(n)
-    var srcStart: [Int] = []; srcStart.reserveCapacity(n)
-    var srcEnd: [Int] = []; srcEnd.reserveCapacity(n)
-    var rawUpper: [Bool] = []; rawUpper.reserveCapacity(n)
-    var styleBits: [UInt8] = []; styleBits.reserveCapacity(n)
+    var cps: [UInt32] = []
+    var classes: [UInt8] = []
+    var digitScripts: [UInt8] = []
+    var srcStart: [Int] = []
+    var prefixWidth = [0]
+    cps.reserveCapacity(n)
+    classes.reserveCapacity(n)
+    digitScripts.reserveCapacity(n)
+    srcStart.reserveCapacity(n)
+    prefixWidth.reserveCapacity(n + 1)
 
-    let asciiLut = cann.asciiLut
-    let hasStyles = perScalarStyles != nil
+    func removeWhitespace() {
+        cps.removeLast()
+        classes.removeLast()
+        digitScripts.removeLast()
+        srcStart.removeLast()
+        prefixWidth.removeLast()
+    }
+
     var digitCount = 0
     var hasAt = false
     var hasHash = false
-
-    for i in 0..<n {
-        let origCp = scalars[i].value
-        let st: UInt8 = hasStyles ? perScalarStyles![i] : 0
-
-        if origCp < 128 {
-            let entry = asciiLut[Int(origCp)]
-            let kind = entry >> 20
-            if kind == 0 {
-                let f = entry & 0xFF
-                if f == 64 { hasAt = true }
-                else if f == 35 { hasHash = true }
-                cps.append(f); classes.append(UInt8((entry >> 8) & 0xFF)); widths.append(UInt8((entry >> 16) & 3))
-                digitScripts.append(0); srcStart.append(i); srcEnd.append(i + 1)
-                rawUpper.append(((entry >> 18) & 1) != 0); styleBits.append(st)
-            } else if kind == 5 {
-                digitCount += 1
-                cps.append(origCp); classes.append(ModelConstants.ccDigit); widths.append(1)
-                digitScripts.append(1); srcStart.append(i); srcEnd.append(i + 1)
-                rawUpper.append(false); styleBits.append(st)
-            } else if kind == 2 {
-                if !classes.isEmpty && classes[classes.count - 1] != ModelConstants.ccSpace && classes[classes.count - 1] != ModelConstants.ccNewline {
-                    cps.append(0x20); classes.append(ModelConstants.ccSpace); widths.append(1)
-                    digitScripts.append(0); srcStart.append(i); srcEnd.append(i + 1)
-                    rawUpper.append(false); styleBits.append(st)
-                }
-            } else if kind == 3 || (kind == 4 && !(i + 1 < n && scalars[i + 1].value == 0x0A)) {
-                if !classes.isEmpty && classes[classes.count - 1] == ModelConstants.ccSpace {
-                    cps.removeLast(); classes.removeLast(); widths.removeLast(); digitScripts.removeLast()
-                    srcStart.removeLast(); srcEnd.removeLast(); rawUpper.removeLast(); styleBits.removeLast()
-                }
-                if !cps.isEmpty {
-                    cps.append(0x0A); classes.append(ModelConstants.ccNewline); widths.append(1)
-                    digitScripts.append(0); srcStart.append(i); srcEnd.append(i + 1)
-                    rawUpper.append(false); styleBits.append(st)
-                }
-            }
-            continue
+    for i in scalars.indices {
+        let cp = scalars[i].value
+        let entry = cann.entry(cp)
+        if cp == 13 {
+            if i + 1 < n && scalars[i + 1] == "\n" { continue }
+        } else if entry & CannTables.drop != 0 { continue }
+        var folded = cp, cw = entry & 255
+        var script: UInt8 = 0
+        if cp == 13 || cp == 10 {
+            folded = 10
+            cw = (UInt32(ModelConstants.ccNewline) << 2) | 1
+        } else if entry & CannTables.digit != 0 {
+            script = UInt8((entry >> 16) & 255)
+            folded = (entry >> 8) & 255
+            cw = (UInt32(ModelConstants.ccDigit) << 2) | 1
+        } else if cp == 9 || cp == 32 || cp == 0xA0 || cp == 0x1680 || (0x2000...0x200A).contains(cp) ||
+                    cp == 0x202F || cp == 0x205F || cp == 0x3000 {
+            cw = (UInt32(ModelConstants.ccSpace) << 2) | 1
+        } else if entry >= 256 {
+            folded = (entry >> 8) - 1
+            cw = cann.entry(folded) & 255
         }
-
-        if cann.isDrop(origCp) { continue }
-
-        if origCp == 0x00A0 || origCp == 0x1680 ||
-            (origCp >= 0x2000 && origCp <= 0x200A) || origCp == 0x202F || origCp == 0x205F || origCp == 0x3000 {
-            if classes.isEmpty || classes[classes.count - 1] == ModelConstants.ccSpace || classes[classes.count - 1] == ModelConstants.ccNewline {
-                continue
-            }
-            cps.append(0x20); classes.append(ModelConstants.ccSpace); widths.append(1); digitScripts.append(0)
-            srcStart.append(i); srcEnd.append(i + 1); rawUpper.append(false); styleBits.append(st)
-            continue
-        }
-
-        let (dVal, dScript) = cann.ndDigit(origCp)
-        if dVal >= 0 {
-            digitCount += 1
-            cps.append(UInt32(48 + dVal)); classes.append(ModelConstants.ccDigit); widths.append(1); digitScripts.append(dScript)
-            srcStart.append(i); srcEnd.append(i + 1); rawUpper.append(false); styleBits.append(st)
-            continue
-        }
-
-        let isUp = origCp >= 0xFF21 && origCp <= 0xFF3A
-        let folded = cann.foldCp(origCp)
-        let (cc, w) = cann.classify(folded)
+        let cc = UInt8(cw >> 2)
+        var width = cw & 3
         if cc == ModelConstants.ccSpace {
-            if classes.isEmpty || classes[classes.count - 1] == ModelConstants.ccSpace || classes[classes.count - 1] == ModelConstants.ccNewline {
-                continue
-            }
-            cps.append(0x20); classes.append(ModelConstants.ccSpace); widths.append(1); digitScripts.append(0)
-            srcStart.append(i); srcEnd.append(i + 1); rawUpper.append(false); styleBits.append(st)
-            continue
+            if classes.isEmpty || classes.last == ModelConstants.ccSpace || classes.last == ModelConstants.ccNewline { continue }
+            folded = 32
+            width = 1
+        } else if cc == ModelConstants.ccNewline && cp < 128 {
+            if classes.last == ModelConstants.ccSpace { removeWhitespace() }
+            if classes.isEmpty { continue }
         }
-
+        if script != 0 { digitCount += 1 }
         if folded == 64 { hasAt = true }
-        else if folded == 35 { hasHash = true }
-        cps.append(folded); classes.append(cc); widths.append(w); digitScripts.append(0)
-        srcStart.append(i); srcEnd.append(i + 1); rawUpper.append(isUp); styleBits.append(st)
+        if folded == 35 { hasHash = true }
+        prefixWidth.append(prefixWidth[cps.count] + Int(width))
+        cps.append(folded)
+        classes.append(cc)
+        digitScripts.append(script)
+        srcStart.append(i)
     }
-
-    while !classes.isEmpty && (classes[classes.count - 1] == ModelConstants.ccSpace || classes[classes.count - 1] == ModelConstants.ccNewline) {
-        cps.removeLast(); classes.removeLast(); widths.removeLast(); digitScripts.removeLast()
-        srcStart.removeLast(); srcEnd.removeLast(); rawUpper.removeLast(); styleBits.removeLast()
+    while classes.last == ModelConstants.ccSpace || classes.last == ModelConstants.ccNewline {
+        removeWhitespace()
     }
-
-    var pw = [Int](repeating: 0, count: widths.count + 1)
-    var acc = 0
-    for i in 0..<widths.count {
-        acc += Int(widths[i])
-        pw[i + 1] = acc
-    }
-
     return CanonDoc(
-        cps: cps, classes: classes, widths: widths, digitScripts: digitScripts,
-        srcStart: srcStart, srcEnd: srcEnd, rawUpper: rawUpper, styleBits: styleBits,
-        prefixWidth: pw, sourceScalars: scalars,
-        digitCount: digitCount, hasAt: hasAt, hasHash: hasHash
+        cps: cps, classes: classes, digitScripts: digitScripts, srcStart: srcStart,
+        sourceStyles: perScalarStyles, prefixWidth: prefixWidth,
+        sourceScalars: scalars, digitCount: digitCount, hasAt: hasAt, hasHash: hasHash
     )
 }
 
@@ -243,11 +208,11 @@ private func parseStyleAttr(_ attrsLower: String) -> UInt8 {
                 var p = i + key.count
                 while p < ab.count && ab[p] == 32 { p += 1 }
                 var num = 0
-                var hasD = false
-                while p < ab.count && ab[p] >= 48 && ab[p] <= 57 {
-                    num = num * 10 + Int(ab[p] - 48); hasD = true; p += 1
+                while num < 20 && p < ab.count && ab[p] >= 48 && ab[p] <= 57 {
+                    num = num * 10 + Int(ab[p] - 48)
+                    p += 1
                 }
-                if hasD && num >= 20 { bits |= StyleBits.largeFont }
+                if num >= 20 { bits |= StyleBits.largeFont }
                 break
             }
         }
@@ -265,26 +230,51 @@ private func trimASCIIWS(_ s: String) -> String {
     return String(sv)
 }
 
-func streamHtmlToText(_ html: String) -> (String, [UInt8]) {
+private let htmlVoidTags: Set<String> = [
+    "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"
+]
+
+private func tagEnd(_ scalars: [Unicode.Scalar], from start: Int) -> Int? {
+    var quote: Unicode.Scalar?
+    for i in start..<scalars.count {
+        let c = scalars[i]
+        if quote != nil {
+            if quote == c { quote = nil }
+        } else if c == ">" {
+            return i
+        } else if c == "'" || c == "\"" {
+            quote = c
+        }
+    }
+    return nil
+}
+
+private func decodeEntity(_ entity: String) -> String? {
+    guard entity.hasPrefix("#") else { return htmlNamedEntities[entity] }
+    let hex = entity.hasPrefix("#x") || entity.hasPrefix("#X")
+    let digits = entity.dropFirst(hex ? 2 : 1)
+    guard digits.first != "+", let value = UInt32(digits, radix: hex ? 16 : 10),
+          value > 0, let scalar = Unicode.Scalar(value) else { return nil }
+    return String(scalar)
+}
+
+func streamHtmlToText(_ html: String) -> ([Unicode.Scalar], [UInt8])? {
+    let limit = 16_384
     let sc = Array(html.unicodeScalars)
     let n = sc.count
     var outScalars: [Unicode.Scalar] = []
     var outStyles: [UInt8] = []
-    outScalars.reserveCapacity(n / 2 + 16)
-    outStyles.reserveCapacity(n / 2 + 16)
+    outScalars.reserveCapacity(min(n / 2 + 16, limit))
+    outStyles.reserveCapacity(min(n / 2 + 16, limit))
 
-    var styleStack: [(String, UInt8)] = []
+    // Per-tag stacks and flag counts allow overlapping styles and crossed close tags.
+    var stylesByTag: [String: [UInt8]] = [:]
+    var counts = [Int](repeating: 0, count: 6)
     var curStyle: UInt8 = 0
-    var skipTag: String? = nil
-
-    func recomputeStyle() -> UInt8 {
-        var s: UInt8 = 0
-        for (_, b) in styleStack { s |= b }
-        return s
-    }
+    var skipTag: String?
 
     var i = 0
-    while i < n {
+    while i < n && outScalars.count <= limit {
         let v = sc[i].value
         if v == 60 { // '<'
             if i + 3 < n && sc[i + 1].value == 33 && sc[i + 2].value == 45 && sc[i + 3].value == 45 {
@@ -292,8 +282,8 @@ func streamHtmlToText(_ html: String) -> (String, [UInt8]) {
                 i = endC < 0 ? n : endC + 3
                 continue
             }
-            let gt = findASCII(sc, from: i + 1, needle: [62])
-            if gt < 0 { break }
+            if skipTag != nil && (i + 1 == n || sc[i + 1] != "/") { i += 1; continue }
+            guard let gt = tagEnd(sc, from: i + 1) else { break }
             var rawView = String.UnicodeScalarView()
             for k in (i + 1)..<gt { rawView.append(sc[k]) }
             let tagRaw = trimASCIIWS(String(rawView))
@@ -315,9 +305,7 @@ func streamHtmlToText(_ html: String) -> (String, [UInt8]) {
                 sp += 1
             }
             var tnView = String.UnicodeScalarView(); for k in 0..<sp { tnView.append(tbSc[k]) }
-            var atView = String.UnicodeScalarView(); for k in sp..<tbSc.count { atView.append(tbSc[k]) }
             let tagName = asciiLowerString(String(tnView))
-            let attrsLower = asciiLowerString(String(atView))
 
             if let sk = skipTag {
                 if isClose && tagName == sk { skipTag = nil }
@@ -335,23 +323,29 @@ func streamHtmlToText(_ html: String) -> (String, [UInt8]) {
                 }
             }
 
+            var bits: UInt8
             if isClose {
-                var idx = styleStack.count - 1
-                while idx >= 0 {
-                    if styleStack[idx].0 == tagName { styleStack.remove(at: idx); break }
-                    idx -= 1
+                guard let previous = stylesByTag[tagName]?.popLast() else { continue }
+                bits = previous
+            } else if !isSelfClose && !htmlVoidTags.contains(tagName) {
+                let attrs = String(String.UnicodeScalarView(tbSc[sp...]))
+                bits = attrs.isEmpty ? 0 : parseStyleAttr(asciiLowerString(attrs))
+                if tagName == "b" || tagName == "strong" { bits |= StyleBits.bold }
+                else if tagName == "h1" || tagName == "h2" || tagName == "h3" { bits |= StyleBits.bold | StyleBits.largeFont }
+                else if tagName == "a" { bits |= StyleBits.inLink }
+                else if tagName == "code" || tagName == "kbd" || tagName == "pre" { bits |= StyleBits.codeTag }
+                if bits != 0 || stylesByTag[tagName]?.isEmpty == false {
+                    stylesByTag[tagName, default: []].append(bits)
                 }
-                curStyle = recomputeStyle()
-            } else if !isSelfClose {
-                var add = parseStyleAttr(attrsLower)
-                if tagName == "b" || tagName == "strong" { add |= StyleBits.bold }
-                else if tagName == "h1" || tagName == "h2" || tagName == "h3" { add |= StyleBits.bold | StyleBits.largeFont }
-                else if tagName == "a" { add |= StyleBits.inLink }
-                else if tagName == "code" || tagName == "kbd" || tagName == "pre" { add |= StyleBits.codeTag }
-                if add != 0 {
-                    styleStack.append((tagName, add))
-                    curStyle |= add
-                }
+            } else {
+                continue
+            }
+            while bits != 0 {
+                let pos = bits.trailingZeroBitCount
+                let bit: UInt8 = 1 << pos
+                counts[pos] += isClose ? -1 : 1
+                if counts[pos] > 0 { curStyle |= bit } else { curStyle &= ~bit }
+                bits ^= bit
             }
             continue
         }
@@ -363,20 +357,7 @@ func streamHtmlToText(_ html: String) -> (String, [UInt8]) {
             if semi > i + 1 {
                 var ev = String.UnicodeScalarView()
                 for k in (i + 1)..<semi { ev.append(sc[k]) }
-                let ent = String(ev)
-                var decoded: String? = nil
-                if ent.hasPrefix("#x") || ent.hasPrefix("#X") {
-                    if let val = UInt32(ent.dropFirst(2), radix: 16), let u = Unicode.Scalar(val), val > 0 {
-                        decoded = String(u)
-                    }
-                } else if ent.hasPrefix("#") {
-                    if let val = UInt32(ent.dropFirst(1), radix: 10), let u = Unicode.Scalar(val), val > 0 {
-                        decoded = String(u)
-                    }
-                } else {
-                    decoded = htmlNamedEntities[ent]
-                }
-                if let dec = decoded {
+                if let dec = decodeEntity(String(ev)) {
                     for dsc in dec.unicodeScalars {
                         outScalars.append(dsc)
                         outStyles.append(curStyle)
@@ -392,6 +373,7 @@ func streamHtmlToText(_ html: String) -> (String, [UInt8]) {
         i += 1
     }
 
+    guard outScalars.count <= limit else { return nil }
     // Mark short isolated single-line tokens (4..12 non-ws scalars)
     var lineStart = 0
     let total = outScalars.count
@@ -412,8 +394,5 @@ func streamHtmlToText(_ html: String) -> (String, [UInt8]) {
         lineStart = lineEnd + 1
     }
 
-    var sv = String.UnicodeScalarView()
-    sv.reserveCapacity(outScalars.count)
-    for s in outScalars { sv.append(s) }
-    return (String(sv), outStyles)
+    return (outScalars, outStyles)
 }

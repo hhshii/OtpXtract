@@ -17,7 +17,7 @@ const ROOT = path.resolve(__dirname, "../..");
 const CORPUS = path.join(ROOT, "benchmark", "corpus");
 
 const { analyze, extractCode } = await import(path.join(ROOT, "runtimes", "typescript", "dist", "index.js"));
-const { extractCode: extractCodeLite } = await import(path.join(ROOT, "runtimes", "typescript", "dist", "code.js"));
+const { extractCode: extractCodeLite, createCodeExtractor } = await import(path.join(ROOT, "runtimes", "typescript", "dist", "code.js"));
 
 let parseOtp = null;
 let pomSize = null;
@@ -60,15 +60,16 @@ function pct(sorted, p) {
   return +sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))].toFixed(2);
 }
 
-function measureLatency(rows, fn, warmup = 5, reps = 10) {
+function measureLatency(rows, fn, warmup = 5, reps = 10, reference) {
   for (let w = 0; w < warmup; w++) for (const r of rows) fn(r);
   const times = new Array(rows.length * reps);
   let k = 0;
   for (let i = 0; i < reps; i++) {
     for (const r of rows) {
       const t0 = performance.now();
-      fn(r);
+      const result = fn(r);
       times[k++] = (performance.now() - t0) * 1000;
+      if (reference && result !== reference(r)) throw new Error("Result mismatch on " + r.id);
     }
   }
   times.sort((a, b) => a - b);
@@ -165,6 +166,10 @@ const out = {
     core_257_analyze_us: measureLatency(coreRows, (r) => analyze(r.message, { alphanumeric: false }), 10, 20),
     extended_negatives_extractCode_us: measureLatency(negRows, (r) => extractCode(r.message), 2, 3),
     extended_negatives_analyze_us: measureLatency(negRows, (r) => analyze(r.message), 2, 3),
+    // Timing includes a fresh function per message. The default model is already loaded.
+    core_257_createAndExtract_us: measureLatency(coreRows,
+      r => createCodeExtractor()(r.message, { alphanumeric: false }), 0, 1,
+      r => extractCodeLite(r.message, { alphanumeric: false })),
   },
   parse_otp_message: null,
 };

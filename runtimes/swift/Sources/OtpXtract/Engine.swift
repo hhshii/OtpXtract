@@ -84,18 +84,13 @@ public struct Escalation: Sendable, Equatable {
     public let candidateResults: [String: ExtractResult]
 
     private func normalizedKey(_ answerLabel: String) -> String {
-        let sc = Array(answerLabel.unicodeScalars)
-        var a = 0, b = sc.count
-        let stripSet: Set<UInt32> = [32, 9, 10, 13, 0x27E6, 0x27E7, 91, 93]
-        while a < b && stripSet.contains(sc[a].value) { a += 1 }
-        while b > a && stripSet.contains(sc[b - 1].value) { b -= 1 }
-        var upBytes: [UInt8] = []
-        for i in a..<b {
-            let v = sc[i].value
-            if v >= 97 && v <= 122 { upBytes.append(UInt8(v - 32)) }
-            else if v < 128 { upBytes.append(UInt8(v)) }
+        var key = answerLabel[...]
+        while key.first?.isWhitespace == true { key.removeFirst() }
+        while key.last?.isWhitespace == true { key.removeLast() }
+        if (key.first == "[" && key.last == "]") || (key.first == "⟦" && key.last == "⟧") {
+            key = key.dropFirst().dropLast()
         }
-        return String(decoding: upBytes, as: UTF8.self)
+        return key.uppercased()
     }
 
     public func resolve(_ answerLabel: String) -> String? {
@@ -169,7 +164,6 @@ private func buildEscalation(
     }
     if !hasLetter { return nil }
 
-    let ordered = eligible.sorted { $0.1.srcStart < $1.1.srcStart }
     var candMap: [String: String] = [:]
     var codeToTag: [String: String] = [:]
     var tagBestIdx: [String: Int] = [:]
@@ -188,7 +182,13 @@ private func buildEscalation(
             if v == 91 && i + 2 < e && (sc[i + 1].value == 67 || sc[i + 1].value == 99) && sc[i + 2].value >= 48 && sc[i + 2].value <= 57 {
                 out.append(Unicode.Scalar(40)!); i += 1; continue
             }
-            if cann.ndDigit(v).0 >= 0 {
+            if v == 60 {
+                out.append(contentsOf: "&lt;".unicodeScalars)
+            } else if v == 62 {
+                out.append(contentsOf: "&gt;".unicodeScalars)
+            } else if v == 38 {
+                out.append(contentsOf: "&amp;".unicodeScalars)
+            } else if cann.entry(v) & CannTables.digit != 0 {
                 out.append(Unicode.Scalar(48)!)
             } else {
                 out.append(sc[i])
@@ -198,7 +198,7 @@ private func buildEscalation(
         return String(out)
     }
 
-    for (idx, c) in ordered {
+    for (idx, c) in eligible {
         if c.srcStart < cursor { continue }
         body += sanitizeGap(cursor, c.srcStart)
         let tag: String
@@ -258,322 +258,178 @@ public final class Extractor: Sendable {
     }
 
     public func analyze(_ text: String, options: Options = Options()) -> Analysis {
-        let isHtml = options.format == .html || (options.format == .auto && looksLikeHtml(text))
-        let maxLen = options.maxLength ?? (isHtml ? 262144 : 4096)
-        if text.unicodeScalars.count > maxLen {
-            return Analysis(decision: .reject, result: nil, bestGuess: nil, confidence: 0, candidates: [], reasons: ["input_too_long"], escalation: nil)
-        }
-
-        let doc: CanonDoc
-        if isHtml {
-            let (plain, styles) = streamHtmlToText(text)
-            if plain.unicodeScalars.count > 16384 {
-                return Analysis(decision: .reject, result: nil, bestGuess: nil, confidence: 0, candidates: [], reasons: ["input_too_long"], escalation: nil)
-            }
-            doc = canonicalize(plain, cann: model.cann, perScalarStyles: styles)
-        } else {
-            doc = canonicalize(text, cann: model.cann)
-        }
-
-        if doc.cps.isEmpty {
-            return Analysis(decision: .reject, result: nil, bestGuess: nil, confidence: 0, candidates: [], reasons: ["empty"], escalation: nil)
-        }
-
-        var allBare = true
-        for i in 0..<doc.cps.count {
-            if doc.classes[i] != ModelConstants.ccDigit && doc.cps[i] != 32 && doc.cps[i] != 45 { allBare = false; break }
-        }
-        if allBare {
-            var dBytes: [UInt8] = []
-            var scripts = Set<UInt8>()
-            for i in 0..<doc.cps.count where doc.classes[i] == ModelConstants.ccDigit {
-                dBytes.append(UInt8(doc.cps[i]))
-                scripts.insert(doc.digitScripts[i])
-            }
-            if options.allowBareCode && scripts.count == 1 && dBytes.count >= 4 && dBytes.count <= 8 {
-                let last = doc.cps.count - 1
-                let code = String(decoding: dBytes, as: UTF8.self)
-                let res = ExtractResult(
-                    code: code, rawCode: doc.sliceSource(doc.srcStart[0], doc.srcEnd[last]),
-                    span: Span(start: doc.srcStart[0], end: doc.srcEnd[last]),
-                    provider: nil, domain: nil, expiresIn: nil, intent: nil, confidence: 1.0
-                )
-                return Analysis(decision: .accept, result: res, bestGuess: nil, confidence: 1.0, candidates: [], reasons: ["bare_code"], escalation: nil)
-            }
-            return Analysis(decision: .reject, result: nil, bestGuess: nil, confidence: 0, candidates: [], reasons: ["bare_code_disabled"], escalation: nil)
-        }
-
-        let allowAlpha = options.alphanumeric ?? model.defaultAlphanumeric
-        if (!allowAlpha && doc.digitCount < 4) || doc.digitCount == 0 {
-            return Analysis(decision: .reject, result: nil, bestGuess: nil, confidence: 0, candidates: [], reasons: ["no_candidates"], escalation: nil)
-        }
-        let hits = scanLexicon(doc, automaton: model.automaton)
-        let webMatches = (doc.hasAt && doc.hasHash) ? scanWebOtp(doc) : []
-        let candidates = scanCandidates(doc, lexHits: hits, allowAlphanumeric: allowAlpha)
-
-        if candidates.isEmpty {
-            return Analysis(decision: .reject, result: nil, bestGuess: nil, confidence: 0, candidates: [], reasons: ["no_candidates"], escalation: nil)
-        }
-        if candidates.count > model.thresholds.maxCandidates * 2 {
-            return Analysis(decision: .reject, result: nil, bestGuess: nil, confidence: 0, candidates: [], reasons: ["too_many_candidates"], escalation: nil)
-        }
-
-        let (vetoes, featMatrix) = computeVetoesAndFeatures(
-            doc, candidates: candidates, hits: hits, webMatches: webMatches,
-            sameClauseMaxW: model.sameClauseMaxWidth, crossClauseMaxW: model.crossClauseMaxWidth
-        )
-
-        var logits = [Int32](repeating: Int32.min, count: candidates.count)
-        var candAnalyses: [CandidateAnalysis] = []
-        candAnalyses.reserveCapacity(candidates.count)
-        for idx in 0..<candidates.count {
-            let c = candidates[idx], v = vetoes[idx], f = featMatrix[idx]
-            let lg: Int32 = v != 0 ? Int32.min : model.codeHead.scoreQ10(f)
-            logits[idx] = lg
-            candAnalyses.append(CandidateAnalysis(
-                code: c.code, rawCode: c.rawCode, span: Span(start: c.srcStart, end: c.srcEnd),
-                isAlphanumeric: c.isAlphanumeric, logit: lg, vetoes: v, features: f
-            ))
-        }
-
-        let webCodes = Array(Set(webMatches.map(\.code))).sorted()
-        if webCodes.count > 1 {
-            return Analysis(decision: .reject, result: nil, bestGuess: nil, confidence: 0, candidates: candAnalyses, reasons: ["webotp_conflict"], escalation: nil)
-        }
-
-        struct BestEntry {
-            var maxLg: Int32
-            var bestIdx: Int
-            var anyAlt: Bool
-            var isAlpha: Bool
-            var minVeto: UInt32
-        }
-        var bestByCode: [String: BestEntry] = [:]
-        for idx in 0..<candidates.count {
-            let c = candidates[idx], lg = logits[idx], alt = featMatrix[idx][FeatIdx.isAlternative] == 1, v = vetoes[idx]
-            if var prev = bestByCode[c.code] {
-                if lg > prev.maxLg {
-                    prev.maxLg = lg; prev.bestIdx = idx; prev.isAlpha = c.isAlphanumeric
-                }
-                prev.anyAlt = prev.anyAlt || alt
-                prev.minVeto = min(prev.minVeto, v)
-                bestByCode[c.code] = prev
-            } else {
-                bestByCode[c.code] = BestEntry(maxLg: lg, bestIdx: idx, anyAlt: alt, isAlpha: c.isAlphanumeric, minVeto: v)
-            }
-        }
-
-        let thr = model.thresholds
-
-        if webCodes.count == 1 {
-            let wcode = webCodes[0]
-            var hasConflict = false
-            for (ck, entry) in bestByCode where ck != wcode && entry.minVeto == 0 && entry.maxLg >= thr.conflictLogitQ10 {
-                hasConflict = true; break
-            }
-            if hasConflict {
-                return Analysis(decision: .reject, result: nil, bestGuess: nil, confidence: 0, candidates: candAnalyses, reasons: ["webotp_body_conflict"], escalation: nil)
-            }
-            if let we = bestByCode[wcode] {
-                let conf = sigmoidQ10(max(we.maxLg, thr.acceptLogitQ10))
-                let res = makeResult(doc, candidates, we.bestIdx, hits, webMatches, vetoes, conf)
-                return Analysis(decision: .accept, result: res, bestGuess: nil, confidence: conf, candidates: candAnalyses, reasons: ["webotp"], escalation: nil)
-            }
-        }
-
-        let ranked = bestByCode.sorted {
-            if $0.value.maxLg != $1.value.maxLg { return $0.value.maxLg > $1.value.maxLg }
-            return $0.value.bestIdx < $1.value.bestIdx
-        }
-        let topCode = ranked[0].key
-        let top = ranked[0].value
-        let secondLg: Int32 = ranked.count > 1 ? ranked[1].value.maxLg : Int32.min
-
-        if top.minVeto != 0 {
-            let reasons = VetoFlags.names.compactMap { (top.minVeto & $0.0) != 0 ? $0.1 : nil }
-            return Analysis(decision: .reject, result: nil, bestGuess: nil, confidence: 0, candidates: candAnalyses, reasons: reasons, escalation: nil)
-        }
-        if top.anyAlt {
-            return Analysis(decision: .reject, result: nil, bestGuess: nil, confidence: 0, candidates: candAnalyses, reasons: ["alternative_conflict"], escalation: nil)
-        }
-
-        let tf = featMatrix[top.bestIdx]
-        let hasAnyEvidence =
-            tf[FeatIdx.sameStrongLR] > 0 || tf[FeatIdx.sameShortL] > 0 || tf[FeatIdx.sameShortR] > 0 ||
-            tf[FeatIdx.sameWeakL] > 0 || tf[FeatIdx.sameWeakR] > 0 || tf[FeatIdx.sameAuthL] > 0 ||
-            tf[FeatIdx.sameAuthR] > 0 || tf[FeatIdx.sameChangeContactL] > 0 || tf[FeatIdx.crossStrong] > 0 ||
-            tf[FeatIdx.crossAuth] > 0 || tf[FeatIdx.crossRefLabelL] > 0 || tf[FeatIdx.hasBracketLabelR] > 0 ||
-            tf[FeatIdx.isWebOtp] > 0 || tf[FeatIdx.hasBrandPrefix] > 0
-        if !hasAnyEvidence {
-            return Analysis(decision: .reject, result: nil, bestGuess: nil, confidence: 0, candidates: candAnalyses, reasons: ["no_otp_evidence"], escalation: nil)
-        }
-        if top.isAlpha {
-            let hasAlphaEv =
-                tf[FeatIdx.sameStrongLR] > 0 || tf[FeatIdx.sameShortL] > 0 || tf[FeatIdx.sameShortR] > 0 ||
-                tf[FeatIdx.sameAuthL] > 0 || tf[FeatIdx.sameAuthR] > 0 || tf[FeatIdx.crossStrong] > 0 ||
-                tf[FeatIdx.hasBracketLabelR] > 0
-            if !hasAlphaEv {
-                return Analysis(decision: .reject, result: nil, bestGuess: nil, confidence: 0, candidates: candAnalyses, reasons: ["insufficient_alpha_evidence"], escalation: nil)
-            }
-        }
-
-        let acceptT = top.isAlpha ? thr.acceptLogitAlphaQ10 : thr.acceptLogitQ10
-        if top.maxLg >= acceptT {
-            if secondLg >= thr.acceptLogitQ10 || (ranked.count > 1 && top.maxLg == secondLg) {
-                return Analysis(decision: .reject, result: nil, bestGuess: nil, confidence: 0, candidates: candAnalyses, reasons: ["multiple_strong_candidates"], escalation: nil)
-            }
-            if secondLg >= thr.conflictLogitQ10 || (thr.minMarginQ10 > 0 && secondLg != Int32.min && Int64(top.maxLg) - Int64(secondLg) < Int64(thr.minMarginQ10)) {
-                return Analysis(decision: .uncertain, result: nil, bestGuess: nil, confidence: sigmoidQ10(top.maxLg), candidates: candAnalyses, reasons: ["candidate_conflict"], escalation: buildEscalation(doc, model.cann, candidates, vetoes, hits, webMatches, logits))
-            }
-            let conf = sigmoidQ10(top.maxLg)
-            let res = makeResult(doc, candidates, top.bestIdx, hits, webMatches, vetoes, conf)
-            return Analysis(decision: .accept, result: res, bestGuess: nil, confidence: conf, candidates: candAnalyses, reasons: ["gbdt_accept"], escalation: nil)
-        }
-
-        if !top.isAlpha && top.maxLg >= thr.floorLogitQ10 {
-            let guess: String? = secondLg >= thr.conflictLogitQ10 ? nil : topCode
-            return Analysis(decision: .uncertain, result: nil, bestGuess: guess, confidence: sigmoidQ10(top.maxLg), candidates: candAnalyses, reasons: ["uncertain_score"], escalation: buildEscalation(doc, model.cann, candidates, vetoes, hits, webMatches, logits))
-        }
-
-        let conf = top.maxLg > Int32.min ? sigmoidQ10(top.maxLg) : 0.0
-        return Analysis(decision: .reject, result: nil, bestGuess: nil, confidence: conf, candidates: candAnalyses, reasons: ["below_threshold"], escalation: nil)
-    }
-
-    private func makeResult(
-        _ doc: CanonDoc, _ candidates: [Candidate], _ winnerIdx: Int, _ hits: [LexiconHit], _ webMatches: [WebOtpMatch], _ vetoes: [UInt32], _ confidence: Double
-    ) -> ExtractResult {
-        let w = candidates[winnerIdx]
-        return ExtractResult(
-            code: w.code,
-            rawCode: w.rawCode,
-            span: Span(start: w.srcStart, end: w.srcEnd),
-            provider: extractProvider(doc, candidates: candidates, winnerIdx: winnerIdx, hits: hits, webMatches: webMatches, vetoes: vetoes),
-            domain: extractDomain(webMatches, winningCode: w.code),
-            expiresIn: extractExpiresIn(doc, hits: hits),
-            intent: extractIntent(doc, hits: hits),
-            confidence: confidence
-        )
+        evaluate(text, options, .analysis)
     }
 
     public func extract(_ text: String, options: Options = Options()) -> ExtractResult? {
-        analyze(text, options: options).result
+        evaluate(text, options, .result).result
     }
 
     public func extractCode(_ text: String, options: Options = Options()) -> String? {
-        let isHtml = options.format == .html || (options.format == .auto && looksLikeHtml(text))
-        let maxLen = options.maxLength ?? (isHtml ? 262144 : 4096)
-        if text.utf8.count > maxLen * 4 && text.unicodeScalars.count > maxLen { return nil }
+        evaluate(text, options, .code).result?.code
+    }
 
+    private enum Output { case code, result, analysis }
+
+    private func evaluate(_ text: String, _ options: Options, _ output: Output) -> Analysis {
+        let full = output == .analysis
+        var details: [CandidateAnalysis] = []
+        func reject(_ reason: String, confidence: Double = 0) -> Analysis {
+            Analysis(decision: .reject, result: nil, bestGuess: nil, confidence: confidence,
+                     candidates: details, reasons: full ? [reason] : [], escalation: nil)
+        }
+
+        let html = options.format == .html || (options.format == .auto && looksLikeHtml(text))
+        let limit = options.maxLength ?? (html ? 262144 : 4096)
+        let byteCount = text.utf8.count
+        if byteCount / 4 > limit || (byteCount > limit && text.unicodeScalars.count > limit) {
+            return reject("input_too_long")
+        }
         let doc: CanonDoc
-        if isHtml {
-            let (plain, styles) = streamHtmlToText(text)
-            if plain.unicodeScalars.count > 16384 { return nil }
+        if html {
+            guard let (plain, styles) = streamHtmlToText(text) else { return reject("input_too_long") }
             doc = canonicalize(plain, cann: model.cann, perScalarStyles: styles)
         } else {
-            if text.unicodeScalars.count > maxLen { return nil }
-            doc = canonicalize(text, cann: model.cann)
-        }
-        let n = doc.cps.count
-        if n == 0 { return nil }
-
-        var allBare = true
-        for i in 0..<n {
-            if doc.classes[i] != ModelConstants.ccDigit && doc.cps[i] != 32 && doc.cps[i] != 45 { allBare = false; break }
-        }
-        if allBare {
-            guard options.allowBareCode else { return nil }
-            var dBytes: [UInt8] = []
-            var sc0: UInt8 = 0
-            for i in 0..<n where doc.classes[i] == ModelConstants.ccDigit {
-                let sc = doc.digitScripts[i]
-                if sc0 == 0 { sc0 = sc } else if sc != sc0 { return nil }
-                dBytes.append(UInt8(doc.cps[i]))
+            if !full && !text.utf8.contains(where: { $0 >= 128 || (48...57).contains($0) }) {
+                return reject("no_candidates")
             }
-            return (dBytes.count >= 4 && dBytes.count <= 8) ? String(decoding: dBytes, as: UTF8.self) : nil
+            doc = canonicalize(Array(text.unicodeScalars), cann: model.cann)
+        }
+        guard !doc.cps.isEmpty else { return reject("empty") }
+        if doc.cps.indices.allSatisfy({ doc.classes[$0] == ModelConstants.ccDigit || doc.cps[$0] == 32 || doc.cps[$0] == 45 }) {
+            guard options.allowBareCode && (4...8).contains(doc.digitCount) else { return reject("bare_code_disabled") }
+            var digits: [UInt8] = []
+            var script: UInt8 = 0
+            for i in doc.cps.indices where doc.classes[i] == ModelConstants.ccDigit {
+                if script != 0 && script != doc.digitScripts[i] { return reject("bare_code_disabled") }
+                script = doc.digitScripts[i]
+                digits.append(UInt8(doc.cps[i]))
+            }
+            let span = Span(start: doc.srcStart[0], end: doc.sourceEnd(doc.cps.count))
+            let result = ExtractResult(
+                code: String(decoding: digits, as: UTF8.self), rawCode: doc.sliceSource(span.start, span.end),
+                span: span, provider: nil, domain: nil, expiresIn: nil, intent: nil, confidence: 1
+            )
+            return Analysis(decision: .accept, result: result, bestGuess: nil, confidence: 1,
+                            candidates: [], reasons: full ? ["bare_code"] : [], escalation: nil)
         }
 
         let allowAlpha = options.alphanumeric ?? model.defaultAlphanumeric
-        if (!allowAlpha && doc.digitCount < 4) || doc.digitCount == 0 { return nil }
-
+        guard doc.digitCount >= (allowAlpha ? 1 : 4) else { return reject("no_candidates") }
         let hits = scanLexicon(doc, automaton: model.automaton)
-        let webMatches = (doc.hasAt && doc.hasHash) ? scanWebOtp(doc) : []
-        let candidates = scanCandidates(doc, lexHits: hits, allowAlphanumeric: allowAlpha)
-        let nCand = candidates.count
-        if nCand == 0 || nCand > model.thresholds.maxCandidates * 2 { return nil }
+        // An acceptance needs a label, auth or contact cue, WebOTP, or a hyphenated brand.
+        if !full && !(doc.hasAt && doc.hasHash) &&
+            !hits.contains(where: { $0.catId <= ModelConstants.catAuthPurpose || $0.catId == ModelConstants.catChangeContact }) &&
+            !doc.cps.contains(45) {
+            return reject("no_otp_evidence")
+        }
+        let thr = model.thresholds
+        let candidates = scanCandidates(doc, lexHits: hits, allowAlphanumeric: allowAlpha, limit: thr.maxCandidates * 2)
+        guard !candidates.isEmpty else { return reject("no_candidates") }
+        guard candidates.count <= thr.maxCandidates * 2 else { return reject("too_many_candidates") }
 
-        let (vetoes, featMatrix) = computeVetoesAndFeatures(
-            doc, candidates: candidates, hits: hits, webMatches: webMatches,
+        let web = doc.hasAt && doc.hasHash ? scanWebOtp(doc, candidates) : []
+        let (vetoes, features) = computeVetoesAndFeatures(
+            doc, candidates: candidates, hits: hits, webMatches: web,
             sameClauseMaxW: model.sameClauseMaxWidth, crossClauseMaxW: model.crossClauseMaxWidth
         )
-        let thr = model.thresholds
-
-        var webCode: String? = nil
-        if !webMatches.isEmpty {
-            let first = webMatches[0].code
-            for k in 1..<webMatches.count { if webMatches[k].code != first { return nil } }
-            webCode = first
-        }
-
-        @inline(__always) func hasAnyEvidence(_ tf: [UInt8]) -> Bool {
-            tf[FeatIdx.sameStrongLR] > 0 || tf[FeatIdx.sameShortL] > 0 || tf[FeatIdx.sameShortR] > 0 ||
-            tf[FeatIdx.sameWeakL] > 0 || tf[FeatIdx.sameWeakR] > 0 || tf[FeatIdx.sameAuthL] > 0 ||
-            tf[FeatIdx.sameAuthR] > 0 || tf[FeatIdx.sameChangeContactL] > 0 || tf[FeatIdx.crossStrong] > 0 ||
-            tf[FeatIdx.crossAuth] > 0 || tf[FeatIdx.crossRefLabelL] > 0 || tf[FeatIdx.hasBracketLabelR] > 0 ||
-            tf[FeatIdx.isWebOtp] > 0 || tf[FeatIdx.hasBrandPrefix] > 0
-        }
-        @inline(__always) func hasAlphaEvidence(_ tf: [UInt8]) -> Bool {
-            tf[FeatIdx.sameStrongLR] > 0 || tf[FeatIdx.sameShortL] > 0 || tf[FeatIdx.sameShortR] > 0 ||
-            tf[FeatIdx.sameAuthL] > 0 || tf[FeatIdx.sameAuthR] > 0 || tf[FeatIdx.crossStrong] > 0 ||
-            tf[FeatIdx.hasBracketLabelR] > 0
-        }
-
-        if nCand == 1 {
-            let c = candidates[0]
-            if let wc = webCode { return c.code == wc ? wc : nil }
-            if vetoes[0] != 0 { return nil }
-            let tf = featMatrix[0]
-            if tf[FeatIdx.isAlternative] == 1 || !hasAnyEvidence(tf) { return nil }
-            if c.isAlphanumeric && !hasAlphaEvidence(tf) { return nil }
-            let lg = model.codeHead.scoreQ10(tf)
-            let acceptT = c.isAlphanumeric ? thr.acceptLogitAlphaQ10 : thr.acceptLogitQ10
-            return lg >= acceptT ? c.code : nil
-        }
-
-        struct BestEntry { var maxLg: Int32; var bestIdx: Int; var anyAlt: Bool; var isAlpha: Bool; var minVeto: UInt32 }
-        var bestByCode: [String: BestEntry] = [:]
-        bestByCode.reserveCapacity(nCand)
-        for idx in 0..<nCand {
-            let c = candidates[idx], v = vetoes[idx]
-            let lg: Int32 = v != 0 ? Int32.min : model.codeHead.scoreQ10(featMatrix[idx])
-            let alt = featMatrix[idx][FeatIdx.isAlternative] == 1
-            if var prev = bestByCode[c.code] {
-                if lg > prev.maxLg { prev.maxLg = lg; prev.bestIdx = idx; prev.isAlpha = c.isAlphanumeric }
-                prev.anyAlt = prev.anyAlt || alt
-                prev.minVeto = min(prev.minVeto, v)
-                bestByCode[c.code] = prev
-            } else {
-                bestByCode[c.code] = BestEntry(maxLg: lg, bestIdx: idx, anyAlt: alt, isAlpha: c.isAlphanumeric, minVeto: v)
+        var logits = [Int32](repeating: .min, count: candidates.count)
+        var best = 0
+        if full { details.reserveCapacity(candidates.count) }
+        for i in candidates.indices {
+            if vetoes[i] == 0 { logits[i] = model.codeHead.scoreQ10(features[i]) }
+            if logits[i] > logits[best] { best = i }
+            if full {
+                let c = candidates[i]
+                details.append(CandidateAnalysis(
+                    code: c.code, rawCode: c.rawCode, span: Span(start: c.srcStart, end: c.srcEnd),
+                    isAlphanumeric: c.isAlphanumeric, logit: logits[i], vetoes: vetoes[i], features: features[i]
+                ))
             }
         }
-        if let wc = webCode {
-            for (ck, e) in bestByCode where ck != wc && e.minVeto == 0 && e.maxLg >= thr.conflictLogitQ10 { return nil }
-            return bestByCode[wc] != nil ? wc : nil
+
+        func accept(_ index: Int, _ logit: Int32, _ reason: String) -> Analysis {
+            let c = candidates[index]
+            let metadata = output != .code
+            let confidence = metadata ? sigmoidQ10(logit) : 0
+            let result = ExtractResult(
+                code: c.code, rawCode: c.rawCode, span: Span(start: c.srcStart, end: c.srcEnd),
+                provider: metadata ? extractProvider(doc, candidates: candidates, winnerIdx: index, hits: hits, webMatches: web, vetoes: vetoes) : nil,
+                domain: metadata ? extractDomain(web, winningCode: c.code) : nil,
+                expiresIn: metadata ? extractExpiresIn(doc, hits: hits) : nil,
+                intent: metadata ? extractIntent(doc, hits: hits) : nil,
+                confidence: confidence
+            )
+            return Analysis(decision: .accept, result: result, bestGuess: nil, confidence: confidence,
+                            candidates: details, reasons: full ? [reason] : [], escalation: nil)
         }
-        let ranked = bestByCode.sorted {
-            if $0.value.maxLg != $1.value.maxLg { return $0.value.maxLg > $1.value.maxLg }
-            return $0.value.bestIdx < $1.value.bestIdx
+
+        if let code = web.first?.code {
+            if web.contains(where: { $0.code != code }) { return reject("webotp_conflict") }
+            var match: Int?
+            for i in candidates.indices {
+                if candidates[i].code == code {
+                    if let previous = match, logits[i] <= logits[previous] { continue }
+                    match = i
+                } else if vetoes[i] == 0 && logits[i] >= thr.conflictLogitQ10 {
+                    return reject("webotp_body_conflict")
+                }
+            }
+            guard let match else { return reject("webotp_conflict") }
+            return accept(match, max(logits[match], thr.acceptLogitQ10), "webotp")
         }
-        let topCode = ranked[0].key, top = ranked[0].value
-        let secondLg: Int32 = ranked.count > 1 ? ranked[1].value.maxLg : Int32.min
-        if top.minVeto != 0 || top.anyAlt { return nil }
-        let tf = featMatrix[top.bestIdx]
-        if !hasAnyEvidence(tf) { return nil }
-        if top.isAlpha && !hasAlphaEvidence(tf) { return nil }
-        let acceptT = top.isAlpha ? thr.acceptLogitAlphaQ10 : thr.acceptLogitQ10
-        if top.maxLg < acceptT { return nil }
-        if secondLg >= thr.acceptLogitQ10 || (ranked.count > 1 && top.maxLg == secondLg) { return nil }
-        if secondLg >= thr.conflictLogitQ10 || (thr.minMarginQ10 > 0 && secondLg != Int32.min && Int64(top.maxLg) - Int64(secondLg) < Int64(thr.minMarginQ10)) { return nil }
-        return topCode
+
+        // Repeated values share veto and alternative flags. Only a different code can compete.
+        let top = candidates[best]
+        let score = logits[best]
+        let f = features[best]
+        var veto = vetoes[best]
+        var alternative = f[FeatIdx.isAlternative]
+        var second = Int32.min
+        for i in candidates.indices where i != best {
+            if candidates[i].code == top.code {
+                veto = min(veto, vetoes[i])
+                alternative |= features[i][FeatIdx.isAlternative]
+            } else {
+                second = max(second, logits[i])
+            }
+        }
+        if veto != 0 {
+            let reasons = full ? VetoFlags.names.compactMap { veto & $0.0 != 0 ? $0.1 : nil } : []
+            return Analysis(decision: .reject, result: nil, bestGuess: nil, confidence: 0,
+                            candidates: details, reasons: reasons, escalation: nil)
+        }
+        if alternative != 0 { return reject("alternative_conflict") }
+        let strong = f[FeatIdx.sameStrongLR] | f[FeatIdx.sameShortL] | f[FeatIdx.sameShortR] |
+            f[FeatIdx.sameAuthL] | f[FeatIdx.sameAuthR] | f[FeatIdx.crossStrong] | f[FeatIdx.hasBracketLabelR]
+        if strong == 0 {
+            let weak = f[FeatIdx.sameWeakL] | f[FeatIdx.sameWeakR] | f[FeatIdx.sameChangeContactL] |
+                f[FeatIdx.crossAuth] | f[FeatIdx.crossRefLabelL] | f[FeatIdx.isWebOtp] | f[FeatIdx.hasBrandPrefix]
+            if weak == 0 { return reject("no_otp_evidence") }
+            if top.isAlphanumeric { return reject("insufficient_alpha_evidence") }
+        }
+
+        let threshold = top.isAlphanumeric ? thr.acceptLogitAlphaQ10 : thr.acceptLogitQ10
+        let conflict = second >= thr.conflictLogitQ10
+        let reason: String
+        let guess: String?
+        if score >= threshold {
+            if second >= thr.acceptLogitQ10 || second == score { return reject("multiple_strong_candidates") }
+            if !conflict && (second == .min || Int64(score) - Int64(second) >= Int64(thr.minMarginQ10)) {
+                return accept(best, score, "gbdt_accept")
+            }
+            reason = "candidate_conflict"
+            guess = nil
+        } else if !top.isAlphanumeric && score >= thr.floorLogitQ10 {
+            reason = "uncertain_score"
+            guess = conflict ? nil : top.code
+        } else {
+            return reject("below_threshold", confidence: full ? sigmoidQ10(score) : 0)
+        }
+        guard full else { return reject(reason) }
+        let escalation = buildEscalation(doc, model.cann, candidates, vetoes, hits, web, logits)
+        return Analysis(decision: .uncertain, result: nil, bestGuess: guess, confidence: sigmoidQ10(score),
+                        candidates: details, reasons: [reason], escalation: escalation)
     }
 
     public func extractHtml(_ html: String, options: Options = Options()) -> ExtractResult? {

@@ -55,6 +55,7 @@ def main() -> None:
             opts = Options(
                 allow_bare_code=bool(item.get("allowBareCode", False)),
                 alphanumeric=item.get("alphanumeric", None),
+                max_length=item.get("maxLength"),
                 format=item.get("format", "text"),
             )
             a = ext.analyze(item["text"], opts)

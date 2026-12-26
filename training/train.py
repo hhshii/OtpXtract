@@ -8,6 +8,7 @@ bit-identical CANN, LEXI, candidate scanning, and 48-dim u8 feature extraction.
 from __future__ import annotations
 
 import base64
+from collections import defaultdict
 from dataclasses import dataclass
 import gzip
 import hashlib
@@ -271,13 +272,14 @@ def build_dataset(
             # NOT by training per-candidate scorer to penalize legitimate OTP syntax!
             continue
         if is_html:
-            plain, styles = stream_html_to_text(msg)
-            doc = canonicalize(plain, cann, styles)
+            content = stream_html_to_text(msg)
+            assert content is not None  # Training uses the complete template.
+            doc = canonicalize(content[0], cann, content[1])
         else:
             doc = canonicalize(msg, cann)
         hits = scan_lexicon(doc, automaton)
-        web = scan_webotp(doc)
         cands = scan_candidates(doc, hits, allow_alphanumeric=True)
+        web = scan_webotp(doc, cands)
         if not cands:
             continue
         vetoes, feats_list = compute_vetoes_and_features(
@@ -286,6 +288,15 @@ def build_dataset(
         for cand, v, f in zip(cands, vetoes, feats_list):
             if v != 0:
                 continue  # Hard-vetoed candidates are never scored by GBDT
+            # Model v1 trained on two-group codes only when a third number
+            # did not follow with the same separator. Keep that sampling rule
+            # independent of the runtime's new handling of trailing durations.
+            if cand.is_grouped and len(cand.code) in (6, 8) and not cand.is_alphanumeric:
+                end = cand.end_cp
+                middle = cand.start_cp + len(cand.code) // 2
+                if (end - cand.start_cp == len(cand.code) + 1 and end + 1 < len(doc.cps)
+                        and doc.cps[end] == doc.cps[middle] and doc.digit_scripts[end + 1]):
+                    continue
             is_pos = 1 if (expected is not None and cand.code == expected) else 0
             w = 1.0 if is_pos else neg_weight
             if not is_pos and cand.is_alphanumeric:
@@ -325,7 +336,7 @@ def _sigmoid(x: float) -> float:
 
 
 def _fit_tree(
-    rows: List[SampleRow],
+    groups: Dict[int, List[Tuple[int, set[int]]]],
     indices: List[int],
     grads: List[float],
     hess: List[float],
@@ -335,11 +346,12 @@ def _fit_tree(
     min_child_hess: float,
     lo_bound: float,
     hi_bound: float,
+    learning_rate: float,
 ) -> TreeNode:
     sum_g = sum(grads[i] for i in indices)
     sum_h = sum(hess[i] for i in indices)
     raw_leaf = -sum_g / (sum_h + reg_lambda)
-    leaf_val = max(lo_bound, min(hi_bound, raw_leaf))
+    leaf_val = learning_rate * max(lo_bound, min(hi_bound, raw_leaf))
 
     if depth >= max_depth or len(indices) < 4 or sum_h < 2.0 * min_child_hess:
         return TreeNode(is_leaf=True, leaf_val=leaf_val)
@@ -351,25 +363,25 @@ def _fit_tree(
     best_l_val = 0.0
     best_r_val = 0.0
 
-    for fi in range(FEATURE_COUNT):
+    active = set(indices)
+    for fi, buckets in groups.items():
         mono = MONOTONIC_CONSTRAINTS[fi]
-        # Bucket gradients/hessians by exact u8 feature value (fast histogram!)
-        buckets_g: Dict[int, float] = {}
-        buckets_h: Dict[int, float] = {}
-        for i in indices:
-            fv = rows[i].features[fi]
-            buckets_g[fv] = buckets_g.get(fv, 0.0) + grads[i]
-            buckets_h[fv] = buckets_h.get(fv, 0.0) + hess[i]
-        if len(buckets_g) <= 1:
-            continue
-
-        sorted_vals = sorted(buckets_g.keys())
-        lg = 0.0
-        lh = 0.0
-        for idx_v in range(len(sorted_vals) - 1):
-            val = sorted_vals[idx_v]
-            lg += buckets_g[val]
-            lh += buckets_h[val]
+        lg = lh = 0.0
+        left_size = 0
+        for val, members in buckets:
+            selected = active.intersection(members)
+            if not selected:
+                continue
+            left_size += len(selected)
+            if left_size == len(indices):
+                break
+            # Sum in the original training order for deterministic floating-point splits.
+            bucket_g = bucket_h = 0.0
+            for i in sorted(selected):
+                bucket_g += grads[i]
+                bucket_h += hess[i]
+            lg += bucket_g
+            lh += bucket_h
             rg = sum_g - lg
             rh = sum_h - lh
             if lh < min_child_hess or rh < min_child_hess:
@@ -396,10 +408,13 @@ def _fit_tree(
     if best_feat < 0:
         return TreeNode(is_leaf=True, leaf_val=leaf_val)
 
-    left_idx = [i for i in indices if rows[i].features[best_feat] <= best_thr]
-    right_idx = [i for i in indices if rows[i].features[best_feat] > best_thr]
-    if not left_idx or not right_idx:
-        return TreeNode(is_leaf=True, leaf_val=leaf_val)
+    left_members = set()
+    for value, members in groups[best_feat]:
+        if value > best_thr:
+            break
+        left_members.update(members)
+    left_idx = [i for i in indices if i in left_members]
+    right_idx = [i for i in indices if i not in left_members]
 
     mono = MONOTONIC_CONSTRAINTS[best_feat]
     mid_val = 0.5 * (best_l_val + best_r_val)
@@ -413,8 +428,9 @@ def _fit_tree(
         l_lo, l_hi = lo_bound, hi_bound
         r_lo, r_hi = lo_bound, hi_bound
 
-    left_node = _fit_tree(rows, left_idx, grads, hess, depth + 1, max_depth, reg_lambda, min_child_hess, l_lo, l_hi)
-    right_node = _fit_tree(rows, right_idx, grads, hess, depth + 1, max_depth, reg_lambda, min_child_hess, r_lo, r_hi)
+    args = (grads, hess, depth + 1, max_depth, reg_lambda, min_child_hess)
+    left_node = _fit_tree(groups, left_idx, *args, l_lo, l_hi, learning_rate)
+    right_node = _fit_tree(groups, right_idx, *args, r_lo, r_hi, learning_rate)
     return TreeNode(is_leaf=False, feat_idx=best_feat, threshold=best_thr, left=left_node, right=right_node)
 
 
@@ -440,6 +456,14 @@ def train_gbdt(
     preds = [base_score] * len(rows)
     trees: List[TreeNode] = []
     all_idx = list(range(len(rows)))
+    # Feature values and their ordering are fixed across all boosting rounds.
+    groups = {}
+    for fi in range(FEATURE_COUNT):
+        buckets: Dict[int, set[int]] = defaultdict(set)
+        for i, row in enumerate(rows):
+            buckets[row.features[fi]].add(i)
+        if len(buckets) > 1:
+            groups[fi] = sorted(buckets.items())
 
     for _ in range(num_trees):
         grads = [0.0] * len(rows)
@@ -450,16 +474,8 @@ def train_gbdt(
             hess[i] = max(p * (1.0 - p), 1e-4) * r.weight
 
         tree = _fit_tree(
-            rows, all_idx, grads, hess, 0, max_depth, reg_lambda, min_child_hess, -10.0, 10.0
+            groups, all_idx, grads, hess, 0, max_depth, reg_lambda, min_child_hess, -10.0, 10.0, lr
         )
-        # Scale leaf values by lr in-place
-        def _scale(nd: TreeNode) -> None:
-            if nd.is_leaf:
-                nd.leaf_val *= lr
-            else:
-                _scale(nd.left)  # type: ignore
-                _scale(nd.right) # type: ignore
-        _scale(tree)
         trees.append(tree)
         for i, r in enumerate(rows):
             preds[i] += _eval_tree(tree, r.features)

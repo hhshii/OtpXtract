@@ -1,6 +1,6 @@
 # `.otpx` Binary Model Format Specification (v1)
 
-The `.otpx` binary container holds all Unicode tables, pre-canonicalized lexicon patterns, feature metadata, quantized GBDT forests, and integer decision thresholds in a single little-endian file (~21.8 KB raw / ~12.4 KB gzipped).
+The `.otpx` binary container holds all Unicode tables, pre-canonicalized lexicon patterns, feature metadata, quantized GBDT forests, and integer decision thresholds in a single little-endian file (~21.7 KB raw / ~12.6 KB gzipped).
 
 ---
 
@@ -48,7 +48,7 @@ Uses delta + ULEB128 / zigzag-SLEB128 varint encoding for compact storage:
 5. `uleb foldSingleCount`: Individual 1 -> 1 codepoint mappings, sorted by `src` (`prev = 0`):
    - Each entry: `uleb(src - prev)`, `sleb(dst - src)`, then `prev = src`.
 
-Runtime lookup uses binary search over each sorted table, with a precomputed ASCII `0..127` fast lookup table and a `cp < 0x0660` fast-reject in `ndDigit`.
+TypeScript, Kotlin and Swift expand these tables into pages of 256 scalars, sharing uniform pages. Python uses precomputed ASCII byte translations and a bounded per-model cache of scalar lookups over the sorted ranges.
 
 ### 3.2 `LEXI` — Pre-Canonicalized Sorted Prefix-Compressed Lexicon
 

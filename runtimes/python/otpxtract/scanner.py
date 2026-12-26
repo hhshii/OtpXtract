@@ -52,84 +52,25 @@ def _is_word_char(cc: int) -> bool:
     return cc == CC_ASCII_LETTER or cc == CC_OTHER_LETTER or cc == CC_LETTER_CONT
 
 
-def _encode_cp_utf8(cp: int) -> Tuple[int, ...]:
-    if cp < 0x80:
-        return (cp,)
-    if cp < 0x800:
-        return (0xC0 | (cp >> 6), 0x80 | (cp & 0x3F))
-    if cp < 0x10000:
-        return (0xE0 | (cp >> 12), 0x80 | ((cp >> 6) & 0x3F), 0x80 | (cp & 0x3F))
-    return (
-        0xF0 | (cp >> 18),
-        0x80 | ((cp >> 12) & 0x3F),
-        0x80 | ((cp >> 6) & 0x3F),
-        0x80 | (cp & 0x3F),
-    )
-
-
 def scan_lexicon(doc: CanonDoc, automaton: ACAutomaton) -> List[LexiconHit]:
-    """Single-pass UTF-8 AC scan advancing per canonical codepoint (no byte->cp table)."""
-    cps = doc.cps
+    """Emit suffix hits in increasing length order at each scalar boundary."""
     classes = doc.classes
-    n = len(cps)
-    if n == 0:
-        return []
-
+    n = len(doc.cps)
     hits: List[LexiconHit] = []
-    root_next = automaton.root_next
-    step = automaton.step
-    out_start = automaton.out_start
-    out_cat_mask = automaton.out_cat_mask
-    out_cp_len = automaton.out_cp_len
-    out_flags = automaton.out_flags
-
+    root, advance, outputs = automaton.root_next, automaton.advance, automaton.outputs
     state = 0
-    for i in range(n):
-        cp = cps[i]
-        if cp < 0x80:
-            state = root_next[cp] if state == 0 else step(state, cp)
-        elif cp < 0x800:
-            b0 = 0xC0 | (cp >> 6)
-            state = root_next[b0] if state == 0 else step(state, b0)
-            state = step(state, 0x80 | (cp & 0x3F))
-        elif cp < 0x10000:
-            b0 = 0xE0 | (cp >> 12)
-            state = root_next[b0] if state == 0 else step(state, b0)
-            state = step(state, 0x80 | ((cp >> 6) & 0x3F))
-            state = step(state, 0x80 | (cp & 0x3F))
-        else:
-            b0 = 0xF0 | (cp >> 18)
-            state = root_next[b0] if state == 0 else step(state, b0)
-            state = step(state, 0x80 | ((cp >> 12) & 0x3F))
-            state = step(state, 0x80 | ((cp >> 6) & 0x3F))
-            state = step(state, 0x80 | (cp & 0x3F))
-
-        os_i = out_start[state]
-        oe_i = out_start[state + 1]
-        if os_i < oe_i:
-            end_cp = i + 1
-            for o in range(os_i, oe_i):
-                plen = out_cp_len[o]
-                start_cp = end_cp - plen
-                if start_cp < 0:
+    for end, cp in enumerate(doc.cps, 1):
+        state = root[cp] if not state and cp < 128 else advance(state, cp)
+        for mask, length, boundary in outputs[state]:
+            start = end - length
+            if boundary:
+                if start and (_is_word_char(classes[start - 1]) or classes[start - 1] == classes[start] == CC_DIGIT):
                     continue
-                fl = out_flags[o]
-                if fl & 1:  # WORD_BOUNDARY
-                    if start_cp > 0:
-                        pcc = classes[start_cp - 1]
-                        if _is_word_char(pcc) or (classes[start_cp] == CC_DIGIT and pcc == CC_DIGIT):
-                            continue
-                    if end_cp < n:
-                        ncc = classes[end_cp]
-                        if _is_word_char(ncc) or (classes[end_cp - 1] == CC_DIGIT and ncc == CC_DIGIT):
-                            continue
-                mask = out_cat_mask[o]
-                cat_id = 0
-                while mask:
-                    if mask & 1:
-                        hits.append(LexiconHit(cat_id, start_cp, end_cp))
-                    mask >>= 1
-                    cat_id += 1
+                if end < n and (_is_word_char(classes[end]) or classes[end - 1] == classes[end] == CC_DIGIT):
+                    continue
+            while mask:
+                hits.append(LexiconHit((mask & -mask).bit_length() - 1, start, end))
+                mask &= mask - 1
     return hits
 
 
@@ -160,59 +101,36 @@ def _is_valid_host(cps: Tuple[int, ...], s: int, e: int) -> bool:
     return has_dot and label_len >= 2 and cps[e - 1] != 45
 
 
-def scan_webotp(doc: CanonDoc) -> List[WebOtpMatch]:
-    """Hand-written W3C/Apple WebOTP line parser: `@domain #code [@embedded]`."""
+def scan_webotp(doc: CanonDoc, candidates: Optional[List[Candidate]] = None) -> List[WebOtpMatch]:
+    """Bind a validated numeric candidate to a complete @host #code [@embedded] line."""
+    if not (doc.has_at and doc.has_hash):
+        return []
+    if candidates is None:
+        candidates = scan_candidates(doc, [], allow_alphanumeric=False)
     cps = doc.cps
-    n = len(cps)
-    matches: List[WebOtpMatch] = []
-    pos = 0
-    while pos < n:
-        line_end = pos
-        while line_end < n and cps[line_end] != 0x0A:
-            line_end += 1
-        p = pos
-        if p < line_end and cps[p] == 64:  # '@'
-            d_start = p + 1
-            d_end = d_start
-            while d_end < line_end and _is_host_char(cps[d_end]):
-                d_end += 1
-            if _is_valid_host(cps, d_start, d_end) and d_end < line_end and cps[d_end] == 32:
-                q = d_end
-                while q < line_end and cps[q] == 32:
-                    q += 1
-                if q < line_end and cps[q] == 35:  # '#'
-                    c_start = q + 1
-                    c_end = c_start
-                    digits: List[str] = []
-                    # Accept 4..8 digits or 3-3 / 4-4 grouped digits
-                    valid_sep = True
-                    while c_end < line_end and (
-                        (48 <= cps[c_end] <= 57) or cps[c_end] in (32, 45)
-                    ):
-                        if cps[c_end] in (32, 45):
-                            # Check if followed by digit (grouped code) vs trailing space
-                            if c_end + 1 < line_end and (48 <= cps[c_end + 1] <= 57):
-                                c_end += 1
-                                continue
-                            break
-                        digits.append(chr(cps[c_end]))
-                        c_end += 1
-                    # Verify rest of line is empty or optional `@host`
-                    r = c_end
-                    while r < line_end and cps[r] == 32:
-                        r += 1
-                    ok_tail = r == line_end
-                    if not ok_tail and cps[r] == 64:
-                        r += 1
-                        while r < line_end and _is_host_char(cps[r]):
-                            r += 1
-                        while r < line_end and cps[r] == 32:
-                            r += 1
-                        ok_tail = r == line_end
-                    if ok_tail and valid_sep and 4 <= len(digits) <= 8:
-                        dom = "".join(chr(cps[k]) for k in range(d_start, d_end))
-                        matches.append(WebOtpMatch("".join(digits), dom, c_start, c_end))
-        pos = line_end + 1
+    matches = []
+    for c in candidates:
+        start, end = c.start_cp, c.end_cp
+        if c.is_alphanumeric or start < 2 or cps[start - 1] != 35 or cps[start - 2] != 32:
+            continue
+        host_end = start - 2
+        host = host_end
+        while host and _is_host_char(cps[host - 1]):
+            host -= 1
+        if not host or cps[host - 1] != 64 or (host > 1 and cps[host - 2] != 10):
+            continue
+        if not _is_valid_host(cps, host, host_end) or doc.in_link(start, end):
+            continue
+        if end < len(cps) and cps[end] != 10:
+            if end + 1 >= len(cps) or cps[end] != 32 or cps[end + 1] != 64:
+                continue
+            tail = end + 2
+            while tail < len(cps) and cps[tail] != 10:
+                tail += 1
+            if not _is_valid_host(cps, end + 2, tail):
+                continue
+        domain = "".join(map(chr, cps[host:host_end]))
+        matches.append(WebOtpMatch(c.code, domain, start, end))
     return matches
 
 
@@ -241,7 +159,7 @@ _ALPHA_PREFIX_DENY = frozenset((
 ))
 
 
-def _has_trailing_unit_time(end_cp: int, doc: CanonDoc, unit_time_starts: set[int]) -> bool:
+def _has_trailing_unit_time(end_cp: int, doc: CanonDoc, hits: List[LexiconHit]) -> bool:
     """Allow `<code 4..8 digits> <1..3 digits><optional space><unitTime>` (e.g. `014275 5分钟内有效`)."""
     cps = doc.cps
     n = len(cps)
@@ -249,14 +167,14 @@ def _has_trailing_unit_time(end_cp: int, doc: CanonDoc, unit_time_starts: set[in
         return False
     p = end_cp + 1
     d_cnt = 0
-    while p < n and doc.classes[p] == CC_DIGIT:
+    while p < n and d_cnt < 4 and doc.classes[p] == CC_DIGIT:
         d_cnt += 1
         p += 1
     if not (1 <= d_cnt <= 3):
         return False
     while p < n and cps[p] == 32:
         p += 1
-    return p in unit_time_starts
+    return any(h.cat_id == CAT_UNIT_TIME and h.start_cp == p for h in hits)
 
 
 def _check_brand_prefix(start_cp: int, doc: CanonDoc) -> Optional[str]:
@@ -352,7 +270,8 @@ def _score_alphanumeric_shape(
         else:
             n_letters += 1
             last_letter_idx = n_digits + n_letters - 1
-            if doc.raw_upper[k]:
+            raw = ord(doc.source_text[doc.src_start[k]])
+            if 65 <= raw <= 90 or 0xFF21 <= raw <= 0xFF3A:
                 has_upper = True
             else:
                 has_lower = True
@@ -404,6 +323,7 @@ def scan_candidates(
     doc: CanonDoc,
     lex_hits: List[LexiconHit],
     allow_alphanumeric: bool = True,
+    limit: Optional[int] = None,
 ) -> List[Candidate]:
     """Zero-regex candidate scanner matching spec/SPEC.md §2.1."""
     cps = doc.cps
@@ -413,16 +333,10 @@ def scan_candidates(
     if n == 0:
         return []
 
-    unit_time_starts = {h.start_cp for h in lex_hits if h.cat_id == CAT_UNIT_TIME}
     candidates: List[Candidate] = []
-    claimed_until = 0
 
     i = 0
-    while i < n:
-        if i < claimed_until:
-            i += 1
-            continue
-
+    while i < n and (limit is None or len(candidates) <= limit):
         cc = classes[i]
         # ---- Branch A: Pure Numeric Candidate (possibly grouped) ----
         if cc == CC_DIGIT:
@@ -457,12 +371,14 @@ def scan_candidates(
                 i = r1_end
                 continue
 
-            # Check if this digit run is actually the start of an ASCII alphanumeric token (e.g. 4F8B-2C1A)
-            if r1_end < n and classes[r1_end] == CC_ASCII_LETTER:
-                if allow_alphanumeric and script0 == 1:
-                    # Defer to Branch B below!
-                    pass
-                else:
+            # A numeric first group can belong to a mixed token such as 1234-1A2B.
+            suffix = r1_end
+            if r1_len in (3, 4) and suffix < n and cps[suffix] == 45:
+                suffix += 1
+                while suffix < n and suffix < r1_end + 4 and classes[suffix] == CC_DIGIT:
+                    suffix += 1
+            if suffix < n and classes[suffix] == CC_ASCII_LETTER:
+                if not allow_alphanumeric or script0 != 1:
                     while r1_end < n and (classes[r1_end] == CC_DIGIT or classes[r1_end] == CC_ASCII_LETTER):
                         r1_end += 1
                     i = r1_end
@@ -470,68 +386,37 @@ def scan_candidates(
             else:
                 # Try longest valid grouped numeric candidate first: 4+4, 3+3, 2x3..4, 1x4..8, plain 4..8
                 cand_end = -1
-                is_grouped = False
 
                 def _digit_run_len(pos: int) -> int:
                     p = pos
-                    while p < n and classes[p] == CC_DIGIT and scripts[p] == script0:
+                    while p < n and p - pos < r1_len and classes[p] == CC_DIGIT and scripts[p] == script0:
                         p += 1
                     # Must not immediately touch another script digit or ASCII letter
                     if p < n and (classes[p] == CC_DIGIT or classes[p] == CC_ASCII_LETTER):
                         return -1
                     return p - pos
 
-                # 4-4 or 4 4
-                if r1_len == 4 and r1_end + 1 < n and cps[r1_end] in (32, 45):
-                    sep = cps[r1_end]
-                    r2 = _digit_run_len(r1_end + 1)
-                    if r2 == 4:
-                        e2 = r1_end + 1 + 4
-                        # Reject phone-like 4-4-4 or 3-3-4 extensions
-                        if not (e2 + 1 < n and cps[e2] == sep and classes[e2 + 1] == CC_DIGIT):
-                            cand_end = e2
-                            is_grouped = True
-                # 3-3 or 3 3
-                if cand_end < 0 and r1_len == 3 and r1_end + 1 < n and cps[r1_end] in (32, 45):
-                    sep = cps[r1_end]
-                    r2 = _digit_run_len(r1_end + 1)
-                    if r2 == 3:
-                        e2 = r1_end + 1 + 3
-                        if not (e2 + 1 < n and cps[e2] == sep and classes[e2 + 1] == CC_DIGIT):
-                            cand_end = e2
-                            is_grouped = True
-                # 2 2 2 or 2 2 2 2 (space-separated pairs)
-                if cand_end < 0 and r1_len == 2 and r1_end + 1 < n and cps[r1_end] == 32:
+                if r1_len in (3, 4) and r1_end + 1 < n and cps[r1_end] in (32, 45):
+                    if _digit_run_len(r1_end + 1) == r1_len:
+                        cand_end = r1_end + 1 + r1_len
+                elif r1_len in (1, 2):
+                    # Space-separated singles (4..8) or pairs (3..4).
                     p = r1_end
+                    minimum, maximum = (4, 8) if r1_len == 1 else (3, 4)
                     groups = 1
-                    while groups < 4 and p + 1 < n and cps[p] == 32:
-                        rl = _digit_run_len(p + 1)
-                        if rl == 2:
-                            p = p + 1 + 2
-                            groups += 1
-                        else:
+                    while groups < maximum and p + 1 < n and cps[p] == 32:
+                        if _digit_run_len(p + 1) != r1_len:
                             break
-                    if groups in (3, 4):
-                        cand_end = p
-                        is_grouped = True
-                # 1 2 3 4 [5 6 7 8] (space-separated single digits)
-                if cand_end < 0 and r1_len == 1 and r1_end + 1 < n and cps[r1_end] == 32:
-                    p = r1_end
-                    groups = 1
-                    while groups < 8 and p + 1 < n and cps[p] == 32:
-                        rl = _digit_run_len(p + 1)
-                        if rl == 1:
-                            p = p + 1 + 1
-                            groups += 1
-                        else:
+                        if groups >= minimum and _has_trailing_unit_time(p, doc, lex_hits):
                             break
-                    if 4 <= groups <= 8:
+                        p += 1 + r1_len
+                        groups += 1
+                    if groups >= minimum:
                         cand_end = p
-                        is_grouped = True
-                # Plain contiguous 4..8 digits
-                if cand_end < 0 and 4 <= r1_len <= 8:
+
+                is_grouped = cand_end > r1_end
+                if not is_grouped and 4 <= r1_len <= 8:
                     cand_end = r1_end
-                    is_grouped = False
 
                 if cand_end > i:
                     # Check right boundary
@@ -543,12 +428,12 @@ def scan_candidates(
                         elif cand_end + 1 < n and cps[cand_end] in _DECIMAL_JOINERS and classes[cand_end + 1] == CC_DIGIT:
                             right_bad = True
                         elif cand_end + 1 < n and cps[cand_end] == 32 and classes[cand_end + 1] == CC_DIGIT:
-                            if not _has_trailing_unit_time(cand_end, doc, unit_time_starts):
+                            if not _has_trailing_unit_time(cand_end, doc, lex_hits):
                                 right_bad = True
                     if not right_bad:
                         code_digits = "".join(chr(cps[k]) for k in range(i, cand_end) if classes[k] == CC_DIGIT)
                         s_src = doc.src_start[i]
-                        e_src = doc.src_end[cand_end - 1]
+                        e_src = doc.src_start[cand_end - 1] + 1
                         candidates.append(
                             Candidate(
                                 code=code_digits,
@@ -564,7 +449,6 @@ def scan_candidates(
                                 is_alpha_noise=False,
                             )
                         )
-                        claimed_until = cand_end
                         i = cand_end
                         continue
                 i = max(i + 1, r1_end)
@@ -611,35 +495,33 @@ def scan_candidates(
                 ):
                     right_ok = False
 
-            if right_ok:
+            if right_ok and 5 <= cand_end - i - is_grouped <= 8:
                 compact_l = "".join(chr(cps[k]) for k in range(i, cand_end) if cps[k] != 45)
-                if 5 <= len(compact_l) <= 8:
-                    has_l = any("a" <= c <= "z" for c in compact_l)
-                    has_d = any("0" <= c <= "9" for c in compact_l)
-                    if has_l and has_d:
-                        rand_score, is_noise = _score_alphanumeric_shape(doc, i, cand_end, compact_l)
-                        s_src = doc.src_start[i]
-                        e_src = doc.src_end[cand_end - 1]
-                        # Keep noisy alnum tokens marked is_alpha_noise=True so alternative conflicts
-                        # like "OTP: B9A7K2 or AB014275" still detect the conflicting second token!
-                        candidates.append(
-                            Candidate(
-                                code=compact_l.upper(),
-                                raw_code=doc.source_text[s_src:e_src],
-                                start_cp=i,
-                                end_cp=cand_end,
-                                src_start=s_src,
-                                src_end=e_src,
-                                is_grouped=is_grouped,
-                                is_alphanumeric=True,
-                                brand_prefix=None,
-                                alpha_randomness=0 if is_noise else rand_score,
-                                is_alpha_noise=is_noise,
-                            )
+                has_l = any("a" <= c <= "z" for c in compact_l)
+                has_d = any("0" <= c <= "9" for c in compact_l)
+                if has_l and has_d:
+                    rand_score, is_noise = _score_alphanumeric_shape(doc, i, cand_end, compact_l)
+                    s_src = doc.src_start[i]
+                    e_src = doc.src_start[cand_end - 1] + 1
+                    # Keep noisy alnum tokens marked is_alpha_noise=True so alternative conflicts
+                    # like "OTP: B9A7K2 or AB014275" still detect the conflicting second token!
+                    candidates.append(
+                        Candidate(
+                            code=compact_l.upper(),
+                            raw_code=doc.source_text[s_src:e_src],
+                            start_cp=i,
+                            end_cp=cand_end,
+                            src_start=s_src,
+                            src_end=e_src,
+                            is_grouped=is_grouped,
+                            is_alphanumeric=True,
+                            brand_prefix=None,
+                            alpha_randomness=0 if is_noise else rand_score,
+                            is_alpha_noise=is_noise,
                         )
-                        claimed_until = cand_end
-                        i = cand_end
-                        continue
+                    )
+                    i = cand_end
+                    continue
             i = max(i + 1, cand_end)
             continue
 

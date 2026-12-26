@@ -175,7 +175,7 @@ fun main(args: Array<String>) {
         tCode.sort(); tAna.sort()
         val n = tCode.size
         out.println(String.format(
-            "kotlin_extractCode_us: p50=%.2f p95=%.2f p99=%.2f | kotlin_analyze_us: p50=%.2f p95=%.2f p99=%.2f",
+            java.util.Locale.ROOT, "kotlin_extractCode_us: p50=%.2f p95=%.2f p99=%.2f | kotlin_analyze_us: p50=%.2f p95=%.2f p99=%.2f",
             tCode[n / 2], tCode[(n * 0.95).toInt()], tCode[(n * 0.99).toInt()],
             tAna[n / 2], tAna[(n * 0.95).toInt()], tAna[(n * 0.99).toInt()],
         ))
@@ -198,6 +198,7 @@ fun main(args: Array<String>) {
             val opts = Options(
                 allowBareCode = (obj["allowBareCode"] as? Boolean) ?: false,
                 alphanumeric = obj["alphanumeric"] as? Boolean,
+                maxLength = (obj["maxLength"] as? Long)?.toInt(),
                 format = fmt,
             )
             out.println(analysisToJson(ext.analyze(text, opts)))

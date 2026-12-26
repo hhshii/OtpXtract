@@ -119,6 +119,23 @@ def eval_slice(
     }
 
 
+def bench_native(command: List[str], env: Optional[Dict[str, str]] = None) -> dict:
+    timings = {}
+    for suite, corpus in (("core_257", "core_text.jsonl"), ("extended_negatives", "extended_negatives.jsonl")):
+        args = [*command, "--bench", "--bench-file", str(CORPUS_DIR / corpus)]
+        if suite == "core_257":
+            args.append("--no-alpha")
+        proc = subprocess.run(args, cwd=ROOT, env=env, capture_output=True, text=True, timeout=60, check=True)
+        metrics = {}
+        for key in ("extractCode_us", "analyze_us"):
+            match = re.search(key + r":\s+p50=([\d.]+)\s+p95=([\d.]+)\s+p99=([\d.]+)", proc.stdout)
+            if not match:
+                raise ValueError(f"Missing {key} for {suite}")
+            metrics[key] = dict(zip(("p50", "p95", "p99"), map(float, match.groups())))
+        timings[suite] = metrics
+    return timings
+
+
 def main() -> None:
     model_path = ROOT / "model" / "model.otpx"
     model_bytes = model_path.read_bytes()
@@ -185,8 +202,8 @@ def main() -> None:
             from otpxtract.structured import extract_provider
             doc = canonicalize(r["message"], ext.model.cann)
             hits = scan_lexicon(doc, ext.model.automaton)
-            web = scan_webotp(doc)
             cands = scan_candidates(doc, hits, allow_alphanumeric=False)
+            web = scan_webotp(doc, cands)
             vetoes, _ = compute_vetoes_and_features(
                 doc, cands, hits, web,
                 same_clause_max_w=ext.model.same_clause_max_width,
@@ -252,26 +269,8 @@ def main() -> None:
     swift_perf: Optional[dict] = None
     swift_bin = ROOT / ".build" / "release" / "otpxtract-cli"
     if swift_bin.exists():
-        def _run_swift_bench(corpus_name: str, no_alpha: bool) -> Optional[dict]:
-            cmd = [str(swift_bin), "--bench", "--bench-file", str(CORPUS_DIR / corpus_name)]
-            if no_alpha:
-                cmd.append("--no-alpha")
-            p = subprocess.run(cmd, cwd=str(ROOT), capture_output=True, text=True, timeout=60, check=True)
-            m = re.search(
-                r"swift_extractCode_us:\s+p50=([\d.]+)\s+p95=([\d.]+)\s+p99=([\d.]+)\s+\|\s+swift_analyze_us:\s+p50=([\d.]+)\s+p95=([\d.]+)\s+p99=([\d.]+)",
-                p.stdout,
-            )
-            if not m:
-                return None
-            return {
-                "extractCode_us": {"p50": float(m.group(1)), "p95": float(m.group(2)), "p99": float(m.group(3))},
-                "analyze_us": {"p50": float(m.group(4)), "p95": float(m.group(5)), "p99": float(m.group(6))},
-            }
         try:
-            c_sw = _run_swift_bench("core_text.jsonl", True)
-            n_sw = _run_swift_bench("extended_negatives.jsonl", False)
-            if c_sw and n_sw:
-                swift_perf = {"core_257": c_sw, "extended_negatives": n_sw}
+            swift_perf = bench_native([str(swift_bin)])
         except Exception as exc:
             print(f"[warn] swift bench skipped: {exc}", file=sys.stderr)
 
@@ -288,25 +287,7 @@ def main() -> None:
                 kt_files = sorted(str(p) for p in (ROOT / "runtimes" / "kotlin" / "src" / "main" / "kotlin" / "dev" / "otpxtract").glob("*.kt"))
                 subprocess.run([kotlinc_bin, "-include-runtime", "-d", str(jar), *kt_files], env=env_kt, capture_output=True, check=True, timeout=120)
 
-                def _run_kt_bench(corpus_name: str, no_alpha: bool) -> Optional[dict]:
-                    cmd = [java_bin, "-jar", str(jar), "--bench", "--bench-file", str(CORPUS_DIR / corpus_name)]
-                    if no_alpha:
-                        cmd.append("--no-alpha")
-                    p = subprocess.run(cmd, cwd=str(ROOT), env=env_kt, capture_output=True, text=True, timeout=60, check=True)
-                    m = re.search(
-                        r"kotlin_extractCode_us:\s+p50=([\d.]+)\s+p95=([\d.]+)\s+p99=([\d.]+)\s+\|\s+kotlin_analyze_us:\s+p50=([\d.]+)\s+p95=([\d.]+)\s+p99=([\d.]+)",
-                        p.stdout,
-                    )
-                    if not m:
-                        return None
-                    return {
-                        "extractCode_us": {"p50": float(m.group(1)), "p95": float(m.group(2)), "p99": float(m.group(3))},
-                        "analyze_us": {"p50": float(m.group(4)), "p95": float(m.group(5)), "p99": float(m.group(6))},
-                    }
-                c_kt = _run_kt_bench("core_text.jsonl", True)
-                n_kt = _run_kt_bench("extended_negatives.jsonl", False)
-                if c_kt and n_kt:
-                    kotlin_perf = {"core_257": c_kt, "extended_negatives": n_kt}
+                kotlin_perf = bench_native([java_bin, "-jar", str(jar)], env_kt)
         except Exception as exc:
             print(f"[warn] kotlin bench skipped: {exc}", file=sys.stderr)
 
@@ -337,6 +318,7 @@ def main() -> None:
             "sizes": ext_js["sizes"],
             "core_257": {
                 "extractCode_us": ext_js["otpxtract_ts"]["core_257_extractCode_us"],
+                "createAndExtract_us": ext_js["otpxtract_ts"]["core_257_createAndExtract_us"],
                 "analyze_us": ext_js["otpxtract_ts"]["core_257_analyze_us"],
             },
             "extended_negatives": {
@@ -421,6 +403,11 @@ def main() -> None:
     ]
     if "typescript" in runtimes_perf:
         sz = runtimes_perf["typescript"]["sizes"]
+        factory = runtimes_perf["typescript"]["core_257"]["createAndExtract_us"]
+        md.append(
+            f"- Creating a fresh TypeScript `createCodeExtractor()` and extracting a code for each Core 257 message "
+            f"takes {factory['p50']:.2f} µs at p50 and {factory['p99']:.2f} µs at p99 after model initialization."
+        )
         md.append(
             f"- **TypeScript Bundles**: `otpxtract/code` {sz['ts_code_min_bytes']:,} B min (**{sz['ts_code_gzip_bytes']:,} B gz**) · "
             f"`otpxtract` full {sz['ts_index_min_bytes']:,} B min (**{sz['ts_index_gzip_bytes']:,} B gz**)"

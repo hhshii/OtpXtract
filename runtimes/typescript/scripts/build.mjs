@@ -56,85 +56,22 @@ async function runBuild(opts) {
   }
 }
 
-// 1. Embedded model chunk (ESM + CJS)
-await runBuild({
-  entrypoints: [path.join(pkgRoot, "src/model.gen.ts")],
-  outdir: distDir,
-  naming: "model.js",
-  target: "browser",
-  format: "esm",
-  minify: true,
-});
-await runBuild({
-  entrypoints: [path.join(pkgRoot, "src/model.gen.ts")],
-  outdir: distDir,
-  naming: "model.cjs",
-  target: "node",
-  format: "cjs",
-  minify: true,
-});
+// ESM and CommonJS have the same chunk graph. The CLI imports the full ESM entry.
+for (const [ext, format, target] of [["js", "esm", "browser"], ["cjs", "cjs", "node"]]) {
+  for (const entry of ["model", "shared", "code", "index"]) {
+    const source = entry === "model" ? "model.gen" : entry;
+    await runBuild({
+      entrypoints: [path.join(pkgRoot, "src", source + ".ts")],
+      outdir: distDir,
+      naming: entry + "." + ext,
+      target,
+      format,
+      minify: true,
+      plugins: [createExternalPlugin(ext, entry === "code" || entry === "index")],
+    });
+  }
+}
 
-// 2. Shared core chunk (ESM + CJS, referencing ./model.{js,cjs})
-await runBuild({
-  entrypoints: [path.join(pkgRoot, "src/shared.ts")],
-  outdir: distDir,
-  naming: "shared.js",
-  target: "browser",
-  format: "esm",
-  minify: true,
-  plugins: [createExternalPlugin("js", false)],
-});
-await runBuild({
-  entrypoints: [path.join(pkgRoot, "src/shared.ts")],
-  outdir: distDir,
-  naming: "shared.cjs",
-  target: "node",
-  format: "cjs",
-  minify: true,
-  plugins: [createExternalPlugin("cjs", false)],
-});
-
-// 3. Lightweight entrypoint: otpxtract/code (ESM + CJS)
-await runBuild({
-  entrypoints: [path.join(pkgRoot, "src/code.ts")],
-  outdir: distDir,
-  naming: "code.js",
-  target: "browser",
-  format: "esm",
-  minify: true,
-  plugins: [createExternalPlugin("js", true)],
-});
-await runBuild({
-  entrypoints: [path.join(pkgRoot, "src/code.ts")],
-  outdir: distDir,
-  naming: "code.cjs",
-  target: "node",
-  format: "cjs",
-  minify: true,
-  plugins: [createExternalPlugin("cjs", true)],
-});
-
-// 4. Full entrypoint: otpxtract (ESM + CJS)
-await runBuild({
-  entrypoints: [path.join(pkgRoot, "src/index.ts")],
-  outdir: distDir,
-  naming: "index.js",
-  target: "browser",
-  format: "esm",
-  minify: true,
-  plugins: [createExternalPlugin("js", true)],
-});
-await runBuild({
-  entrypoints: [path.join(pkgRoot, "src/index.ts")],
-  outdir: distDir,
-  naming: "index.cjs",
-  target: "node",
-  format: "cjs",
-  minify: true,
-  plugins: [createExternalPlugin("cjs", true)],
-});
-
-// 5. CLI binary (thin ESM wrapper referencing ./index.js)
 await runBuild({
   entrypoints: [path.join(pkgRoot, "src/cli.ts")],
   outdir: distDir,
@@ -156,7 +93,7 @@ await runBuild({
 });
 fs.chmodSync(path.join(distDir, "cli.js"), 0o755);
 
-// 6. Dual TypeScript declarations (.d.ts for ESM + .d.cts for CJS to satisfy moduleResolution: node16/nodenext)
+// Dual TypeScript declarations (.d.ts for ESM + .d.cts for CJS to satisfy moduleResolution: node16/nodenext)
 const MODEL_DTS = `export interface OtpModel {
   readonly formatMajor: number;
   readonly formatMinor: number;
@@ -169,6 +106,9 @@ const MODEL_DTS = `export interface OtpModel {
   readonly featureCount: number;
   readonly defaultAlphanumeric: boolean;
 }
+export declare function loadModel(data: Uint8Array): OtpModel;
+export declare function decodeBase64(b64: string): Uint8Array;
+export declare function decompressLzss(src: Uint8Array): Uint8Array;
 `;
 
 const INDEX_DTS = `${MODEL_DTS}
@@ -210,7 +150,9 @@ export interface CandidateAnalysis {
 export interface Escalation {
   readonly maskedText: string;
   readonly candidateMap: Readonly<Record<string, string>>;
+  readonly candidateResults: Readonly<Record<string, ExtractResult>>;
   resolve(answerLabel: string): string | null;
+  resolveResult(answerLabel: string): ExtractResult | null;
 }
 
 export interface Analysis {
@@ -221,6 +163,7 @@ export interface Analysis {
   readonly candidates: CandidateAnalysis[];
   readonly reasons: string[];
   escalation(): Escalation | null;
+  metadata(forCode: string): ExtractResult | null;
 }
 
 export declare class Extractor {
@@ -234,9 +177,6 @@ export declare class Extractor {
   analyzeHtml(html: string, options?: Options): Analysis;
 }
 
-export declare function loadModel(data: Uint8Array): OtpModel;
-export declare function decodeBase64(b64: string): Uint8Array;
-export declare function decompressLzss(src: Uint8Array): Uint8Array;
 export declare function getDefaultExtractor(): Extractor;
 export declare function createExtractor(modelBytes?: Uint8Array): Extractor;
 export declare function extractCode(text: string, options?: Options): string | null;
@@ -257,9 +197,6 @@ export declare function createCodeExtractor(
   modelBytes?: Uint8Array
 ): (text: string, options?: CodeOptions) => string | null;
 export declare function extractCode(text: string, options?: CodeOptions): string | null;
-export declare function loadModel(data: Uint8Array): OtpModel;
-export declare function decodeBase64(b64: string): Uint8Array;
-export declare function decompressLzss(src: Uint8Array): Uint8Array;
 `;
 
 fs.writeFileSync(path.join(distDir, "index.d.ts"), INDEX_DTS);
@@ -267,7 +204,7 @@ fs.writeFileSync(path.join(distDir, "index.d.cts"), INDEX_DTS);
 fs.writeFileSync(path.join(distDir, "code.d.ts"), CODE_DTS);
 fs.writeFileSync(path.join(distDir, "code.d.cts"), CODE_DTS);
 
-// 7. Keep LICENSE synced inside package root for npm pack
+// Keep LICENSE synced inside package root for npm pack
 const rootLicense = path.join(repoRoot, "LICENSE");
 const pkgLicense = path.join(pkgRoot, "LICENSE");
 if (fs.existsSync(rootLicense)) {

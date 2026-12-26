@@ -10,878 +10,279 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 from pathlib import Path
 from typing import Dict, List, Tuple
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "runtimes" / "python"))
+from otpxtract.model import CATEGORY_NAMES
+
 CODEDROP = Path(os.environ.get("CODEDROP_PATH", str(ROOT.parent / "CodeDrop")))
 OUT_LEXICON = ROOT / "data" / "lexicon.json"
 OUT_TEMPLATES = ROOT / "data" / "templates.json"
-OUT_MULTILINGUAL = ROOT / "data" / "multilingual_templates.json"
-
-CATEGORIES: Tuple[str, ...] = (
-    "strongLabel",     # 0
-    "shortLabel",      # 1
-    "weakLabel",       # 2
-    "authPurpose",     # 3
-    "inputAction",     # 4
-    "expiry",          # 5
-    "secrecy",         # 6
-    "refBefore",       # 7
-    "refAfter",        # 8
-    "otherPurpose",    # 9
-    "destination",     # 10
-    "passiveStatus",   # 11
-    "distraction",     # 12
-    "unitTime",        # 13
-    "copula",          # 14
-    "alternative",     # 15
-    "listIntro",       # 16
-    "changeContact",   # 17
-    "approval",        # 18
-)
-
-
-def _add_entries(
-    lex: Dict[str, List[Dict[str, object]]],
-    cat: str,
-    items: List[Tuple[str, bool]],
-) -> None:
-    existing = {(str(e["pattern"]), bool(e["wordBoundary"])) for e in lex[cat]}
-    for pat, wb in items:
-        pat_l = pat.lower()
-        key = (pat_l, wb)
-        if key not in existing:
-            lex[cat].append({"pattern": pat_l, "wordBoundary": wb})
-            existing.add(key)
+MULTILINGUAL_TEMPLATES = ROOT / "data" / "multilingual_templates.json"
 
 
 def build_lexicon() -> Dict[str, List[Dict[str, object]]]:
     src = json.loads((CODEDROP / "Training" / "lexicon.json").read_text(encoding="utf-8"))
-    lex: Dict[str, List[Dict[str, object]]] = {cat: [] for cat in CATEGORIES}
-    for cat in src:
-        if cat in lex:
-            lex[cat] = list(src[cat])
+    lex = {cat: list(src.get(cat, [])) for cat in CATEGORY_NAMES}
+    seen = {
+        cat: {(str(e["pattern"]), bool(e["wordBoundary"])) for e in entries}
+        for cat, entries in lex.items()
+    }
 
-    # Remove bare English "to" if ever present in copula; also tighten ambiguous entries.
+    def add(category: str, patterns: List[str], *, word_boundary: bool = True) -> None:
+        for pattern in patterns:
+            key = (pattern.lower(), word_boundary)
+            if key not in seen[category]:
+                lex[category].append({"pattern": key[0], "wordBoundary": word_boundary})
+                seen[category].add(key)
+
     # 1. Expand strongLabel with all 30+ language Stage-1 patterns
-    _add_entries(lex, "strongLabel", [
-        ("verification code", True),
-        ("security code", True),
-        ("login code", True),
-        ("log-in code", True),
-        ("sign-in code", True),
-        ("signin code", True),
-        ("signup code", True),
-        ("sign-up code", True),
-        ("auth code", True),
-        ("authentication code", True),
-        ("authorization code", True),
-        ("confirmation code", True),
-        ("activation code", True),
-        ("validation code", True),
-        ("recovery code", True),
-        ("reset code", True),
-        ("access code", True),
-        ("identity code", True),
-        ("account code", True),
-        ("2fa code", True),
-        ("two-factor code", True),
-        ("two-step code", True),
-        ("mfa code", True),
-        ("sms code", True),
-        ("one-time code", True),
-        ("one time code", True),
-        ("one-time passcode", True),
-        ("one time passcode", True),
-        ("one-time password", True),
-        ("one time password", True),
-        ("single-use code", True),
-        ("temporary code", True),
-        ("temporary passcode", True),
-        ("temporary pin", True),
-        ("security pin", True),
-        ("login pin", True),
-        ("one-time pin", True),
-        ("passcode", True),
-        ("otp", True),
-        ("totp", True),
-        ("mtan", True),
-        ("smstan", True),
-        ("sms-tan", True),
-        ("2fa", True),
-        ("mfa", True),
-        ("本人確認用コード", False),
-        ("本人確認コード", False),
-        ("確認用コード", False),
-        ("確認コード", False),
-        ("確認番号", False),
-        ("認証番号", False),
-        ("認証用コード", False),
-        ("ログインコード", False),
-        ("セキュリティコード", False),
-        ("ワンタイムパスワード", False),
-        ("ワンタイムコード", False),
-        ("パスコード", False),
-        ("인증 번호", False),
-        ("인증번호", False),
-        ("인증 코드", False),
-        ("인증코드", False),
-        ("보안 코드", False),
-        ("보안코드", False),
-        ("보안 번호", False),
-        ("확인 번호", False),
-        ("확인 코드", False),
-        ("로그인 번호", False),
-        ("로그인 코드", False),
-        ("일회용 비밀번호", False),
-        ("일회용 코드", False),
-        ("일회용 패스워드", False),
-        ("패스코드", False),
-        ("安全代码", False),
-        ("安全代碼", False),
-        ("身份验证代码", False),
-        ("身份驗證代碼", False),
-        ("身份校验码", False),
-        ("身份校驗碼", False),
-        ("身份识别码", False),
-        ("身分識別碼", False),
-        ("一次性通行码", False),
-        ("一次性通行碼", False),
-        ("简讯认证序号", False),
-        ("簡訊認證序號", False),
-        ("认证序号", False),
-        ("認證序號", False),
-        ("认证口令", False),
-        ("認證口令", False),
-        ("动态口令", False),
-        ("動態口令", False),
-        ("安全口令", False),
-        ("授权口令", False),
-        ("授權口令", False),
-        ("登录口令", False),
-        ("登入口令", False),
-        ("登录验证码", False),
-        ("登入驗證碼", False),
-        ("支付认证码", False),
-        ("支付認證碼", False),
-        ("注册校验码", False),
-        ("註冊校驗碼", False),
-        ("安全校验码", False),
-        ("安全校驗碼", False),
-        ("验证数字", False),
-        ("驗證數字", False),
-        ("短信密码", False),
-        ("簡訊密碼", False),
-        ("giris kodunuz", True),
-        ("giris kodu", True),
-        ("dogrulama kodunuz", True),
-        ("dogrulama kodu", True),
-        ("guvenlik kodunuz", True),
-        ("guvenlik kodu", True),
-        ("onay kodunuz", True),
-        ("onay kodu", True),
-        ("tek kullanimlik kod", True),
-        ("aktivasyon kodu", True),
-        ("kod weryfikacyjny", True),
-        ("kod bezpieczenstwa", True),
-        ("kod potwierdzajacy", True),
-        ("kod logowania", True),
-        ("kod dostepu", True),
-        ("kod jednorazowy", True),
-        ("kod autoryzacyjny", True),
-        ("jednorazowy kod", True),
-        ("jednorazowe haslo", True),
-        ("overovaci kod", True),
-        ("bezpecnostni kod", True),
-        ("potvrzovaci kod", True),
-        ("prihlasovaci kod", True),
-        ("cod de verificare", True),
-        ("codul de verificare", True),
-        ("cod de confirmare", True),
-        ("cod de securitate", True),
-        ("cod de autentificare", True),
-        ("κωδικος επαληθευσης", True),
-        ("κωδικος επιβεβαιωσης", True),
-        ("κωδικος ασφαλειας", True),
-        ("κωδικος συνδεσης", True),
-        ("verifieringskod", True),
-        ("verifieringskoden", True),
-        ("bekraftelsekod", True),
-        ("sakerhetskod", True),
-        ("engangskod", True),
-        ("verifikationskode", True),
-        ("sikkerhedskode", True),
-        ("bekreftelseskode", True),
-        ("verifiseringskode", True),
-        ("vahvistuskoodi", True),
-        ("vahvistuskoodisi", True),
-        ("varmennuskoodi", True),
-        ("turvakoodi", True),
-        ("kirjautumiskoodi", True),
-        ("kode verifikasi", True),
-        ("kode keamanan", True),
-        ("kode konfirmasi", True),
-        ("kode akses", True),
-        ("kode masuk", True),
-        ("kode otp", True),
-        ("kode rahasia", True),
-        ("kod pengesahan", True),
-        ("kod keselamatan", True),
-        ("kod log masuk", True),
-        ("kod otp", True),
-        ("ma xac minh", True),
-        ("ma xac nhan", True),
-        ("ma bao mat", True),
-        ("ma dang nhap", True),
-        ("ma otp", True),
-        ("ma kich hoat", True),
-        ("ma xac thuc", True),
-        ("รหัสยืนยัน", False),
-        ("รหัสยืนยันตัวตน", False),
-        ("รหัสความปลอดภัย", False),
-        ("รหัสผ่านครั้งเดียว", False),
-        ("รหัสเข้าสู่ระบบ", False),
-        ("รหัส otp", False),
-        ("رمز التحقق", False),
-        ("كود التحقق", False),
-        ("رمز التاكيد", False),
-        ("رمز التوثيق", False),
-        ("رمز المصادقة", False),
-        ("رمز الامان", False),
-        ("رمز الدخول", False),
-        ("رمز التفعيل", False),
-        ("كلمة المرور لمرة واحدة", False),
-        ("كلمة السر لمرة واحدة", False),
-        ("کد تایید", False),
-        ("کد تصدیق", False),
-        ("کد ورود", False),
-        ("کد امنیتی", False),
-        ("کد فعال سازی", False),
-        ("رمز یکبار مصرف", False),
-        ("رمز یک بار مصرف", False),
-        ("تصدیقی کوڈ", False),
-        ("קוד אימות", False),
-        ("קוד האימות", False),
-        ("קוד אישור", False),
-        ("קוד האישור", False),
-        ("קוד אבטחה", False),
-        ("קוד האבטחה", False),
-        ("קוד חד פעמי", False),
-        ("קוד חד-פעמי", False),
-        ("सत्यापन कोड", False),
-        ("पुष्टि कोड", False),
-        ("सुरक्षा कोड", False),
-        ("वेरिफिकेशन कोड", False),
-        ("लॉगिन कोड", False),
-        ("ओटीपी", False),
-        ("যাচাইকরণ কোড", False),
-        ("নিরাপত্তা কোড", False),
-        ("ভেরিফিকেশন কোড", False),
-        ("ওটিপি", False),
-        ("சரிபார்ப்புக் குறியீடு", False),
-        ("சரிபார்ப்பு குறியீடு", False),
-        ("ధృవీకరణ కోడ్", False),
-        ("ਪੁਸ਼ਟੀਕਰਨ ਕੋਡ", False),
-        ("ચકાસણી કોડ", False),
-        ("код подтверждения", True),
-        ("код безопасности", True),
-        ("код проверки", True),
-        ("код входа", True),
-        ("код доступа", True),
-        ("код авторизации", True),
-        ("код активации", True),
-        ("код восстановления", True),
-        ("код для входа", True),
-        ("код підтвердження", True),
-        ("код перевірки", True),
-        ("код безпеки", True),
-        ("код для входу", True),
-        ("одноразовый код", True),
-        ("одноразовый пароль", True),
-        ("одноразовий код", True),
-        ("одноразовий пароль", True),
-        ("code de verification", True),
-        ("code de securite", True),
-        ("code de confirmation", True),
-        ("code de connexion", True),
-        ("code de validation", True),
-        ("code de recuperation", True),
-        ("code d'authentification", True),
-        ("code d'acces", True),
-        ("code d'activation", True),
-        ("code d'identification", True),
-        ("code a usage unique", True),
-        ("code unique", True),
-        ("code secret", True),
-        ("code otp", True),
-        ("bestatigungscode", True),
-        ("verifizierungscode", True),
-        ("sicherheitscode", True),
-        ("anmeldecode", True),
-        ("einmalcode", True),
-        ("einmalpasswort", True),
-        ("prufcode", True),
-        ("freischaltcode", True),
-        ("zugangscode", True),
-        ("login-code", True),
-        ("sms-code", True),
-        ("codigo de verificacion", True),
-        ("codigo de verificacao", True),
-        ("codigo de seguridad", True),
-        ("codigo de seguranca", True),
-        ("codigo de confirmacion", True),
-        ("codigo de confirmacao", True),
-        ("codigo de acceso", True),
-        ("codigo de acesso", True),
-        ("codigo de activacion", True),
-        ("codigo de ativacao", True),
-        ("codigo de autenticacion", True),
-        ("codigo de autenticacao", True),
-        ("codigo de inicio de sesion", True),
-        ("codigo de recuperacion", True),
-        ("codigo de recuperacao", True),
-        ("codigo de un solo uso", True),
-        ("codigo de uso unico", True),
-        ("codigo unico", True),
-        ("codigo otp", True),
-        ("senha temporaria", True),
-        ("senha de uso unico", True),
-        ("codice di verifica", True),
-        ("codice di sicurezza", True),
-        ("codice di conferma", True),
-        ("codice di accesso", True),
-        ("codice di attivazione", True),
-        ("codice di autenticazione", True),
-        ("codice monouso", True),
-        ("codice temporaneo", True),
-        ("codice otp", True),
-        ("verificatiecode", True),
-        ("beveiligingscode", True),
-        ("bevestigingscode", True),
-        ("inlogcode", True),
-        ("toegangscode", True),
-        ("activeringscode", True),
-        ("eenmalige code", True),
-        ("eenmalig wachtwoord", True),
+    add("strongLabel", [
+        "verification code", "security code", "login code", "log-in code", "sign-in code",
+        "signin code", "signup code", "sign-up code", "auth code", "authentication code",
+        "authorization code", "confirmation code", "activation code", "validation code",
+        "recovery code", "reset code", "access code", "identity code", "account code", "2fa code",
+        "two-factor code", "two-step code", "mfa code", "sms code", "one-time code",
+        "one time code", "one-time passcode", "one time passcode", "one-time password",
+        "one time password", "single-use code", "temporary code", "temporary passcode",
+        "temporary pin", "security pin", "login pin", "one-time pin", "passcode", "otp", "totp",
+        "mtan", "smstan", "sms-tan", "2fa", "mfa",
+    ])
+    add("strongLabel", [
+        "本人確認用コード", "本人確認コード", "確認用コード", "確認コード", "確認番号", "認証番号",
+        "認証用コード", "ログインコード", "セキュリティコード", "ワンタイムパスワード",
+        "ワンタイムコード", "パスコード", "인증 번호", "인증번호", "인증 코드", "인증코드",
+        "보안 코드", "보안코드", "보안 번호", "확인 번호", "확인 코드", "로그인 번호",
+        "로그인 코드", "일회용 비밀번호", "일회용 코드", "일회용 패스워드", "패스코드", "安全代码",
+        "安全代碼", "身份验证代码", "身份驗證代碼", "身份校验码", "身份校驗碼", "身份识别码",
+        "身分識別碼", "一次性通行码", "一次性通行碼", "简讯认证序号", "簡訊認證序號", "认证序号",
+        "認證序號", "认证口令", "認證口令", "动态口令", "動態口令", "安全口令", "授权口令",
+        "授權口令", "登录口令", "登入口令", "登录验证码", "登入驗證碼", "支付认证码", "支付認證碼",
+        "注册校验码", "註冊校驗碼", "安全校验码", "安全校驗碼", "验证数字", "驗證數字", "短信密码",
+        "簡訊密碼",
+    ], word_boundary=False)
+    add("strongLabel", [
+        "giris kodunuz", "giris kodu", "dogrulama kodunuz", "dogrulama kodu", "guvenlik kodunuz",
+        "guvenlik kodu", "onay kodunuz", "onay kodu", "tek kullanimlik kod", "aktivasyon kodu",
+        "kod weryfikacyjny", "kod bezpieczenstwa", "kod potwierdzajacy", "kod logowania",
+        "kod dostepu", "kod jednorazowy", "kod autoryzacyjny", "jednorazowy kod",
+        "jednorazowe haslo", "overovaci kod", "bezpecnostni kod", "potvrzovaci kod",
+        "prihlasovaci kod", "cod de verificare", "codul de verificare", "cod de confirmare",
+        "cod de securitate", "cod de autentificare", "κωδικος επαληθευσης", "κωδικος επιβεβαιωσης",
+        "κωδικος ασφαλειας", "κωδικος συνδεσης", "verifieringskod", "verifieringskoden",
+        "bekraftelsekod", "sakerhetskod", "engangskod", "verifikationskode", "sikkerhedskode",
+        "bekreftelseskode", "verifiseringskode", "vahvistuskoodi", "vahvistuskoodisi",
+        "varmennuskoodi", "turvakoodi", "kirjautumiskoodi", "kode verifikasi", "kode keamanan",
+        "kode konfirmasi", "kode akses", "kode masuk", "kode otp", "kode rahasia", "kod pengesahan",
+        "kod keselamatan", "kod log masuk", "kod otp", "ma xac minh", "ma xac nhan", "ma bao mat",
+        "ma dang nhap", "ma otp", "ma kich hoat", "ma xac thuc",
+    ])
+    add("strongLabel", [
+        "รหัสยืนยัน", "รหัสยืนยันตัวตน", "รหัสความปลอดภัย", "รหัสผ่านครั้งเดียว", "รหัสเข้าสู่ระบบ",
+        "รหัส otp", "رمز التحقق", "كود التحقق", "رمز التاكيد", "رمز التوثيق", "رمز المصادقة",
+        "رمز الامان", "رمز الدخول", "رمز التفعيل", "كلمة المرور لمرة واحدة", "كلمة السر لمرة واحدة",
+        "کد تایید", "کد تصدیق", "کد ورود", "کد امنیتی", "کد فعال سازی", "رمز یکبار مصرف",
+        "رمز یک بار مصرف", "تصدیقی کوڈ", "קוד אימות", "קוד האימות", "קוד אישור", "קוד האישור",
+        "קוד אבטחה", "קוד האבטחה", "קוד חד פעמי", "קוד חד-פעמי", "सत्यापन कोड", "पुष्टि कोड",
+        "सुरक्षा कोड", "वेरिफिकेशन कोड", "लॉगिन कोड", "ओटीपी", "যাচাইকরণ কোড", "নিরাপত্তা কোড",
+        "ভেরিফিকেশন কোড", "ওটিপি", "சரிபார்ப்புக் குறியீடு", "சரிபார்ப்பு குறியீடு", "ధృవీకరణ కోడ్",
+        "ਪੁਸ਼ਟੀਕਰਨ ਕੋਡ", "ચકાસણી કોડ",
+    ], word_boundary=False)
+    add("strongLabel", [
+        "код подтверждения", "код безопасности", "код проверки", "код входа", "код доступа",
+        "код авторизации", "код активации", "код восстановления", "код для входа",
+        "код підтвердження", "код перевірки", "код безпеки", "код для входу", "одноразовый код",
+        "одноразовый пароль", "одноразовий код", "одноразовий пароль", "code de verification",
+        "code de securite", "code de confirmation", "code de connexion", "code de validation",
+        "code de recuperation", "code d'authentification", "code d'acces", "code d'activation",
+        "code d'identification", "code a usage unique", "code unique", "code secret", "code otp",
+        "bestatigungscode", "verifizierungscode", "sicherheitscode", "anmeldecode", "einmalcode",
+        "einmalpasswort", "prufcode", "freischaltcode", "zugangscode", "login-code", "sms-code",
+        "codigo de verificacion", "codigo de verificacao", "codigo de seguridad",
+        "codigo de seguranca", "codigo de confirmacion", "codigo de confirmacao",
+        "codigo de acceso", "codigo de acesso", "codigo de activacion", "codigo de ativacao",
+        "codigo de autenticacion", "codigo de autenticacao", "codigo de inicio de sesion",
+        "codigo de recuperacion", "codigo de recuperacao", "codigo de un solo uso",
+        "codigo de uso unico", "codigo unico", "codigo otp", "senha temporaria",
+        "senha de uso unico", "codice di verifica", "codice di sicurezza", "codice di conferma",
+        "codice di accesso", "codice di attivazione", "codice di autenticazione", "codice monouso",
+        "codice temporaneo", "codice otp", "verificatiecode", "beveiligingscode",
+        "bevestigingscode", "inlogcode", "toegangscode", "activeringscode", "eenmalige code",
+        "eenmalig wachtwoord",
     ])
 
     # 2. weakLabel (unfamiliar short names requiring expiry+secrecy or auth context)
-    _add_entries(lex, "weakLabel", [
-        ("口令", False),
-        ("通行证", False),
-        ("通行證", False),
-        ("云盾码", False),
-        ("安全码", False),
-        ("安全碼", False),
-        ("动态码", False),
-        ("動態碼", False),
-        ("确认码", False),
-        ("確認碼", False),
-        ("token", True),
-        ("pass", True),
-        ("clave", True),
-    ])
+    add("weakLabel", [
+        "口令", "通行证", "通行證", "云盾码", "安全码", "安全碼", "动态码", "動態碼", "确认码",
+        "確認碼",
+    ], word_boundary=False)
+    add("weakLabel", ["token", "pass", "clave"])
+    add("weakLabel", [
+        "密盾码", "密盾碼", "盾码", "盾碼", "令牌码", "令牌碼", "口令码", "口令碼",
+        "密保码", "密保碼", "保护码", "保護碼",
+    ], word_boundary=False)
 
     # 3. Expand otherPurpose (fix Build 16 door/lobby/wifi/appointment/device/member gaps)
-    _add_entries(lex, "otherPurpose", [
-        ("door", True),
-        ("door code", True),
-        ("lobby", True),
-        ("lobby door", True),
-        ("building", True),
-        ("gate", True),
-        ("gate code", True),
-        ("garage", True),
-        ("alarm", True),
-        ("safe", True),
-        ("pin-pad", True),
-        ("keypad", True),
-        ("wifi", True),
-        ("wi-fi", True),
-        ("room", True),
-        ("room number", True),
-        ("entry code", True),
-        ("entrance", True),
-        ("dentist", True),
-        ("appointment", True),
-        ("clinic", True),
-        ("doctor", True),
-        ("flight", True),
-        ("boarding", True),
-        ("seat", True),
-        ("train", True),
-        ("tracking", True),
-        ("tracking number", True),
-        ("device code", True),
-        ("device identifier", True),
-        ("device id", True),
-        ("member id", True),
-        ("customer id", True),
-        ("membership", True),
-        ("case reference", True),
-        ("help ticket", True),
-        ("support ticket", True),
-        ("receipt", True),
-        ("invoice", True),
-        ("short code", True),
-        ("shortcode", True),
-        ("zip", True),
-        ("postal code", True),
-        ("coupon code", True),
-        ("promo code", True),
-        ("discount code", True),
-        ("voucher code", True),
-        ("gift code", True),
-        ("referral code", True),
-        ("invite code", True),
-        ("invitation code", True),
-        ("reservation code", True),
-        ("booking code", True),
-        ("pickup code", True),
-        ("delivery code", True),
-        ("delivery verification code", True),
-        ("collection pin", True),
-        ("collection code", True),
-        ("locker code", True),
-        ("to save", True),
-        ("off today", True),
-        ("off your", True),
-        ("할인", False),
-        ("할인코드", False),
-        ("즉시 할인", False),
-        ("门禁", False),
-        ("门禁码", False),
-        ("开锁", False),
-        ("房号", False),
-        ("房间号", False),
-        ("会员编号", False),
-        ("会员号", False),
-        ("客户编号", False),
-        ("终端编号", False),
-        ("设备编号", False),
-        ("装置编号", False),
-        ("裝置編號", False),
-        ("工单号", False),
-        ("工单", False),
-        ("收据号", False),
-        ("小票编号", False),
-        ("受理编号", False),
-        ("查询编号", False),
-        ("预约确认", False),
-        ("預約確認", False),
-        ("快递单号", False),
-        ("运单号", False),
-        ("商户单号", False),
-        ("对账单号", False),
-        ("出货单", False),
-        ("出貨單", False),
-        ("购物抵用码", False),
-        ("抵用码", False),
-        ("短码", False),
-        ("登录密码", False),
-        ("登入密码", False),
-        ("登入密碼", False),
-        ("支付密码", False),
-        ("航班", False),
-        ("车次", False),
-        ("座位", False),
-        ("登机口", False),
-        ("挂号", False),
-        ("取号", False),
-        ("排队号", False),
+    add("otherPurpose", [
+        "door", "door code", "lobby", "lobby door", "building", "gate", "gate code", "garage",
+        "alarm", "safe", "pin-pad", "keypad", "wifi", "wi-fi", "room", "room number", "entry code",
+        "entrance", "dentist", "appointment", "clinic", "doctor", "flight", "boarding", "seat",
+        "train", "tracking", "tracking number", "device code", "device identifier", "device id",
+        "member id", "customer id", "membership", "case reference", "help ticket", "support ticket",
+        "receipt", "invoice", "short code", "shortcode", "zip", "postal code", "coupon code",
+        "promo code", "discount code", "voucher code", "gift code", "referral code", "invite code",
+        "invitation code", "reservation code", "booking code", "pickup code", "delivery code",
+        "delivery verification code", "collection pin", "collection code", "locker code", "to save",
+        "off today", "off your",
     ])
+    add("otherPurpose", [
+        "할인", "할인코드", "즉시 할인", "门禁", "门禁码", "开锁", "房号", "房间号", "会员编号",
+        "会员号", "客户编号", "终端编号", "设备编号", "装置编号", "裝置編號", "工单号", "工单",
+        "收据号", "小票编号", "受理编号", "查询编号", "预约确认", "預約確認", "快递单号", "运单号",
+        "商户单号", "对账单号", "出货单", "出貨單", "购物抵用码", "抵用码", "短码", "登录密码",
+        "登入密码", "登入密碼", "支付密码", "航班", "车次", "座位", "登机口", "挂号", "取号",
+        "排队号",
+    ], word_boundary=False)
 
     # 4. Expand destination (send/forward/text/reply to shortcode)
-    _add_entries(lex, "destination", [
-        ("send", True),
-        ("forward", True),
-        ("text", True),
-        ("reply", True),
-        ("sms to", True),
-        ("sent to", True),
-        ("发至", False),
-        ("发送到", False),
-        ("发送至", False),
-        ("转发到", False),
-        ("转发至", False),
-        ("回复", False),
-        ("短信至", False),
-        ("码到", False),
-        ("envoyer", True),
-        ("enviar", True),
-        ("senden", True),
-        ("invia", True),
-        ("отправьте", True),
-        ("перешлите", True),
+    add("destination", [
+        "send", "forward", "text", "reply", "sms to", "sent to",
+    ])
+    add("destination", [
+        "发至", "发送到", "发送至", "转发到", "转发至", "回复", "短信至", "码到",
+    ], word_boundary=False)
+    add("destination", [
+        "envoyer", "enviar", "senden", "invia", "отправьте", "перешлите",
     ])
 
     # 5. Expand authPurpose & inputAction across 30 languages
-    _add_entries(lex, "authPurpose", [
-        ("sign in", True),
-        ("sign-in", True),
-        ("log in", True),
-        ("log-in", True),
-        ("login", True),
-        ("signin", True),
-        ("authenticate", True),
-        ("authentication", True),
-        ("verify", True),
-        ("verifies", True),
-        ("verification", True),
-        ("account recovery", True),
-        ("prove ownership", True),
-        ("reset password", True),
-        ("reset your password", True),
-        ("confirm payment", True),
-        ("confirm transfer", True),
-        ("confirm purchase", True),
-        ("confirm your payment", True),
-        ("confirm this sign-in", True),
-        ("confirm your sign-in", True),
-        ("confirm your login", True),
-        ("confirm your account", True),
-        ("confirm login", True),
-        ("approve sign-in", True),
-        ("approve this sign-in", True),
-        ("approve the transfer", True),
-        ("authorize transfer", True),
-        ("authorize this transfer", True),
-        ("authorize this debit", True),
-        ("security screen", True),
-        ("account check", True),
-        ("controle de securite", True),
-        ("valider votre authentification", True),
-        ("verificar tu identidad", True),
-        ("confirmar el inicio de sesion", True),
-        ("inicio de sesion", True),
-        ("confirmar seu acesso", True),
-        ("anmeldung", True),
-        ("bestatigen", True),
-        ("girisi onaylamak", True),
-        ("hesabiniza giris", True),
-        ("본인 확인", False),
-        ("본인확인", False),
-        ("로그인", False),
-        ("เข้าสู่ระบบ", False),
-        ("ยืนยันตัวตน", False),
-        ("تسجيل الدخول", False),
-        ("التحقق", False),
-        ("身份验证", False),
-        ("身份核验", False),
-        ("核验", False),
-        ("确认本人", False),
-        ("验证身份", False),
-        ("验证支付", False),
-        ("账户恢复", False),
-        ("账号安全", False),
-        ("重置密码", False),
-        ("解除账号锁定", False),
-        ("受信任", False),
-        ("授权还款", False),
-        ("验证所有权", False),
-        ("验证您的所有权", False),
-        ("新设备验证", False),
+    add("authPurpose", [
+        "sign in", "sign-in", "log in", "log-in", "login", "signin", "authenticate",
+        "authentication", "verify", "verifies", "verification", "account recovery",
+        "prove ownership", "reset password", "reset your password", "confirm payment",
+        "confirm transfer", "confirm purchase", "confirm your payment", "confirm this sign-in",
+        "confirm your sign-in", "confirm your login", "confirm your account", "confirm login",
+        "approve sign-in", "approve this sign-in", "approve the transfer", "authorize transfer",
+        "authorize this transfer", "authorize this debit", "security screen", "account check",
+        "controle de securite", "valider votre authentification", "verificar tu identidad",
+        "confirmar el inicio de sesion", "inicio de sesion", "confirmar seu acesso", "anmeldung",
+        "bestatigen", "girisi onaylamak", "hesabiniza giris",
     ])
+    add("authPurpose", [
+        "본인 확인", "본인확인", "로그인", "เข้าสู่ระบบ", "ยืนยันตัวตน", "تسجيل الدخول", "التحقق",
+        "身份验证", "身份核验", "核验", "确认本人", "验证身份", "验证支付", "账户恢复", "账号安全",
+        "重置密码", "解除账号锁定", "受信任", "授权还款", "验证所有权", "验证您的所有权",
+        "新设备验证",
+    ], word_boundary=False)
 
-    _add_entries(lex, "inputAction", [
-        ("supply", True),
-        ("provide", True),
-        ("type", True),
-        ("typing", True),
-        ("enter", True),
-        ("input", True),
-        ("use", True),
-        ("submit", True),
-        ("tapez", True),
-        ("saisissez", True),
-        ("entrez", True),
-        ("escribe", True),
-        ("ingresa", True),
-        ("introduce", True),
-        ("digite", True),
-        ("geben sie", True),
-        ("eingeben", True),
-        ("inserisci", True),
-        ("girin", True),
-        ("wpisz", True),
-        ("введите", True),
-        ("masukkan", True),
-        ("nhap", True),
-        ("กรอก", False),
-        ("أدخل", False),
-        ("입력", False),
-        ("입력해", False),
-        ("入力", False),
-        ("填入", False),
-        ("填写", False),
-        ("键入", False),
-        ("输入", False),
-        ("填到", False),
-        ("请用", False),
-        ("使用", False),
+    add("inputAction", [
+        "supply", "provide", "type", "typing", "enter", "input", "use", "submit", "tapez",
+        "saisissez", "entrez", "escribe", "ingresa", "introduce", "digite", "geben sie", "eingeben",
+        "inserisci", "girin", "wpisz", "введите", "masukkan", "nhap",
     ])
+    add("inputAction", [
+        "กรอก", "أدخل", "입력", "입력해", "入力", "填入", "填写", "键入", "输入", "填到", "请用",
+        "使用",
+    ], word_boundary=False)
 
     # 6. Expand refBefore & refAfter
-    _add_entries(lex, "refBefore", [
-        ("card ending", True),
-        ("card ending in", True),
-        ("account ending", True),
-        ("ending in", True),
-        ("ending", True),
-        ("transaction", True),
-        ("transaction reference", True),
-        ("order", True),
-        ("orders", True),
-        ("order number", True),
-        ("order id", True),
-        ("reference", True),
-        ("ref", True),
-        ("request id", True),
-        ("session id", True),
-        ("session token", True),
-        ("refresh token", True),
-        ("access token", True),
-        ("device token", True),
-        ("csrf token", True),
-        ("ticket", True),
-        ("ticket number", True),
-        ("invoice", True),
-        ("balance", True),
-        ("amount", True),
-        ("total", True),
-        ("price", True),
-        ("call", True),
-        ("phone", True),
-        ("tel", True),
-        ("help desk", True),
-        ("helpline", True),
-        ("service hotline", True),
-        ("客服热线", False),
-        ("客服电话", False),
-        ("服务热线", False),
-        ("고객센터", False),
-        ("상담센터", False),
-        ("대표번호", False),
-        ("문의전화", False),
-        ("カスタマーサポート", False),
-        ("お問い合わせ先", False),
-        ("dial", True),
-        ("卡尾号", False),
-        ("卡片尾号", False),
-        ("银行卡尾码", False),
-        ("手机尾号", False),
-        ("设备尾号", False),
-        ("尾号", False),
-        ("会员尾号", False),
-        ("流水编号", False),
-        ("支付流水", False),
-        ("订单流水", False),
-        ("订单编号", False),
-        ("订单号", False),
-        ("交易编号", False),
-        ("参考编号", False),
-        ("付款记录", False),
-        ("申诉单", False),
-        ("金额", False),
-        ("应付", False),
-        ("余额", False),
-        ("到账", False),
-        ("实扣", False),
-        ("扣款", False),
-        ("致电", False),
-        ("拨打", False),
-        ("联系", False),
+    add("refBefore", [
+        "card ending", "card ending in", "account ending", "ending in", "ending", "transaction",
+        "transaction reference", "order", "orders", "order number", "order id", "reference", "ref",
+        "request id", "session id", "session token", "refresh token", "access token",
+        "device token", "csrf token", "ticket", "ticket number", "invoice", "balance", "amount",
+        "total", "price", "call", "phone", "tel", "help desk", "helpline", "service hotline",
     ])
+    add("refBefore", [
+        "客服热线", "客服电话", "服务热线", "고객센터", "상담센터", "대표번호", "문의전화",
+        "カスタマーサポート", "お問い合わせ先",
+    ], word_boundary=False)
+    add("refBefore", [
+        "dial",
+    ])
+    add("refBefore", [
+        "卡尾号", "卡片尾号", "银行卡尾码", "手机尾号", "设备尾号", "尾号", "会员尾号", "流水编号",
+        "支付流水", "订单流水", "订单编号", "订单号", "交易编号", "参考编号", "付款记录", "申诉单",
+        "金额", "应付", "余额", "到账", "实扣", "扣款", "致电", "拨打", "联系",
+    ], word_boundary=False)
 
-    _add_entries(lex, "refAfter", [
-        ("usd", True),
-        ("eur", True),
-        ("gbp", True),
-        ("cny", True),
-        ("rmb", True),
-        ("jpy", True),
-        ("inr", True),
-        ("元", False),
-        ("块", False),
-        ("美元", False),
-        ("日元", False),
-        ("円", False),
-        ("원", False),
-        ("年", False),
-        ("月", False),
-        ("日", False),
-        ("取件", False),
-        ("取餐", False),
-        ("提货", False),
-        ("领件", False),
-        ("领取包裹", False),
-        ("order number", True),
-        ("parcel", True),
+    add("refAfter", [
+        "usd", "eur", "gbp", "cny", "rmb", "jpy", "inr",
+    ])
+    add("refAfter", [
+        "元", "块", "美元", "日元", "円", "원", "年", "月", "日", "取件", "取餐", "提货", "领件",
+        "领取包裹",
+    ], word_boundary=False)
+    add("refAfter", [
+        "order number", "parcel",
     ])
 
     # 7. New categories: unitTime, copula, alternative, listIntro, changeContact, approval
-    _add_entries(lex, "unitTime", [
-        ("seconds", True),
-        ("second", True),
-        ("secs", True),
-        ("sec", True),
-        ("minutes", True),
-        ("minute", True),
-        ("mins", True),
-        ("min", True),
-        ("hours", True),
-        ("hour", True),
-        ("hrs", True),
-        ("hr", True),
-        ("秒", False),
-        ("秒钟", False),
-        ("分钟", False),
-        ("分内", False),
-        ("分", False),
-        ("小时", False),
-        ("分間", False),
-        ("秒間", False),
-        ("時間", False),
-        ("분", False),
-        ("분간", False),
-        ("초", False),
-        ("dakika", True),
-        ("saniye", True),
-        ("minuten", True),
-        ("sekunden", True),
-        ("minutos", True),
-        ("segundos", True),
-        ("minuti", True),
-        ("secondi", True),
-        ("минут", True),
-        ("минуты", True),
-        ("минуту", True),
-        ("секунд", True),
-        ("menit", True),
-        ("detik", True),
-        ("phut", True),
-        ("giay", True),
-        ("นาที", False),
-        ("วินาที", False),
-        ("دقائق", False),
-        ("دقيقة", False),
-        ("ثانية", False),
-        ("دقیقه", False),
-        ("דקות", False),
+    add("unitTime", [
+        "seconds", "second", "secs", "sec", "minutes", "minute", "mins", "min", "hours", "hour",
+        "hrs", "hr",
+    ])
+    add("unitTime", [
+        "秒", "秒钟", "分钟", "分内", "分", "小时", "分間", "秒間", "時間", "분", "분간", "초",
+    ], word_boundary=False)
+    add("unitTime", [
+        "dakika", "saniye", "minuten", "sekunden", "minutos", "segundos", "minuti", "secondi",
+        "минут", "минуты", "минуту", "секунд", "menit", "detik", "phut", "giay",
+    ])
+    add("unitTime", [
+        "นาที", "วินาที", "دقائق", "دقيقة", "ثانية", "دقیقه", "דקות",
+    ], word_boundary=False)
+
+    add("copula", [
+        "is", "was", "is your", "is the", "est", "ist", "lautet", "es", "e", "la", "adalah",
+        "ialah", "je", "este", "ar", "on", "ειναι",
+    ])
+    add("copula", [
+        "คือ", "هو", "است", "है", "הוא", "为", "是", "为您的", "是您的", "は", "는", "은",
+    ], word_boundary=False)
+
+    add("alternative", [
+        "or", "and", "ou", "o", "oder", "или",
+    ])
+    add("alternative", [
+        "أو", "یا", "หรือ", "或", "或者", "二选一", "和", "与", "及",
+    ], word_boundary=False)
+
+    add("listIntro", [
+        "backup codes", "recovery codes", "backup recovery codes", "2fa backup", "emergency codes",
+    ])
+    add("listIntro", [
+        "备用码", "恢复码", "备份码", "应急码",
+    ], word_boundary=False)
+    add("listIntro", [
+        "codes de secours", "notfallcodes", "codigos de respaldo", "резервные коды",
     ])
 
-    _add_entries(lex, "copula", [
-        ("is", True),
-        ("was", True),
-        ("is your", True),
-        ("is the", True),
-        ("est", True),
-        ("ist", True),
-        ("lautet", True),
-        ("es", True),
-        ("e", True),
-        ("la", True),
-        ("adalah", True),
-        ("ialah", True),
-        ("je", True),
-        ("este", True),
-        ("ar", True),
-        ("on", True),
-        ("ειναι", True),
-        ("คือ", False),
-        ("هو", False),
-        ("است", False),
-        ("है", False),
-        ("הוא", False),
-        ("为", False),
-        ("是", False),
-        ("为您的", False),
-        ("是您的", False),
-        ("は", False),
-        ("는", False),
-        ("은", False),
+    add("changeContact", [
+        "更换绑定", "更换手机号", "更换手机", "更换联系邮箱", "更换邮箱", "更换电邮", "改绑",
+        "变更手机", "变更邮箱", "修改绑定", "新号码",
+    ], word_boundary=False)
+    add("changeContact", [
+        "change email", "change phone", "update email", "update phone", "new phone number",
+        "new email", "verify your email", "verifies your email",
     ])
 
-    _add_entries(lex, "alternative", [
-        ("or", True),
-        ("and", True),
-        ("ou", True),
-        ("o", True),
-        ("oder", True),
-        ("или", True),
-        ("أو", False),
-        ("یا", False),
-        ("หรือ", False),
-        ("或", False),
-        ("或者", False),
-        ("二选一", False),
-        ("和", False),
-        ("与", False),
-        ("及", False),
+    add("approval", [
+        "to approve", "to authorize", "approve it", "approve this", "approve the request",
+        "authorize this", "confirm this request", "on this device", "on your device",
+        "on your phone",
+    ])
+    add("approval", [
+        "确认登录", "批准登录", "确认本次", "批准本次", "授权本次", "新设备输入",
+    ], word_boundary=False)
+    add("approval", [
+        "within",
     ])
 
-    _add_entries(lex, "listIntro", [
-        ("backup codes", True),
-        ("recovery codes", True),
-        ("backup recovery codes", True),
-        ("2fa backup", True),
-        ("emergency codes", True),
-        ("备用码", False),
-        ("恢复码", False),
-        ("备份码", False),
-        ("应急码", False),
-        ("codes de secours", True),
-        ("notfallcodes", True),
-        ("codigos de respaldo", True),
-        ("резервные коды", True),
-    ])
-
-    _add_entries(lex, "changeContact", [
-        ("更换绑定", False),
-        ("更换手机号", False),
-        ("更换手机", False),
-        ("更换联系邮箱", False),
-        ("更换邮箱", False),
-        ("更换电邮", False),
-        ("改绑", False),
-        ("变更手机", False),
-        ("变更邮箱", False),
-        ("修改绑定", False),
-        ("新号码", False),
-        ("change email", True),
-        ("change phone", True),
-        ("update email", True),
-        ("update phone", True),
-        ("new phone number", True),
-        ("new email", True),
-        ("verify your email", True),
-        ("verifies your email", True),
-    ])
-
-    _add_entries(lex, "approval", [
-        ("to approve", True),
-        ("to authorize", True),
-        ("approve it", True),
-        ("approve this", True),
-        ("approve the request", True),
-        ("authorize this", True),
-        ("confirm this request", True),
-        ("on this device", True),
-        ("on your device", True),
-        ("on your phone", True),
-        ("确认登录", False),
-        ("批准登录", False),
-        ("确认本次", False),
-        ("批准本次", False),
-        ("授权本次", False),
-        ("新设备输入", False),
-        ("within", True),
-    ])
-
-    # Remove bare generic "confirm" from authPurpose if present? Check first:
-    # Actually keep "confirm" OUT of standalone authPurpose (use specific phrases above)
-    # so "Text 16410 to confirm your dentist appointment" never scores high on authPurpose!
+    # Generic confirmation language is common in non-OTP appointment reminders.
     lex["authPurpose"] = [
         e for e in lex["authPurpose"]
         if str(e["pattern"]).lower() not in ("confirm", "confirmation")
@@ -893,199 +294,36 @@ def build_lexicon() -> Dict[str, List[Dict[str, object]]]:
 def build_templates() -> Tuple[dict, dict]:
     src = json.loads((CODEDROP / "Training" / "templates.json").read_text(encoding="utf-8"))
     # Fix known label contradiction in CodeDrop templates.json ("本次操作请用 {code}。" -> expected nil in CodeFixtures)
-    fixed_test = []
-    for tmpl in src["test"]["test-security-actions"]:
-        if tmpl == "本次操作请用 {code}。":
-            continue
-        fixed_test.append(tmpl)
-    src["test"]["test-security-actions"] = fixed_test
+    src["test"]["test-security-actions"] = [
+        text for text in src["test"]["test-security-actions"] if text != "本次操作请用 {code}。"
+    ]
     # Move it to negative unmarked test
     src["challenge"]["challenge-unmarked"].append("本次操作请用 {id}。")
 
-    # Add clean synthetic multilingual, alphanumeric, cross-ref, HTML, and hard-negative templates
-    # Zero overlap with benchmark/corpus/*.jsonl!
-    multilingual = {
-        "ml_train_explicit": [
-            # Spanish
-            "Tu código de verificación de SolPay es {code}. Caduca en 5 minutos.",
-            "Usa {code} para verificar tu cuenta en NubeApp. No lo compartas.",
-            "Para confirmar el inicio de sesión en LunaBank, escribe {code}.",
-            "{code} es tu clave temporal de acceso. Válido por 10 minutos.",
-            # Portuguese
-            "Seu código de verificação do BancoLuz é {code}. Expira em 5 minutos.",
-            "Digite {code} no app para confirmar o acesso à sua conta.",
-            "Para validar seu login em NuvemPay, informe {code}. Não compartilhe.",
-            # French
-            "Votre code de sécurité pour VoileCloud est {code}. Valable 5 minutes.",
-            "Pour valider votre connexion, saisissez {code}. Ne partagez jamais.",
-            "Contrôle de sécurité : tapez {code} dans les 3 minutes.",
-            # German
-            "Dein Bestätigungscode für BergPay lautet {code}. 5 Minuten gültig.",
-            "Geben Sie {code} ein, um die Anmeldung in Ihrem Konto zu bestätigen.",
-            "Ihr einmaliges Passwort zum Einloggen ist {code}. Nicht weitergeben.",
-            # Italian
-            "Il tuo codice di verifica per StellaApp è {code}. Valido per 5 minuti.",
-            "Inserisci {code} per confermare l'accesso al tuo account.",
-            # Dutch
-            "Je verificatiecode voor WindPay is {code}. 5 minuten geldig.",
-            "Voer {code} in om in te loggen op je account.",
-            # Turkish
-            "GÜNEŞBANK GİRİŞ KODUNUZ: {code}. 5 dakika geçerlidir.",
-            "Hesabınıza girişi onaylamak için {code} girin. Kimseyle paylaşmayın.",
-            "Doğrulama kodunuz {code}, lütfen 3 dakika içinde giriniz.",
-            # Polish
-            "Twój kod weryfikacyjny do ChmuraBank to {code}. Ważny 5 minut.",
-            "Wpisz {code}, aby potwierdzić logowanie do konta.",
-            # Russian & Ukrainian
-            "Код Подтверждения входа в ОблакоБанк: {code}. Никому не сообщайте.",
-            "Введите {code} для подтверждения входа. Действителен 5 минут.",
-            "Ваш код підтвердження для СвітлоПей: {code}.",
-            # Greek
-            "Ο ΚΩΔΙΚΟΣ ΕΠΑΛΗΘΕΥΣΗΣ ΕΙΝΑΙ {code}. Ισχύει για 5 λεπτά.",
-            # Czech / Romanian / Swedish / Finnish
-            "Váš ověřovací kód pro ModráBank je {code}.",
-            "Codul de verificare pentru NorCloud este {code}.",
-            "Din verifieringskod för FjordPay är {code}.",
-            "Vahvistuskoodisi palveluun KiviApp on {code}.",
-            # Indonesian / Malay / Vietnamese
-            "Kode verifikasi AwanPay Anda adalah {code}. Berlaku 5 menit.",
-            "Kod pengesahan BintangBank anda ialah {code}.",
-            "Mã xác minh đăng nhập SaoPay của bạn là {code}. Có hiệu lực 5 phút.",
-            # Japanese & Korean
-            "青空銀行の本人確認用コードは {code} です。5分間有効です。",
-            "ログイン確認のため {code} を入力してください。他人に教えないでください。",
-            "[Web발신] 하늘은행 본인 확인을 위해 {code} 를 입력해 주세요. 5분간 유효합니다.",
-            "로그인 인증번호는 {code} 입니다. 타인에게 알리지 마세요.",
-            # Thai
-            "รหัส OTP สำหรับเข้าสู่ระบบบัญชีแสงดาวคือ {code} ใช้งานได้ภายใน 5 นาที",
-            "กรอก {code} เพื่อยืนยันตัวตนเข้าสู่ระบบ ห้ามบอกผู้อื่น",
-            # Arabic / Persian / Urdu / Hebrew
-            "رمز التحقق لتسجيل الدخول هو {code}. صالح لمدة 5 دقائق.",
-            "أدخل {code} للتحقق من تسجيل الدخول إلى حسابك.",
-            "کد تأیید ورود شما {code} است. آن را با دیگران به اشتراک نگذارید.",
-            "آپ کا لاگ ان تصدیقی کوڈ {code} ہے۔",
-            "קוד האימות שלך להתחברות הוא {code}. תקף ל-5 דקות.",
-            # Hindi / Bengali / Tamil
-            "लॉगिन के लिए आपका सत्यापन कोड {code} है। किसी से साझा न करें।",
-            "আপনার লগইন যাচাইকরণ কোড {code}।",
-            "உங்கள் உள்நுழைவு சரிபார்ப்புக் குறியீடு {code}.",
-        ],
-        "ml_train_implicit_and_crossref": [
-            "AcmeVault sign-in check. To continue on your new browser, supply {code} within 5 minutes. Keep confidential.",
-            "CloudKey account check: {code} expires in 3 minutes. Do not share with anyone.",
-            "SkyBank: Use {code} on the security screen. Valid for 5 minutes. Keep private.",
-            "SkyChat code: {code}. Do not give this code to anyone.",
-            "OakVault code: {code4}. Never share this with callers.",
-            "Your code is {code} 5 minutes left.",
-            "Geben Sie {code} ein, um Ihre Anmeldung bei BergCloud zu bestätigen.",
-            "Введите {code} на странице, чтобы подтвердить вход в аккаунт ОблакоБанк.",
-            "Pour valider votre connexion, tapez {code} sur l'écran suivant.",
-            "Verification code for card ending {amount}: {code}.",
-            "Verification code for your card ending in {amount} is {code}.",
-            "Security code for order {id}: {code}. Do not forward.",
-            "Transfer {id} for $1,420.00. To authorize this transfer on your device, enter {code} within 5 minutes.",
-            "95588\n\n【示范银行】您的登录验证码为 {code}，5分钟内有效，请勿泄露。",
-            "【示范科技】本次安全盾码为 {code}，5分钟内有效，请勿泄露。",
-            "您正在更换绑定手机号，请在页面填写 {code}。",
-            "New login request. Enter {code} on this device within 5 minutes.",
-            "Sign-in attempt pending. Enter {code} to approve it.",
-            "Your verification code for user@example.test is {code}.",
-            "G-{code} is your verification code.",
-            "OTP: {code}\n@auth.demo.example #{code}",
-        ],
-        "ml_train_alphanumeric": [
-            "Your verification code is {alpha6}. Expires in 10 minutes.",
-            "One-time code for your account: {alpha6} (expires in 5 minutes).",
-            "【示例平台】您的登录验证码为 {alpha6}，5分钟内有效，请勿泄露。",
-            "Use security code {alpha_hyphen} to sign in to your account.",
-            "One-time passcode: {alpha8}. Do not share this code.",
-            "Código de verificación: {alpha6}. Válido por 5 minutos.",
-            "Ваш код подтверждения входа: {alpha6}.",
-            "인증번호는 {alpha6} 입니다. 5분간 유효합니다.",
-            "認証コード：{alpha_hyphen}（10分間有効）",
-        ],
-        "ml_train_hard_negatives": [
-            # Door / physical / wifi / appointment
-            "Apartment lobby door code is {id} for package drop-off today.",
-            "Guest Wi-Fi code is {id} on floor 3.",
-            "Garage gate code: {id}. Closes automatically at 10pm.",
-            "Text {id} to confirm your dental appointment on Monday.",
-            "Reply {id} to confirm your clinic booking tomorrow.",
-            "Send this OTP to {id} from your registered mobile number.",
-            "Never forward your verification code to {id} or any third party.",
-            "Please text your code to {id} to opt out.",
-            # Backup code lists
-            "Your 2FA backup recovery codes: {first}, {second}, {third}. Save them offline.",
-            "Backup codes for your account: {first}, {second}, {third}, {id}.",
-            "您的账号备用恢复码为：{first}、{second}、{third}，请妥善保存。",
-            # Cross-ref false positives (list continuation & trailing year)
-            "Verification code reminder for orders {id}, {id2}.",
-            "Security notice for order {id} and {id2} in {year}.",
-            "Verification code notice for order {id} {year}.",
-            # Conflicts & WebOTP conflicts
-            "Your verification code is {first}.\n@auth.demo.example #{second}",
-            "@a.demo.example #{first}\n@b.demo.example #{second}",
-            "OTP: {alpha6} or {alpha8}.",
-            # Alphanumeric adversarial negatives
-            "Flight {flight} departs from gate B12. Check-in order {ord_alpha}.",
-            "Use promo code {promo_alpha} for 20% off your cart today.",
-            "Your package postcode is {postcode} and tracking ID {ord_alpha}.",
-            "Device firmware {ver_alpha} installed successfully on model {model_alpha}.",
-            "Support ticket {ord_alpha} has been resolved. Call {phone} for help.",
-            "登录密码：{{PASSWORD_a7k9m2}}，请妥善保管。",
-            "Your login was successful. Device code: {id}.",
-            "Your login was successful. Please enter {id} in the form.",
-            "Your login succeeded from device {model_alpha}. Ref: {ord_alpha}.",
-            "Login completed. Refer to record {id} for details.",
-            "Wire transfer completed. Routing {id}, amount EUR {decimal}.",
-            "Payment #{id} of {decimal} USD was posted to your account.",
-            "Statement {id} is ready to view online.",
-            "BergBank: Rechnung Nr. {id} über {amount} EUR wurde beglichen.",
-            "Anmeldung erfolgreich abgeschlossen. Referenznummer {id}.",
-            "Вход выполнен успешно. Номер операции {id}.",
-            "【示范银行】お振込が完了しました。受付番号 {id}。",
-            "Security reminder: we will never ask for your verification code. Report fraud at {id}.",
-            "Alerte sécurité : ne partagez jamais votre code. Signalez tout abus au {id}.",
-            "登录时请输入会员编号 {id}。",
-            "请凭提货码 {parcel} 到店领取，10分钟内有效，请勿泄露。",
-            "Your verification code: {amount} USD.",
-            "验证码有效期至 {year}-12-12。",
-            "https://demo.example/verify?code={id}",
-            "Your OTP expires in 1200 seconds.",
-            "Please enter {id} into the survey form.",
-            "Step 2: write {id} on the paper slip.",
-            "本次操作请用 {id}。",
-        ],
-        "ml_train_html": [
-            "<html><body><p>Hello,</p><p>Your verification code is:</p><div style='font-size:28px;font-weight:bold;text-align:center'>{code}</div><p>Valid for 10 minutes. Ref #{id}</p><a href='https://demo.example/track/{id2}'>Unsubscribe</a></body></html>",
-            "<html><head><style>.btn{color:#1A2B3C;background:#F4F5F6;}</style></head><body><h2>Sign-in verification</h2><table><tr><td align='center'><b>{alpha6}</b></td></tr></table><p>Expires in 5 minutes. Do not share.</p></body></html>",
-            "<html><body><p>【示范云】您正在登录账号，本次验证码：</p><p style='text-align:center'><strong>{code}</strong></p><p>5分钟内有效，请勿泄露。订单参考 {id}</p></body></html>",
-            "<html><head><style>body{color:#334455;}</style></head><body><p>Order #{id} shipped! Track parcel {parcel} via <a href='https://demo.example/pkg/{id2}'>link</a>. Promo code SAVE20 for 20% off.</p></body></html>",
-            "<html><body><p>Invoice #{id} paid: $1,250.00 on 2026-05-12. Need help? Support ticket {ord_alpha}, call {phone}.</p></body></html>",
-        ],
-    }
-
+    # Keep one copy of the curated multilingual examples used by the trainer.
+    multilingual = json.loads(MULTILINGUAL_TEMPLATES.read_text(encoding="utf-8"))
     return src, multilingual
 
 
 def main() -> None:
-    OUT_LEXICON.parent.mkdir(parents=True, exist_ok=True)
     lex = build_lexicon()
-    OUT_LEXICON.write_text(json.dumps(lex, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-
     templates, multilingual = build_templates()
-    OUT_TEMPLATES.write_text(json.dumps(templates, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    OUT_MULTILINGUAL.write_text(json.dumps(multilingual, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     # Audit: check zero non-RFC2606 real domains inside templates
     all_text = json.dumps(templates, ensure_ascii=False) + "\n" + json.dumps(multilingual, ensure_ascii=False)
     domains = set(re.findall(r"(?:@|https?://)([a-z0-9.-]+\.[a-z]{2,})", all_text, re.I))
     bad_domains = [d for d in domains if not d.endswith((".example", ".invalid", ".test", ".localhost"))]
-    assert not bad_domains, f"Non-RFC2606 domains found: {bad_domains}"
+    if bad_domains:
+        raise ValueError(f"Non-RFC2606 domains found: {bad_domains}")
+
+    for path, data in ((OUT_LEXICON, lex), (OUT_TEMPLATES, templates)):
+        content = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+        if not path.exists() or path.read_text(encoding="utf-8") != content:
+            path.write_text(content, encoding="utf-8")
 
     total_lex = sum(len(v) for v in lex.values())
-    print(f"Wrote {OUT_LEXICON}: {len(lex)} categories, {total_lex} entries")
-    print(f"Wrote {OUT_TEMPLATES} and {OUT_MULTILINGUAL} (domain audit passed: {sorted(domains)})")
+    print(f"Verified {OUT_LEXICON}: {len(lex)} categories, {total_lex} entries")
+    print(f"Verified {OUT_TEMPLATES} and {MULTILINGUAL_TEMPLATES} (domain audit passed: {sorted(domains)})")
 
 
 if __name__ == "__main__":

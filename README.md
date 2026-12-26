@@ -20,7 +20,7 @@
 
 ## About
 
-OtpXtract extracts one-time verification codes from plain text and raw HTML emails entirely on CPU using a single-pass deterministic pipeline: table-driven Unicode canonicalization, a UTF-8 Aho-Corasick lexicon automaton, 48 integer features, and a quantized monotonic GBDT model packed into a 22.0 KB binary ([model/model.otpx](model/model.otpx), 12.6 KB gzipped).
+OtpXtract extracts one-time verification codes from plain text and raw HTML emails entirely on CPU using a single-pass deterministic pipeline: table-driven Unicode canonicalization, a UTF-8 Aho-Corasick lexicon automaton, 48 integer features, and a quantized monotonic GBDT model packed into a 21.7 KB binary ([model/model.otpx](model/model.otpx), 12.6 KB gzipped).
 
 It has no runtime dependencies, uses no regular expressions or platform Unicode APIs on the decision path, and produces bit-exact identical outputs across Python, TypeScript, Swift, and Kotlin. Its scope is strictly SMS, push notification, and email OTP parsing; it does not read or bypass visual CAPTCHAs.
 
@@ -78,7 +78,7 @@ res = extract("【Stripe】验证码 739104，5分钟内有效")
 analysis = analyze("Use 123456 or 654321 for your login")
 ```
 
-**TypeScript / JS** (`runtimes/typescript`, ESM / CJS / browser; `otpxtract/code` 25.1 KB gz, full `otpxtract` 35.0 KB gz with embedded 30-language model):
+**TypeScript / JS** (`runtimes/typescript`, ESM / CJS / browser; `otpxtract/code` 25.8 KB gz, full `otpxtract` 35.9 KB gz with embedded 30-language model):
 
 ```ts
 import { extractCode } from "otpxtract/code"; // lightweight code-only entry
@@ -105,11 +105,11 @@ Evaluated head-to-head on 6,083 zero-leakage holdout messages across 6 suites (f
 
 | Solution | Core 257 | 5,159 Neg FA | Alphanum (180) | HTML (120) | Messy (200) | Provider | Core p50 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **OtpXtract v1.0** | 0 / 97.9% | 0 | 0 / 100.0% | 0 / 100.0% | 0 / 100.0% | 95.5% | 5.0 µs (TS) · 5.1 µs (Swift) |
-| `parse-otp-message` (npm) | 138 / 74.3% | 4,673 | 79 / 61.0% | 62 / 68.6% | 97 / 33.6% | 6.9% | 13.8 µs (JS) |
-| Keyword Regex | 41 / 28.5% | 1,164 | 1 / 0.0% | 17 / 41.4% | 40 / 40.0% | — | 4.1 µs (Py) |
+| **OtpXtract v1.0** | 0 / 100.0% | 0 | 0 / 100.0% | 0 / 100.0% | 0 / 100.0% | 100.0% | 4.25 µs (TS) · 5.00 µs (Swift) |
+| `parse-otp-message` (npm) | 138 / 74.3% | 4,673 | 79 / 61.0% | 62 / 68.6% | 97 / 33.6% | 6.9% | 15.08 µs (JS) |
+| Keyword Regex | 41 / 28.5% | 1,164 | 1 / 0.0% | 17 / 41.4% | 40 / 40.0% | — | 4.29 µs (Py) |
 
-Apple Silicon `extractCode` p50 / p99 on Core 257: TypeScript (Bun) 5.0 / 16.5 µs, Swift (Zero-Foundation) 5.1 / 12.2 µs, Kotlin (JVM) 11.6 / 32.7 µs (3.5 µs on negatives), Python 193 µs. Model size: 22.0 KB raw / 12.6 KB gzipped.
+On an Apple M2 Pro, Core 257 `extractCode` p50 / p99 latency was 4.25 / 14.88 µs in TypeScript (Bun), 5.00 / 21.00 µs in Swift, 5.50 / 22.00 µs in Kotlin (JVM) and 138.87 / 501.29 µs in Python.
 
 ## Privacy
 

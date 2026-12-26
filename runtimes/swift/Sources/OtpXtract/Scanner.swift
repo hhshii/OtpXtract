@@ -41,9 +41,7 @@ func scanLexicon(_ doc: CanonDoc, automaton: ACAutomaton) -> [LexiconHit] {
     hits.reserveCapacity(24)
     let rootNext = automaton.rootNext
     let outStart = automaton.outStart
-    let outCatMask = automaton.outCatMask
-    let outCpLen = automaton.outCpLen
-    let outFlags = automaton.outFlags
+    let outputs = automaton.outputs
 
     var state = 0
     for i in 0..<n {
@@ -72,10 +70,10 @@ func scanLexicon(_ doc: CanonDoc, automaton: ACAutomaton) -> [LexiconHit] {
         if os < oe {
             let endCp = i + 1
             for o in os..<oe {
-                let plen = Int(outCpLen[o])
+                let plen = Int(outputs[o].length)
                 let startCp = endCp - plen
                 if startCp < 0 { continue }
-                if (outFlags[o] & 1) != 0 {
+                if (outputs[o].flags & 1) != 0 {
                     if startCp > 0 {
                         let pcc = classes[startCp - 1]
                         if isWordChar(pcc) || (classes[startCp] == ModelConstants.ccDigit && pcc == ModelConstants.ccDigit) {
@@ -89,14 +87,10 @@ func scanLexicon(_ doc: CanonDoc, automaton: ACAutomaton) -> [LexiconHit] {
                         }
                     }
                 }
-                var mask = outCatMask[o]
-                var catId = 0
+                var mask = outputs[o].mask
                 while mask != 0 {
-                    if (mask & 1) != 0 {
-                        hits.append(LexiconHit(catId: catId, startCp: startCp, endCp: endCp))
-                    }
-                    mask >>= 1
-                    catId += 1
+                    hits.append(LexiconHit(catId: mask.trailingZeroBitCount, startCp: startCp, endCp: endCp))
+                    mask &= mask - 1
                 }
             }
         }
@@ -129,60 +123,30 @@ private func isValidHost(_ cps: [UInt32], _ s: Int, _ e: Int) -> Bool {
     return hasDot && labelLen >= 2 && cps[e - 1] != 45
 }
 
-func scanWebOtp(_ doc: CanonDoc) -> [WebOtpMatch] {
+// Reuse numeric candidates so grouped digits and script checks match the body scanner.
+func scanWebOtp(_ doc: CanonDoc, _ candidates: [Candidate]) -> [WebOtpMatch] {
     let cps = doc.cps
-    let n = cps.count
     var matches: [WebOtpMatch] = []
-    var pos = 0
-    while pos < n {
-        var lineEnd = pos
-        while lineEnd < n && cps[lineEnd] != 0x0A { lineEnd += 1 }
-        if pos < lineEnd && cps[pos] == 64 {
-            let dStart = pos + 1
-            var dEnd = dStart
-            while dEnd < lineEnd && isHostChar(cps[dEnd]) { dEnd += 1 }
-            if isValidHost(cps, dStart, dEnd) && dEnd < lineEnd && cps[dEnd] == 32 {
-                var q = dEnd
-                while q < lineEnd && cps[q] == 32 { q += 1 }
-                if q < lineEnd && cps[q] == 35 {
-                    let cStart = q + 1
-                    var cEnd = cStart
-                    var dBytes: [UInt8] = []
-                    while cEnd < lineEnd && ((cps[cEnd] >= 48 && cps[cEnd] <= 57) || cps[cEnd] == 32 || cps[cEnd] == 45) {
-                        if cps[cEnd] == 32 || cps[cEnd] == 45 {
-                            if cEnd + 1 < lineEnd && cps[cEnd + 1] >= 48 && cps[cEnd + 1] <= 57 {
-                                cEnd += 1; continue
-                            }
-                            break
-                        }
-                        dBytes.append(UInt8(cps[cEnd]))
-                        cEnd += 1
-                    }
-                    var r = cEnd
-                    while r < lineEnd && cps[r] == 32 { r += 1 }
-                    var okTail = r == lineEnd
-                    if !okTail && cps[r] == 64 {
-                        r += 1
-                        while r < lineEnd && isHostChar(cps[r]) { r += 1 }
-                        while r < lineEnd && cps[r] == 32 { r += 1 }
-                        okTail = r == lineEnd
-                    }
-                    if okTail && dBytes.count >= 4 && dBytes.count <= 8 {
-                        var domBytes: [UInt8] = []
-                        for k in dStart..<dEnd { domBytes.append(UInt8(cps[k])) }
-                        matches.append(WebOtpMatch(
-                            code: String(decoding: dBytes, as: UTF8.self),
-                            domain: String(decoding: domBytes, as: UTF8.self),
-                            startCp: cStart, endCp: cEnd
-                        ))
-                    }
-                }
-            }
+    for c in candidates where !c.isAlphanumeric {
+        let start = c.startCp, end = c.endCp
+        guard start >= 2, cps[start - 1] == 35, cps[start - 2] == 32 else { continue }
+        let hostEnd = start - 2
+        var host = hostEnd
+        while host > 0 && isHostChar(cps[host - 1]) { host -= 1 }
+        guard host > 0, cps[host - 1] == 64, host == 1 || cps[host - 2] == 10,
+              isValidHost(cps, host, hostEnd), !doc.inLink(start, end) else { continue }
+        if end < cps.count && cps[end] != 10 {
+            guard end + 1 < cps.count, cps[end] == 32, cps[end + 1] == 64 else { continue }
+            var tail = end + 2
+            while tail < cps.count && cps[tail] != 10 { tail += 1 }
+            guard isValidHost(cps, end + 2, tail) else { continue }
         }
-        pos = lineEnd + 1
+        let domain = String(decoding: cps[host..<hostEnd].map { UInt8($0) }, as: UTF8.self)
+        matches.append(WebOtpMatch(code: c.code, domain: domain, startCp: start, endCp: end))
     }
     return matches
 }
+
 
 @inline(__always) private func isDecimalJoiner(_ cp: UInt32) -> Bool {
     cp == 46 || cp == 44 || cp == 0x060C || cp == 0x066B || cp == 0x066C || cp == 47 || cp == 45
@@ -207,16 +171,16 @@ private let alphaPrefixDeny: Set<String> = [
     "ca", "mu", "cz", "aa", "dl", "ba", "lh", "af", "nh", "sq", "ua",
 ]
 
-private func hasTrailingUnitTime(_ endCp: Int, _ doc: CanonDoc, _ unitStarts: [Int]) -> Bool {
+private func hasTrailingUnitTime(_ endCp: Int, _ doc: CanonDoc, _ hits: [LexiconHit]) -> Bool {
     let cps = doc.cps
     let n = cps.count
     if endCp >= n || cps[endCp] != 32 { return false }
     var p = endCp + 1
     var dCnt = 0
-    while p < n && doc.classes[p] == ModelConstants.ccDigit { dCnt += 1; p += 1 }
+    while p < n && dCnt < 4 && doc.classes[p] == ModelConstants.ccDigit { dCnt += 1; p += 1 }
     if dCnt < 1 || dCnt > 3 { return false }
     while p < n && cps[p] == 32 { p += 1 }
-    return unitStarts.contains(p)
+    return hits.contains { $0.catId == ModelConstants.catUnitTime && $0.startCp == p }
 }
 
 private func checkBrandPrefix(_ startCp: Int, _ doc: CanonDoc) -> String? {
@@ -311,7 +275,9 @@ private func scoreAlphanumericShape(_ doc: CanonDoc, _ startCp: Int, _ endCp: In
         } else {
             nLetters += 1
             lastLetterIdx = nDigits + nLetters - 1
-            if doc.rawUpper[k] { hasUpper = true } else { hasLower = true }
+            let raw = doc.sourceScalars[doc.srcStart[k]].value
+            if (65...90).contains(raw) || (0xFF21...0xFF3A).contains(raw) { hasUpper = true }
+            else { hasLower = true }
         }
         if prevIsD >= 0 && prevIsD != isD { transitions += 1 }
         prevIsD = isD
@@ -337,22 +303,17 @@ private func scoreAlphanumericShape(_ doc: CanonDoc, _ startCp: Int, _ endCp: In
     return (UInt8(min(255, score)), false)
 }
 
-func scanCandidates(_ doc: CanonDoc, lexHits: [LexiconHit], allowAlphanumeric: Bool = true) -> [Candidate] {
+func scanCandidates(_ doc: CanonDoc, lexHits: [LexiconHit], allowAlphanumeric: Bool, limit: Int) -> [Candidate] {
     let cps = doc.cps
     let classes = doc.classes
     let scripts = doc.digitScripts
     let n = cps.count
     if n == 0 { return [] }
 
-    var unitStarts: [Int] = []
-    for h in lexHits where h.catId == ModelConstants.catUnitTime { unitStarts.append(h.startCp) }
-
     var candidates: [Candidate] = []
-    var claimedUntil = 0
     var i = 0
 
-    while i < n {
-        if i < claimedUntil { i += 1; continue }
+    while i < n && candidates.count <= limit {
         let cc = classes[i]
 
         if cc == ModelConstants.ccDigit {
@@ -381,58 +342,40 @@ func scanCandidates(_ doc: CanonDoc, lexHits: [LexiconHit], allowAlphanumeric: B
             let r1Len = r1End - i
             if mixedScript { i = r1End; continue }
 
-            if r1End < n && classes[r1End] == ModelConstants.ccAsciiLetter {
+            // A numeric first group can belong to a mixed token such as 1234-1A2B.
+            var suffix = r1End
+            if (3...4).contains(r1Len) && suffix < n && cps[suffix] == 45 {
+                suffix += 1
+                while suffix < n && suffix < r1End + 4 && classes[suffix] == ModelConstants.ccDigit { suffix += 1 }
+            }
+            if suffix < n && classes[suffix] == ModelConstants.ccAsciiLetter {
                 if !(allowAlphanumeric && script0 == 1) {
                     while r1End < n && (classes[r1End] == ModelConstants.ccDigit || classes[r1End] == ModelConstants.ccAsciiLetter) { r1End += 1 }
                     i = r1End
                     continue
                 }
             } else {
-                func digitRunLen(_ pos: Int) -> Int {
-                    var p = pos
-                    while p < n && classes[p] == ModelConstants.ccDigit && scripts[p] == script0 { p += 1 }
-                    if p < n && (classes[p] == ModelConstants.ccDigit || classes[p] == ModelConstants.ccAsciiLetter) { return -1 }
-                    return p - pos
+                func sameSizeGroup(at start: Int) -> Bool {
+                    let end = start + r1Len
+                    guard end <= n else { return false }
+                    for k in start..<end where scripts[k] != script0 { return false }
+                    return end == n || (classes[end] != ModelConstants.ccDigit && classes[end] != ModelConstants.ccAsciiLetter)
                 }
 
-                var candEnd = -1
-                var isGrouped = false
-
-                if r1Len == 4 && r1End + 1 < n && (cps[r1End] == 32 || cps[r1End] == 45) {
-                    let sep = cps[r1End]
-                    if digitRunLen(r1End + 1) == 4 {
-                        let e2 = r1End + 5
-                        if !(e2 + 1 < n && cps[e2] == sep && classes[e2 + 1] == ModelConstants.ccDigit) {
-                            candEnd = e2; isGrouped = true
-                        }
-                    }
-                }
-                if candEnd < 0 && r1Len == 3 && r1End + 1 < n && (cps[r1End] == 32 || cps[r1End] == 45) {
-                    let sep = cps[r1End]
-                    if digitRunLen(r1End + 1) == 3 {
-                        let e2 = r1End + 4
-                        if !(e2 + 1 < n && cps[e2] == sep && classes[e2 + 1] == ModelConstants.ccDigit) {
-                            candEnd = e2; isGrouped = true
-                        }
-                    }
-                }
-                if candEnd < 0 && r1Len == 2 && r1End + 1 < n && cps[r1End] == 32 {
+                var candEnd = (4...8).contains(r1Len) ? r1End : -1
+                if (r1Len == 3 || r1Len == 4) && r1End < n && (cps[r1End] == 32 || cps[r1End] == 45) {
+                    if sameSizeGroup(at: r1End + 1) { candEnd = r1End + 1 + r1Len }
+                } else if r1Len == 1 || r1Len == 2 {
+                    let minimum = r1Len == 1 ? 4 : 3
                     var p = r1End, groups = 1
-                    while groups < 4 && p + 1 < n && cps[p] == 32 {
-                        if digitRunLen(p + 1) == 2 { p += 3; groups += 1 } else { break }
+                    while groups < 8 / r1Len && p < n && cps[p] == 32 && sameSizeGroup(at: p + 1) {
+                        if groups >= minimum && hasTrailingUnitTime(p, doc, lexHits) { break }
+                        p += 1 + r1Len
+                        groups += 1
                     }
-                    if groups == 3 || groups == 4 { candEnd = p; isGrouped = true }
+                    if groups >= minimum { candEnd = p }
                 }
-                if candEnd < 0 && r1Len == 1 && r1End + 1 < n && cps[r1End] == 32 {
-                    var p = r1End, groups = 1
-                    while groups < 8 && p + 1 < n && cps[p] == 32 {
-                        if digitRunLen(p + 1) == 1 { p += 2; groups += 1 } else { break }
-                    }
-                    if groups >= 4 && groups <= 8 { candEnd = p; isGrouped = true }
-                }
-                if candEnd < 0 && r1Len >= 4 && r1Len <= 8 {
-                    candEnd = r1End; isGrouped = false
-                }
+                let isGrouped = candEnd > r1End
 
                 if candEnd > i {
                     var rightBad = false
@@ -443,13 +386,13 @@ func scanCandidates(_ doc: CanonDoc, lexHits: [LexiconHit], allowAlphanumeric: B
                         } else if candEnd + 1 < n && isDecimalJoiner(cps[candEnd]) && classes[candEnd + 1] == ModelConstants.ccDigit {
                             rightBad = true
                         } else if candEnd + 1 < n && cps[candEnd] == 32 && classes[candEnd + 1] == ModelConstants.ccDigit {
-                            if !hasTrailingUnitTime(candEnd, doc, unitStarts) { rightBad = true }
+                            if !hasTrailingUnitTime(candEnd, doc, lexHits) { rightBad = true }
                         }
                     }
                     if !rightBad {
                         var codeBytes: [UInt8] = []
                         for k in i..<candEnd where classes[k] == ModelConstants.ccDigit { codeBytes.append(UInt8(cps[k])) }
-                        let sSrc = doc.srcStart[i], eSrc = doc.srcEnd[candEnd - 1]
+                        let sSrc = doc.srcStart[i], eSrc = doc.sourceEnd(candEnd)
                         candidates.append(Candidate(
                             code: String(decoding: codeBytes, as: UTF8.self),
                             rawCode: doc.sliceSource(sSrc, eSrc),
@@ -457,7 +400,6 @@ func scanCandidates(_ doc: CanonDoc, lexHits: [LexiconHit], allowAlphanumeric: B
                             isGrouped: isGrouped, isAlphanumeric: false, brandPrefix: brandPrefix,
                             alphaRandomness: 0, isAlphaNoise: false
                         ))
-                        claimedUntil = candEnd
                         i = candEnd
                         continue
                     }
@@ -499,7 +441,7 @@ func scanCandidates(_ doc: CanonDoc, lexHits: [LexiconHit], allowAlphanumeric: B
                     rightOk = false
                 }
             }
-            if rightOk {
+            if rightOk && (5...8).contains(candEnd - i - (isGrouped ? 1 : 0)) {
                 var lowBytes: [UInt8] = []
                 var upBytes: [UInt8] = []
                 var hasL = false, hasD = false
@@ -510,10 +452,10 @@ func scanCandidates(_ doc: CanonDoc, lexHits: [LexiconHit], allowAlphanumeric: B
                     if b >= 97 && b <= 122 { hasL = true; lowBytes.append(b); upBytes.append(b - 32) }
                     else if b >= 48 && b <= 57 { hasD = true; lowBytes.append(b); upBytes.append(b) }
                 }
-                if lowBytes.count >= 5 && lowBytes.count <= 8 && hasL && hasD {
+                if hasL && hasD {
                     let compactL = String(decoding: lowBytes, as: UTF8.self)
                     let (randScore, isNoise) = scoreAlphanumericShape(doc, i, candEnd, compactL)
-                    let sSrc = doc.srcStart[i], eSrc = doc.srcEnd[candEnd - 1]
+                    let sSrc = doc.srcStart[i], eSrc = doc.sourceEnd(candEnd)
                     candidates.append(Candidate(
                         code: String(decoding: upBytes, as: UTF8.self),
                         rawCode: doc.sliceSource(sSrc, eSrc),
@@ -521,7 +463,6 @@ func scanCandidates(_ doc: CanonDoc, lexHits: [LexiconHit], allowAlphanumeric: B
                         isGrouped: isGrouped, isAlphanumeric: true, brandPrefix: nil,
                         alphaRandomness: isNoise ? 0 : randScore, isAlphaNoise: isNoise
                     ))
-                    claimedUntil = candEnd
                     i = candEnd
                     continue
                 }

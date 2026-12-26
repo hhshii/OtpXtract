@@ -1,6 +1,6 @@
 # Getting started
 
-OtpXtract ships native TypeScript, Swift, Python, and Kotlin runtimes with zero runtime dependencies. Every runtime loads the same `model.otpx` file (12.3 KB gzipped, 21.5 KB raw), so you get the exact same output on mobile, desktop, browser, and backend.
+OtpXtract ships native TypeScript, Swift, Python, and Kotlin runtimes with zero runtime dependencies. Every runtime loads the same `model.otpx` file (12.6 KB gzipped, 21.7 KB raw), so you get the exact same output on mobile, desktop, browser, and backend.
 
 ## TypeScript / JavaScript
 

@@ -32,7 +32,9 @@ const BLOCK_TAGS = new Set([
   "header", "footer", "table", "blockquote", "pre", "hr",
 ]);
 
-function asciiLower(s: string): string {
+const VOID_TAGS = new Set("area base br col embed hr img input link meta param source track wbr".split(" "));
+
+export function asciiLower(s: string): string {
   let out = "";
   for (let i = 0; i < s.length; i++) {
     const c = s.charCodeAt(i);
@@ -57,34 +59,55 @@ function parseStyleAttr(attrsLower: string): number {
   if (pos >= 0) {
     let p = pos + 10;
     while (p < attrsLower.length && attrsLower[p] === " ") p++;
-    let num = 0, hasD = false;
-    while (p < attrsLower.length) {
-      const c = attrsLower.charCodeAt(p);
-      if (c >= 48 && c <= 57) { num = num * 10 + (c - 48); hasD = true; p++; }
-      else break;
+    let num = 0;
+    while (num < 20 && p < attrsLower.length) {
+      const c = attrsLower.charCodeAt(p++);
+      if (c < 48 || c > 57) break;
+      num = num * 10 + c - 48;
     }
-    if (hasD && num >= 20) bits |= STYLE_LARGE_FONT;
+    if (num >= 20) bits |= STYLE_LARGE_FONT;
   }
   return bits;
 }
 
-export function streamHtmlToText(html: string): { text: string; styles: Uint8Array } {
+function tagEnd(html: string, start: number): number {
+  let quote = "";
+  for (let i = start; i < html.length; i++) {
+    const c = html[i];
+    if (quote) {
+      if (c === quote) quote = "";
+    } else if (c === ">") return i;
+    else if (c === "'" || c === '"') quote = c;
+  }
+  return -1;
+}
+
+function decodeEntity(ent: string): string | null {
+  if (ent[0] !== "#") {
+    return Object.prototype.hasOwnProperty.call(NAMED_ENTITIES, ent) ? NAMED_ENTITIES[ent] : null;
+  }
+  const hex = ent[1] === "x" || ent[1] === "X";
+  const alphabet = hex ? "0123456789abcdefABCDEF" : "0123456789";
+  const digits = ent.slice(hex ? 2 : 1);
+  for (const ch of digits) if (!alphabet.includes(ch)) return null;
+  const cp = parseInt(digits, hex ? 16 : 10);
+  return cp > 0 && cp <= 0x10ffff && (cp < 0xd800 || cp > 0xdfff) ? String.fromCodePoint(cp) : null;
+}
+
+export function streamHtmlToText(html: string): { text: string; styles: Uint8Array } | null {
+  const limit = 16384;
   const outChars: string[] = [];
   const outStyles: number[] = [];
-  const styleStack: Array<[string, number]> = [];
+  // Count active flags independently so crossed close tags take constant time.
+  const stylesByTag = new Map<string, number[]>();
+  const counts = new Int32Array(6);
   let curStyle = 0;
-
-  const recompute = () => {
-    let s = 0;
-    for (let k = 0; k < styleStack.length; k++) s |= styleStack[k][1];
-    return s;
-  };
 
   const n = html.length;
   let i = 0;
   let skipTag: string | null = null;
 
-  while (i < n) {
+  while (i < n && outChars.length <= limit) {
     const ch = html[i];
     if (ch === "<") {
       if (html.startsWith("<!--", i)) {
@@ -92,7 +115,8 @@ export function streamHtmlToText(html: string): { text: string; styles: Uint8Arr
         i = endC < 0 ? n : endC + 3;
         continue;
       }
-      const gt = html.indexOf(">", i + 1);
+      if (skipTag && !html.startsWith("</", i)) { i++; continue; }
+      const gt = tagEnd(html, i + 1);
       if (gt < 0) break;
       const tagRaw = html.slice(i + 1, gt).trim();
       i = gt + 1;
@@ -106,7 +130,6 @@ export function streamHtmlToText(html: string): { text: string; styles: Uint8Arr
       let sp = 0;
       while (sp < tagBody.length && !" \t\r\n/".includes(tagBody[sp])) sp++;
       const tagName = asciiLower(tagBody.slice(0, sp));
-      const attrsLower = asciiLower(tagBody.slice(sp));
 
       if (skipTag !== null) {
         if (isClose && tagName === skipTag) skipTag = null;
@@ -124,21 +147,27 @@ export function streamHtmlToText(html: string): { text: string; styles: Uint8Arr
         }
       }
 
+      const stack = stylesByTag.get(tagName);
+      let bits: number;
       if (isClose) {
-        for (let idx = styleStack.length - 1; idx >= 0; idx--) {
-          if (styleStack[idx][0] === tagName) { styleStack.splice(idx, 1); break; }
-        }
-        curStyle = recompute();
-      } else if (!isSelfClose) {
-        let add = parseStyleAttr(attrsLower);
-        if (tagName === "b" || tagName === "strong") add |= STYLE_BOLD;
-        else if (tagName === "h1" || tagName === "h2" || tagName === "h3") add |= STYLE_BOLD | STYLE_LARGE_FONT;
-        else if (tagName === "a") add |= STYLE_IN_LINK;
-        else if (tagName === "code" || tagName === "kbd" || tagName === "pre") add |= STYLE_CODE_TAG;
-        if (add !== 0) {
-          styleStack.push([tagName, add]);
-          curStyle |= add;
-        }
+        if (!stack?.length) continue;
+        bits = stack.pop()!;
+      } else if (!isSelfClose && !VOID_TAGS.has(tagName)) {
+        bits = sp < tagBody.length ? parseStyleAttr(asciiLower(tagBody.slice(sp))) : 0;
+        if (tagName === "b" || tagName === "strong") bits |= STYLE_BOLD;
+        else if (tagName === "h1" || tagName === "h2" || tagName === "h3") bits |= STYLE_BOLD | STYLE_LARGE_FONT;
+        else if (tagName === "a") bits |= STYLE_IN_LINK;
+        else if (tagName === "code" || tagName === "kbd" || tagName === "pre") bits |= STYLE_CODE_TAG;
+        if (stack?.length) stack.push(bits);
+        else if (bits) stylesByTag.set(tagName, [bits]);
+      } else continue;
+      while (bits) {
+        const bit = bits & -bits;
+        const pos = 31 - Math.clz32(bit);
+        counts[pos] += isClose ? -1 : 1;
+        if (counts[pos]) curStyle |= bit;
+        else curStyle &= ~bit;
+        bits ^= bit;
       }
       continue;
     }
@@ -146,23 +175,11 @@ export function streamHtmlToText(html: string): { text: string; styles: Uint8Arr
     if (skipTag !== null) { i++; continue; }
 
     if (ch === "&") {
-      const semi = html.indexOf(";", i + 1);
-      if (semi > i + 1 && semi <= i + 11) {
-        const ent = html.slice(i + 1, semi);
-        let decoded: string | null = null;
-        if (ent.startsWith("#x") || ent.startsWith("#X")) {
-          const val = parseInt(ent.slice(2), 16);
-          if (!Number.isNaN(val) && val > 0 && val <= 0x10ffff && (val < 0xd800 || val > 0xdfff)) {
-            decoded = String.fromCodePoint(val);
-          }
-        } else if (ent.startsWith("#")) {
-          const val = parseInt(ent.slice(1), 10);
-          if (!Number.isNaN(val) && val > 0 && val <= 0x10ffff && (val < 0xd800 || val > 0xdfff)) {
-            decoded = String.fromCodePoint(val);
-          }
-        } else if (Object.prototype.hasOwnProperty.call(NAMED_ENTITIES, ent)) {
-          decoded = NAMED_ENTITIES[ent];
-        }
+      let semi = i + 1;
+      const end = Math.min(n, i + 12);
+      while (semi < end && html[semi] !== ";") semi++;
+      if (semi > i + 1 && semi < end) {
+        const decoded = decodeEntity(html.slice(i + 1, semi));
         if (decoded !== null) {
           for (const dc of decoded) {
             outChars.push(dc);
@@ -181,6 +198,7 @@ export function streamHtmlToText(html: string): { text: string; styles: Uint8Arr
     i += step;
   }
 
+  if (outChars.length > limit) return null;
   // Mark short isolated single-line tokens (4..12 non-space chars)
   let lineStart = 0;
   const total = outChars.length;

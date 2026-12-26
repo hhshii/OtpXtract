@@ -1,6 +1,8 @@
 // Binary .otpx model loader, CANN lookup, CSR Aho-Corasick builder, and integer GBDT evaluator.
 // Zero dependencies, synchronous, works in Browser / Workers / Node / Bun / Deno / React Native.
 
+import { MODEL_LZ_BASE64 } from "./model.gen.js";
+
 export const FORMAT_MAJOR = 1;
 export const FEATURE_SET_V1 = 1;
 export const FEATURE_COUNT = 48;
@@ -79,18 +81,23 @@ export function decodeBase64(b64: string): Uint8Array {
 export function decompressLzss(data: Uint8Array): Uint8Array {
   if (data.length < 4) throw new Error("LZSS truncated");
   const outLen = u32(data, 0);
+  if (outLen > 9 * (data.length - 4)) throw new Error("Invalid LZSS length");
   const out = new Uint8Array(outLen);
   let inp = 4, op = 0;
   while (op < outLen) {
+    if (inp >= data.length) throw new Error("LZSS truncated");
     const flags = data[inp++];
     for (let bit = 0; bit < 8 && op < outLen; bit++) {
       if ((flags & (1 << bit)) === 0) {
+        if (inp >= data.length) throw new Error("LZSS truncated");
         out[op++] = data[inp++];
       } else {
+        if (inp + 2 > data.length) throw new Error("LZSS truncated");
         const tok = data[inp] | (data[inp + 1] << 8);
         inp += 2;
         const dist = (tok >> 4) + 1;
         const mlen = (tok & 0x0f) + 3;
+        if (dist > op || op + mlen > outLen) throw new Error("Invalid LZSS match");
         const src = op - dist;
         for (let k = 0; k < mlen; k++) out[op + k] = out[src + k];
         op += mlen;
@@ -137,233 +144,122 @@ function i32(b: Uint8Array, o: number): number {
   return b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24);
 }
 
+// The low byte keeps the original CANN class and width. Higher bits
+// describe a replacement scalar (destination + 1), digit or drop.
+export const DROP = 1 << 30;
+export const DIGIT = 1 << 29;
+
 export class CannTables {
-  readonly classStarts: Int32Array;
-  readonly classEnds: Int32Array;
-  readonly classVals: Uint8Array;
-  readonly classWidths: Uint8Array;
-  readonly dropStarts: Int32Array;
-  readonly dropEnds: Int32Array;
-  readonly ndZeros: Int32Array;
-  readonly ndScripts: Uint8Array;
-  readonly foldRunStarts: Int32Array;
-  readonly foldRunEnds: Int32Array;
-  readonly foldRunStrides: Uint8Array;
-  readonly foldRunDeltas: Int32Array;
-  readonly foldSingleSrcs: Int32Array;
-  readonly foldSingleDsts: Int32Array;
-  readonly asciiClass = new Uint8Array(128);
-  readonly asciiWidth = new Uint8Array(128);
-  readonly asciiFold = new Int32Array(128);
-  readonly asciiDrop = new Uint8Array(128);
-  // Packed per-ASCII fast entry:
-  // bits 0..7: folded cp | bits 8..15: charClass | bits 16..17: width | bit 18: isUpper | bits 20..22: kind
-  // kind: 0=normal, 1=drop, 2=space, 3=newline, 4=cr, 5=digit
-  readonly asciiLut = new Uint32Array(128);
+  private readonly pages: Int32Array[];
 
   constructor(payload: Uint8Array) {
     let off = 0;
     const readUleb = (): number => {
       let v = 0, sh = 0;
       while (true) {
+        if (off >= payload.length || sh > 21) throw new Error("Invalid CANN integer");
         const b = payload[off++];
         v |= (b & 0x7f) << sh;
         if ((b & 0x80) === 0) return v >>> 0;
         sh += 7;
       }
     };
+    const readCount = (): number => {
+      const count = readUleb();
+      if (count * 2 > payload.length - off) throw new Error("Invalid CANN count");
+      return count;
+    };
     const readSleb = (): number => {
       const u = readUleb();
       return (u >>> 1) ^ -(u & 1);
     };
 
-    const rangeCount = readUleb();
-    this.classStarts = new Int32Array(rangeCount);
-    this.classEnds = new Int32Array(rangeCount);
-    this.classVals = new Uint8Array(rangeCount);
-    this.classWidths = new Uint8Array(rangeCount);
+    const readByte = () => {
+      if (off >= payload.length) throw new Error("CANN truncated");
+      return payload[off++];
+    };
+    // Uniform pages, including the CJK blocks, share storage until modified.
+    const uniform: Int32Array[] = [];
+    const shared = (cw: number) => uniform[cw] ??= new Int32Array(256).fill(cw);
+    const pages = this.pages = new Array<Int32Array>(0x1100).fill(shared(1));
+    const writable = (page: number) => {
+      const row = pages[page];
+      if (row === uniform[row[0]]) pages[page] = row.slice();
+      return pages[page];
+    };
+    const set = (cp: number, action: number) => {
+      const row = writable(cp >>> 8);
+      const i = cp & 255;
+      if (!(row[i] & DIGIT)) row[i] = action | (row[i] & (DROP | 255));
+    };
+    const fold = (cp: number, dst: number) => set(cp, (dst + 1) << 8);
+    const digits = (zero: number, script: number) => {
+      for (let i = 0; i < 10; i++) set(zero + i, DIGIT | (script << 16) | ((48 + i) << 8));
+    };
+
     let prev = 0;
-    for (let i = 0; i < rangeCount; i++) {
-      const s = prev + readUleb();
-      const e = s + readUleb();
-      const cw = payload[off++];
-      this.classStarts[i] = s;
-      this.classEnds[i] = e;
-      this.classVals[i] = cw >> 2;
-      this.classWidths[i] = cw & 3;
-      prev = e;
+    for (let i = 0, n = readCount(); i < n; i++) {
+      const start = prev + readUleb(), end = start + readUleb(), cw = readByte();
+      if (end > 0x10ffff || (i && start <= prev)) throw new Error("Invalid CANN class");
+      for (let page = start >>> 8; page <= (end >>> 8); page++) {
+        const lo = Math.max(0, start - page * 256), hi = Math.min(256, end + 1 - page * 256);
+        if (!lo && hi === 256) pages[page] = shared(cw);
+        else writable(page).fill(cw, lo, hi);
+      }
+      prev = end;
     }
 
-    const dropCount = readUleb();
-    this.dropStarts = new Int32Array(dropCount);
-    this.dropEnds = new Int32Array(dropCount);
     prev = 0;
-    for (let i = 0; i < dropCount; i++) {
-      const s = prev + readUleb();
-      const e = s + readUleb();
-      this.dropStarts[i] = s;
-      this.dropEnds[i] = e;
-      prev = e;
+    for (let i = 0, n = readCount(); i < n; i++) {
+      const start = prev + readUleb(), end = start + readUleb();
+      if (end > 0x10ffff || (i && start <= prev)) throw new Error("Invalid CANN drop");
+      for (let cp = start; cp <= end; cp++) set(cp, DROP);
+      prev = end;
+    }
+    digits(48, 1);
+    digits(0xff10, 2);
+    prev = 0;
+    for (let i = 0, n = readCount(); i < n; i++) {
+      const zero = prev + readUleb(), script = readByte();
+      if (!script || zero + 9 > 0x10ffff || (i && zero <= prev)) throw new Error("Invalid CANN digit");
+      if (zero >= 0x660) digits(zero, script);
+      prev = zero;
     }
 
-    const ndCount = readUleb();
-    this.ndZeros = new Int32Array(ndCount);
-    this.ndScripts = new Uint8Array(ndCount);
+    for (let cp = 65; cp <= 90; cp++) fold(cp, cp + 32);
     prev = 0;
-    for (let i = 0; i < ndCount; i++) {
-      const z = prev + readUleb();
-      this.ndZeros[i] = z;
-      this.ndScripts[i] = payload[off++];
-      prev = z;
+    for (let i = 0, n = readCount(); i < n; i++) {
+      const start = prev + readUleb(), end = start + readUleb();
+      const stride = readByte(), delta = readSleb();
+      if (!stride || end > 0x10ffff || (i && start <= prev) || start + delta < 0 || end + delta > 0x10ffff) {
+        throw new Error("Invalid CANN fold run");
+      }
+      for (let cp = start; cp <= end; cp += stride) if (cp >= 128) fold(cp, cp + delta);
+      prev = start;
     }
-
-    const frCount = readUleb();
-    this.foldRunStarts = new Int32Array(frCount);
-    this.foldRunEnds = new Int32Array(frCount);
-    this.foldRunStrides = new Uint8Array(frCount);
-    this.foldRunDeltas = new Int32Array(frCount);
     prev = 0;
-    for (let i = 0; i < frCount; i++) {
-      const s = prev + readUleb();
-      const e = s + readUleb();
-      this.foldRunStarts[i] = s;
-      this.foldRunEnds[i] = e;
-      this.foldRunStrides[i] = payload[off++];
-      this.foldRunDeltas[i] = readSleb();
-      prev = s;
-    }
-
-    const fsCount = readUleb();
-    this.foldSingleSrcs = new Int32Array(fsCount);
-    this.foldSingleDsts = new Int32Array(fsCount);
-    prev = 0;
-    for (let i = 0; i < fsCount; i++) {
-      const src = prev + readUleb();
-      const dst = src + readSleb();
-      this.foldSingleSrcs[i] = src;
-      this.foldSingleDsts[i] = dst;
+    for (let i = 0, n = readCount(); i < n; i++) {
+      const src = prev + readUleb(), dst = src + readSleb();
+      if (src > 0x10ffff || (i && src <= prev) || dst < 0 || dst > 0x10ffff || (src < 128 && dst >= 128)) {
+        throw new Error("Invalid CANN fold");
+      }
+      fold(src, dst);
       prev = src;
     }
-
-    this.asciiWidth.fill(1);
-    for (let cp = 0; cp < 128; cp++) {
-      this.asciiFold[cp] = cp >= 65 && cp <= 90 ? cp + 32 : cp;
-    }
-    for (let i = 0; i < dropCount; i++) {
-      const s = this.dropStarts[i];
-      if (s >= 128) break;
-      const e = Math.min(this.dropEnds[i], 127);
-      for (let cp = s; cp <= e; cp++) this.asciiDrop[cp] = 1;
-    }
-    for (let i = 0; i < fsCount; i++) {
-      const s = this.foldSingleSrcs[i];
-      if (s < 128) this.asciiFold[s] = this.foldSingleDsts[i];
-    }
-    for (let i = 0; i < rangeCount; i++) {
-      const s = this.classStarts[i];
-      if (s >= 128) break;
-      const e = Math.min(this.classEnds[i], 127);
-      const cc = this.classVals[i];
-      const w = this.classWidths[i];
-      for (let cp = s; cp <= e; cp++) {
-        this.asciiClass[cp] = cc;
-        this.asciiWidth[cp] = w;
-      }
-    }
-    for (let cp = 0; cp < 128; cp++) {
-      let kind = 0, f = this.asciiFold[cp], cc = this.asciiClass[f], w = this.asciiWidth[f];
-      const up = cp >= 65 && cp <= 90 ? 1 : 0;
-      if (cp === 0x0d) { kind = 4; f = 0x0a; cc = CC_NEWLINE; w = 1; }
-      else if (this.asciiDrop[cp]) { kind = 1; }
-      else if (cp === 0x20 || cp === 0x09 || cc === CC_SPACE) { kind = 2; f = 0x20; cc = CC_SPACE; w = 1; }
-      else if (cp === 0x0a) { kind = 3; f = 0x0a; cc = CC_NEWLINE; w = 1; }
-      else if (cp >= 48 && cp <= 57) { kind = 5; f = cp; cc = CC_DIGIT; w = 1; }
-      this.asciiLut[cp] = (f & 0xff) | ((cc & 0xff) << 8) | ((w & 3) << 16) | (up << 18) | (kind << 20);
-    }
   }
 
-  isDrop(cp: number): boolean {
-    if (cp < 128) return this.asciiDrop[cp] !== 0;
-    const starts = this.dropStarts;
-    let lo = 0, hi = starts.length - 1;
-    while (lo <= hi) {
-      const mid = (lo + hi) >> 1;
-      if (cp < starts[mid]) hi = mid - 1;
-      else if (cp > this.dropEnds[mid]) lo = mid + 1;
-      else return true;
-    }
-    return false;
-  }
-
-  // Returns (digit << 8) | scriptId, or -1 if non-digit
-  ndDigitPacked(cp: number): number {
-    if (cp >= 48 && cp <= 57) return ((cp - 48) << 8) | 1;
-    if (cp < 0x0660) return -1;
-    if (cp >= 0xff10 && cp <= 0xff19) return ((cp - 0xff10) << 8) | 2;
-    const zeros = this.ndZeros;
-    let lo = 0, hi = zeros.length - 1;
-    while (lo <= hi) {
-      const mid = (lo + hi) >> 1;
-      const z = zeros[mid];
-      if (cp < z) hi = mid - 1;
-      else if (cp > z + 9) lo = mid + 1;
-      else return ((cp - z) << 8) | this.ndScripts[mid];
-    }
-    return -1;
-  }
-
-  foldCp(cp: number): number {
-    if (cp < 128) return this.asciiFold[cp];
-    const srcs = this.foldSingleSrcs;
-    let lo = 0, hi = srcs.length - 1;
-    while (lo <= hi) {
-      const mid = (lo + hi) >> 1;
-      const s = srcs[mid];
-      if (cp < s) hi = mid - 1;
-      else if (cp > s) lo = mid + 1;
-      else return this.foldSingleDsts[mid];
-    }
-    const rstarts = this.foldRunStarts;
-    lo = 0; hi = rstarts.length - 1;
-    while (lo <= hi) {
-      const mid = (lo + hi) >> 1;
-      if (cp < rstarts[mid]) hi = mid - 1;
-      else if (cp > this.foldRunEnds[mid]) lo = mid + 1;
-      else {
-        const stride = this.foldRunStrides[mid];
-        if ((cp - rstarts[mid]) % stride === 0) return cp + this.foldRunDeltas[mid];
-        return cp;
-      }
-    }
-    return cp;
-  }
-
-  // Returns (charClass << 8) | width
-  classifyPacked(cp: number): number {
-    if (cp < 128) return (this.asciiClass[cp] << 8) | this.asciiWidth[cp];
-    const starts = this.classStarts;
-    let lo = 0, hi = starts.length - 1;
-    while (lo <= hi) {
-      const mid = (lo + hi) >> 1;
-      if (cp < starts[mid]) hi = mid - 1;
-      else if (cp > this.classEnds[mid]) lo = mid + 1;
-      else return (this.classVals[mid] << 8) | this.classWidths[mid];
-    }
-    return (CC_OTHER << 8) | 1;
+  entry(cp: number): number {
+    return this.pages[cp >>> 8][cp & 255];
   }
 }
 
 export class ACAutomaton {
   readonly numStates: number;
   readonly rootNext = new Int32Array(256);
-  readonly denseMap: Int32Array;
-  readonly denseTables: Int32Array[] = [];
-  readonly denseBase: number[] = [];
-  readonly denseLen: number[] = [];
-  readonly edgeStart: Int32Array;
-  readonly edgeByte: Uint8Array;
-  readonly edgeNext: Int32Array;
-  readonly fail: Int32Array;
+  private readonly labels: Uint8Array;
+  private readonly starts: Int32Array;
+  private readonly fail: Int32Array;
+  private readonly firstRows: Int32Array[] = [this.rootNext];
   readonly outStart: Int32Array;
   readonly outCatMask: Uint32Array;
   readonly outCpLen: Uint8Array;
@@ -376,15 +272,14 @@ export class ACAutomaton {
     off += 6;
     if (catCount > 32) throw new Error("LEXI category count > 32");
 
-    // LCRS trie construction in O(total bytes) using globally UTF-8 sorted entries
-    const firstChild: number[] = [-1];
-    const lastChild: number[] = [-1];
-    const nextSib: number[] = [-1];
-    const nodeByte: number[] = [0];
-    const nodeOuts: Array<Array<[number, number, number]>> = [[]];
-
+    if (entryCount > (payload.length - off) / 3) throw new Error("Invalid LEXI count");
+    const terms: Uint8Array[] = [];
+    const masks = new Uint32Array(entryCount);
+    const lengths = new Uint8Array(entryCount);
+    const boundaries = new Uint8Array(entryCount);
     let prevTerm = new Uint8Array(0);
     for (let e = 0; e < entryCount; e++) {
+      if (off + 3 > payload.length) throw new Error("LEXI truncated");
       const plen = payload[off];
       const slen = payload[off + 1];
       const meta = payload[off + 2];
@@ -392,195 +287,89 @@ export class ACAutomaton {
       const flags = (meta & 0x80) !== 0 ? 1 : 0;
       let catMask: number;
       if ((meta & 0x40) === 0) {
+        if ((meta & 0x3f) >= catCount) throw new Error("Invalid LEXI category");
         catMask = (1 << (meta & 0x3f)) >>> 0;
       } else {
         catMask = u24(payload, off);
         off += 3;
       }
+      if (plen > prevTerm.length || plen + slen > 255 || off + slen > payload.length) throw new Error("Invalid LEXI term");
       const term = new Uint8Array(plen + slen);
       if (plen > 0) term.set(prevTerm.subarray(0, plen), 0);
       term.set(payload.subarray(off, off + slen), plen);
       off += slen;
+      let k = plen;
+      while (k < prevTerm.length && k < term.length && prevTerm[k] === term[k]) k++;
+      if (k >= term.length || (k < prevTerm.length && term[k] < prevTerm[k])) throw new Error("Invalid LEXI order");
       prevTerm = term;
       let cpLen = 0;
       for (let i = 0; i < term.length; i++) if ((term[i] & 0xc0) !== 0x80) cpLen++;
+      terms.push(term);
+      masks[e] = catMask;
+      lengths[e] = cpLen;
+      boundaries[e] = flags;
+    }
 
-      let state = 0;
-      for (let i = 0; i < term.length; i++) {
-        const b = term[i];
-        const lc = lastChild[state];
-        if (lc >= 0 && nodeByte[lc] === b) {
-          state = lc;
-        } else {
-          const nxt = firstChild.length;
-          firstChild.push(-1);
-          lastChild.push(-1);
-          nextSib.push(-1);
-          nodeByte.push(b);
-          nodeOuts.push([]);
-          if (lc >= 0) nextSib[lc] = nxt;
-          else firstChild[state] = nxt;
-          lastChild[state] = nxt;
-          state = nxt;
-        }
+    // Every new state consumes at least one suffix byte. Sorted terms sharing
+    // the same prefix form a range, so a BFS assigns consecutive child IDs.
+    const capacity = 1 + payload.length - 6 - 3 * entryCount;
+    const starts = this.starts = new Int32Array(capacity + 1);
+    const labels = this.labels = new Uint8Array(capacity);
+    const fail = this.fail = new Int32Array(capacity);
+    const out = this.outStart = new Int32Array(capacity + 1);
+    const first = new Int32Array(capacity), stop = new Int32Array(capacity);
+    const entries: number[] = [];
+    stop[0] = entryCount;
+    let count = 1, depth = 0, nextLevel = 1;
+    for (let state = 0; state < count; state++) {
+      if (state === nextLevel) {
+        nextLevel = count;
+        depth++;
       }
-      nodeOuts[state].push([catMask, cpLen, flags]);
-    }
+      const suffix = fail[state];
+      // Proper suffixes are shorter and already in output order.
+      for (let j = out[suffix]; j < out[suffix + 1]; j++) entries.push(entries[j]);
+      let i = first[state];
+      if (i < stop[state] && terms[i].length === depth) entries.push(i++);
+      out[state + 1] = entries.length;
 
-    const numStates = firstChild.length;
-    this.numStates = numStates;
-    this.edgeStart = new Int32Array(numStates + 1);
-    const ebTmp: number[] = [];
-    const enTmp: number[] = [];
-    for (let s = 0; s < numStates; s++) {
-      this.edgeStart[s] = ebTmp.length;
-      let c = firstChild[s];
-      while (c >= 0) {
-        ebTmp.push(nodeByte[c]);
-        enTmp.push(c);
-        c = nextSib[c];
+      starts[state] = count;
+      while (i < stop[state]) {
+        const byte = terms[i][depth];
+        first[count] = i++;
+        while (i < stop[state] && terms[i][depth] === byte) i++;
+        stop[count] = i;
+        labels[count] = byte;
+        if (state === 0) this.rootNext[byte] = count;
+        else fail[count] = this.step(suffix, byte);
+        count++;
       }
-    }
-    this.edgeStart[numStates] = ebTmp.length;
-    this.edgeByte = new Uint8Array(ebTmp);
-    this.edgeNext = new Int32Array(enTmp);
-
-    for (let k = this.edgeStart[0]; k < this.edgeStart[1]; k++) {
-      this.rootNext[this.edgeByte[k]] = this.edgeNext[k];
-    }
-
-    this.denseMap = new Int32Array(numStates).fill(-1);
-    for (let k = this.edgeStart[0]; k < this.edgeStart[1]; k++) {
-      const child = this.edgeNext[k];
-      const lo = this.edgeStart[child];
-      const hi = this.edgeStart[child + 1];
-      if (hi - lo >= 16) {
-        const minB = this.edgeByte[lo];
-        const maxB = this.edgeByte[hi - 1];
-        if (minB >= 0x80 && maxB <= 0xbf) {
-          const tbl = new Int32Array(64);
-          for (let j = lo; j < hi; j++) tbl[this.edgeByte[j] - 0x80] = this.edgeNext[j];
-          this.denseMap[child] = this.denseTables.length;
-          this.denseTables.push(tbl);
-          this.denseBase.push(0x80);
-          this.denseLen.push(64);
-        } else {
-          const tbl = new Int32Array(256);
-          for (let j = lo; j < hi; j++) tbl[this.edgeByte[j]] = this.edgeNext[j];
-          this.denseMap[child] = this.denseTables.length;
-          this.denseTables.push(tbl);
-          this.denseBase.push(0);
-          this.denseLen.push(256);
-        }
+      starts[state + 1] = count;
+      if (depth === 1) {
+        // Every miss at depth one falls back directly to the root.
+        const continuation = count > starts[state] && labels[starts[state]] >= 0x80 && labels[count - 1] <= 0xbf;
+        const base = continuation ? 0x80 : 0;
+        const row = continuation ? this.rootNext.slice(0x80, 0xc0) : this.rootNext.slice();
+        for (let k = starts[state]; k < count; k++) row[labels[k] - base] = k;
+        this.firstRows.push(row);
       }
     }
-
-    // BFS failure links & suffix outputs
-    this.fail = new Int32Array(numStates);
-    const queue = new Int32Array(numStates);
-    let qHead = 0, qTail = 0;
-    for (let k = this.edgeStart[0]; k < this.edgeStart[1]; k++) {
-      const v = this.edgeNext[k];
-      this.fail[v] = 0;
-      queue[qTail++] = v;
-    }
-
-    const findEdge = (st: number, b: number): number => {
-      if (st === 0) return this.rootNext[b];
-      let lo = this.edgeStart[st];
-      let hi = this.edgeStart[st + 1] - 1;
-      while (lo <= hi) {
-        const mid = (lo + hi) >> 1;
-        const mb = this.edgeByte[mid];
-        if (mb === b) return this.edgeNext[mid];
-        if (mb < b) lo = mid + 1;
-        else hi = mid - 1;
-      }
-      return 0;
-    };
-
-    while (qHead < qTail) {
-      const u = queue[qHead++];
-      const lo = this.edgeStart[u];
-      const hi = this.edgeStart[u + 1];
-      for (let k = lo; k < hi; k++) {
-        const b = this.edgeByte[k];
-        const v = this.edgeNext[k];
-        let f = this.fail[u];
-        while (f !== 0 && findEdge(f, b) === 0) f = this.fail[f];
-        const fv = findEdge(f, b);
-        this.fail[v] = fv;
-        if (nodeOuts[fv].length > 0) {
-          const dst = nodeOuts[v];
-          for (const item of nodeOuts[fv]) {
-            let dup = false;
-            for (const ex of dst) {
-              if (ex[0] === item[0] && ex[1] === item[1] && ex[2] === item[2]) { dup = true; break; }
-            }
-            if (!dup) dst.push(item);
-          }
-        }
-        queue[qTail++] = v;
-      }
-    }
-
-    this.outStart = new Int32Array(numStates + 1);
-    const cmTmp: number[] = [];
-    const clTmp: number[] = [];
-    const flTmp: number[] = [];
-    for (let s = 0; s < numStates; s++) {
-      this.outStart[s] = cmTmp.length;
-      const arr = nodeOuts[s];
-      arr.sort((a, b) => (a[1] - b[1]) || (a[2] - b[2]) || (a[0] - b[0]));
-      for (const [cm, cl, fl] of arr) {
-        cmTmp.push(cm);
-        clTmp.push(cl);
-        flTmp.push(fl);
-      }
-    }
-    this.outStart[numStates] = cmTmp.length;
-    this.outCatMask = new Uint32Array(cmTmp);
-    this.outCpLen = new Uint8Array(clTmp);
-    this.outFlags = new Uint8Array(flTmp);
+    this.numStates = count;
+    this.outCatMask = Uint32Array.from(entries, i => masks[i]);
+    this.outCpLen = Uint8Array.from(entries, i => lengths[i]);
+    this.outFlags = Uint8Array.from(entries, i => boundaries[i]);
   }
 
-  step(state: number, b: number): number {
-    while (true) {
-      if (state === 0) return this.rootNext[b];
-      const dIdx = this.denseMap[state];
-      if (dIdx >= 0) {
-        const rel = b - this.denseBase[dIdx];
-        if (rel >= 0 && rel < this.denseLen[dIdx]) {
-          const nxt = this.denseTables[dIdx][rel];
-          if (nxt !== 0) return nxt;
-        } else {
-          const lo = this.edgeStart[state];
-          const hi = this.edgeStart[state + 1];
-          for (let k = lo; k < hi; k++) {
-            if (this.edgeByte[k] === b) return this.edgeNext[k];
-          }
-        }
-        state = this.fail[state];
-        continue;
-      }
-      const lo = this.edgeStart[state];
-      const hi = this.edgeStart[state + 1];
-      if (hi - lo <= 8) {
-        for (let k = lo; k < hi; k++) {
-          if (this.edgeByte[k] === b) return this.edgeNext[k];
-        }
-      } else {
-        let l = lo, r = hi - 1;
-        while (l <= r) {
-          const mid = (l + r) >> 1;
-          const mb = this.edgeByte[mid];
-          if (mb === b) return this.edgeNext[mid];
-          if (mb < b) l = mid + 1;
-          else r = mid - 1;
-        }
+  step(state: number, byte: number): number {
+    while (state >= this.firstRows.length) {
+      const end = this.starts[state + 1];
+      for (let k = this.starts[state]; k < end; k++) {
+        if (this.labels[k] === byte) return k;
       }
       state = this.fail[state];
     }
+    const row = this.firstRows[state];
+    return row.length === 256 ? row[byte] : row[byte - 0x80] ?? this.rootNext[byte];
   }
 }
 
@@ -656,6 +445,13 @@ export interface OtpModel {
   readonly thresholds: DecisionThresholds;
 }
 
+// Both entry points can reuse the embedded tables. Explicit bytes always
+// go through validation and get their own model.
+let embedded: OtpModel | undefined;
+export function defaultModel(): OtpModel {
+  return embedded ??= loadModel(decompressLzss(decodeBase64(MODEL_LZ_BASE64)));
+}
+
 export function loadModel(data: Uint8Array): OtpModel {
   if (data.length < 32) throw new Error("Model too short");
   if (data[0] !== 0x4f || data[1] !== 0x54 || data[2] !== 0x50 || data[3] !== 0x58) {
@@ -689,20 +485,30 @@ export function loadModel(data: Uint8Array): OtpModel {
     sections.set(tag, data.subarray(off, off + len));
   }
 
-  const featBuf = sections.get("FEAT")!;
+  function section(name: string, minimum: number): Uint8Array {
+    const payload = sections.get(name);
+    if (!payload || payload.length < minimum) throw new Error("Missing or truncated " + name);
+    return payload;
+  }
+
+  const featBuf = section("FEAT", 8 + 2 * FEATURE_COUNT);
   const featureCount = u16(featBuf, 0);
   const sameClauseMaxWidth = u16(featBuf, 2);
   const crossClauseMaxWidth = u16(featBuf, 4);
   if (featureCount !== FEATURE_COUNT) throw new Error(`Unexpected featureCount ${featureCount}`);
 
-  const cann = new CannTables(sections.get("CANN")!);
-  const automaton = new ACAutomaton(sections.get("LEXI")!);
+  for (let i = 0; i < featureCount; i++) {
+    if (u16(featBuf, 8 + i * 2) !== i) throw new Error("Unexpected FEAT ordering");
+  }
+  const cann = new CannTables(section("CANN", 5));
+  const automaton = new ACAutomaton(section("LEXI", 6));
 
-  const treeBuf = sections.get("TREE")!;
+  const treeBuf = section("TREE", 2);
   let toff = 0;
   const headCount = u16(treeBuf, toff); toff += 2;
   let codeHead: TreeHead | null = null;
   for (let h = 0; h < headCount; h++) {
+    if (toff + 12 > treeBuf.length || i32(treeBuf, toff + 8) < 0) throw new Error("Invalid TREE head");
     const headId = u16(treeBuf, toff);
     const treeCount = u16(treeBuf, toff + 2);
     const baseLogit = i32(treeBuf, toff + 4);
@@ -713,6 +519,7 @@ export function loadModel(data: Uint8Array): OtpModel {
     const rightOrLeaf: number[] = [];
     for (let t = 0; t < treeCount; t++) {
       const nodeCount = treeBuf[toff++];
+      if (!nodeCount || toff + 3 * nodeCount > treeBuf.length) throw new Error("Invalid TREE length");
       treeOffsets.push(featIdx.length);
       for (let li = 0; li < nodeCount; li++) {
         const fi = treeBuf[toff];
@@ -721,9 +528,11 @@ export function loadModel(data: Uint8Array): OtpModel {
           threshold.push(0);
           rightOrLeaf.push(i16(treeBuf, toff + 1));
         } else {
+          const right = treeBuf[toff + 2];
+          if (fi >= featureCount || right <= li || right >= nodeCount) throw new Error("Invalid TREE split");
           featIdx.push(fi);
           threshold.push(treeBuf[toff + 1]);
-          rightOrLeaf.push(treeBuf[toff + 2]);
+          rightOrLeaf.push(right);
         }
         toff += 3;
       }
@@ -734,7 +543,7 @@ export function loadModel(data: Uint8Array): OtpModel {
   }
   if (!codeHead) throw new Error("Missing TREE head 0");
 
-  const deciBuf = sections.get("DECI")!;
+  const deciBuf = section("DECI", 24);
   const thresholds: DecisionThresholds = {
     acceptLogitQ10: i32(deciBuf, 0),
     acceptLogitAlphaQ10: i32(deciBuf, 4),

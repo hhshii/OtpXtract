@@ -1,6 +1,6 @@
 # 快速上手
 
-OtpXtract 提供 TypeScript、Swift、Python、Kotlin 四套纯原生运行时，零外部依赖。四端共享同一份 `model.otpx`（gzip 后 12.3 KB，原始 21.5 KB），不管在手机、桌面、浏览器还是服务端，同一条消息都会得到完全一致的结果。
+OtpXtract 提供 TypeScript、Swift、Python、Kotlin 四套纯原生运行时，零外部依赖。四端共享同一份 `model.otpx`（gzip 后 12.6 KB，原始 21.7 KB），不管在手机、桌面、浏览器还是服务端，同一条消息都会得到完全一致的结果。
 
 ## TypeScript / JavaScript
 

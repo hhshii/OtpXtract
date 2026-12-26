@@ -12,35 +12,36 @@ internal object StyleBits {
 internal class CanonDoc(
     val cps: IntArray,
     val classes: IntArray,
-    val widths: IntArray,
     val digitScripts: IntArray,
     val srcStart: IntArray,   // Unicode codepoint offsets
-    val srcEnd: IntArray,
     val u16Start: IntArray,   // UTF-16 char offsets for String.substring
-    val u16End: IntArray,
-    val rawUpper: BooleanArray,
-    val styleBits: IntArray,
+    private val sourceStyles: IntArray?,
     val prefixWidth: IntArray,
     val sourceText: String,
     val digitCount: Int,
     val hasAt: Boolean,
     val hasHash: Boolean,
-)
+) {
+    // Canonicalization never expands a scalar. Derive ends only when slicing a match.
+    fun sourceEnd(endCp: Int): Int = srcStart[endCp - 1] + 1
+    fun utf16End(endCp: Int): Int {
+        val last = u16Start[endCp - 1]
+        return last + Character.charCount(sourceText.codePointAt(last))
+    }
+    fun inLink(start: Int, end: Int): Boolean =
+        sourceStyles != null && (start until end).any { (styleAt(it) and StyleBits.IN_LINK) != 0 }
+    fun styleAt(index: Int): Int = sourceStyles?.get(srcStart[index]) ?: 0
+}
 
 internal fun canonicalize(text: String, cann: CannTables, perCpStyles: IntArray? = null): CanonDoc {
     val n = text.length
     val cps = IntArray(n)
     val classes = IntArray(n)
-    val widths = IntArray(n)
+    val prefixWidth = IntArray(n + 1)
     val digitScripts = IntArray(n)
     val srcStart = IntArray(n)
-    val srcEnd = IntArray(n)
     val u16Start = IntArray(n)
-    val u16End = IntArray(n)
-    val rawUpper = BooleanArray(n)
-    val styleBits = IntArray(n)
 
-    val asciiLut = cann.asciiLut
     var len = 0
     var u16Idx = 0
     var cpIdx = 0
@@ -49,113 +50,58 @@ internal fun canonicalize(text: String, cann: CannTables, perCpStyles: IntArray?
     var hasHash = false
 
     while (u16Idx < n) {
-        val c0 = text[u16Idx].code
-        val st = if (perCpStyles != null && cpIdx < perCpStyles.size) perCpStyles[cpIdx] else 0
-
-        if (c0 < 128) {
-            val entry = asciiLut[c0]
-            val kind = entry ushr 20
-            val curCpIdx = cpIdx++
-            val curU16 = u16Idx++
-            when (kind) {
-                0 -> {
-                    val f = entry and 0xFF
-                    if (f == 64) hasAt = true else if (f == 35) hasHash = true
-                    cps[len] = f; classes[len] = (entry ushr 8) and 0xFF; widths[len] = (entry ushr 16) and 3
-                    digitScripts[len] = 0; srcStart[len] = curCpIdx; srcEnd[len] = curCpIdx + 1
-                    u16Start[len] = curU16; u16End[len] = curU16 + 1
-                    rawUpper[len] = ((entry ushr 18) and 1) != 0; styleBits[len] = st
-                    len++
-                }
-                5 -> {
-                    digitCount++
-                    cps[len] = c0; classes[len] = ModelConstants.CC_DIGIT; widths[len] = 1
-                    digitScripts[len] = 1; srcStart[len] = curCpIdx; srcEnd[len] = curCpIdx + 1
-                    u16Start[len] = curU16; u16End[len] = curU16 + 1
-                    rawUpper[len] = false; styleBits[len] = st
-                    len++
-                }
-                2 -> {
-                    if (len > 0 && classes[len - 1] != ModelConstants.CC_SPACE && classes[len - 1] != ModelConstants.CC_NEWLINE) {
-                        cps[len] = 0x20; classes[len] = ModelConstants.CC_SPACE; widths[len] = 1
-                        digitScripts[len] = 0; srcStart[len] = curCpIdx; srcEnd[len] = curCpIdx + 1
-                        u16Start[len] = curU16; u16End[len] = curU16 + 1
-                        rawUpper[len] = false; styleBits[len] = st
-                        len++
-                    }
-                }
-                3, 4 -> {
-                    if (kind == 4 && u16Idx < n && text[u16Idx].code == 0x0A) continue
-                    if (len > 0 && classes[len - 1] == ModelConstants.CC_SPACE) len--
-                    if (len > 0) {
-                        cps[len] = 0x0A; classes[len] = ModelConstants.CC_NEWLINE; widths[len] = 1
-                        digitScripts[len] = 0; srcStart[len] = curCpIdx; srcEnd[len] = curCpIdx + 1
-                        u16Start[len] = curU16; u16End[len] = curU16 + 1
-                        rawUpper[len] = false; styleBits[len] = st
-                        len++
-                    }
-                }
-            }
-            continue
+        val start = u16Idx
+        val cp = text.codePointAt(start)
+        u16Idx += Character.charCount(cp)
+        val source = cpIdx++
+        val entry = cann.entry(cp)
+        if (cp == 13) {
+            if (u16Idx < n && text[u16Idx] == '\n') continue
+        } else if ((entry and CannTables.DROP) != 0) continue
+        var folded = cp
+        var cw = entry and 255
+        var script = 0
+        if (cp == 13 || cp == 10) {
+            folded = 10
+            cw = (ModelConstants.CC_NEWLINE shl 2) or 1
+        } else if ((entry and CannTables.DIGIT) != 0) {
+            script = (entry ushr 16) and 255
+            folded = (entry ushr 8) and 255
+            cw = (ModelConstants.CC_DIGIT shl 2) or 1
+        } else if (cp == 9 || cp == 32 || cp == 0xA0 || cp == 0x1680 || cp in 0x2000..0x200A ||
+                   cp == 0x202F || cp == 0x205F || cp == 0x3000) {
+            cw = (ModelConstants.CC_SPACE shl 2) or 1
+        } else if (entry >= 256) {
+            folded = (entry ushr 8) - 1
+            cw = cann.entry(folded) and 255
         }
-
-        val origCp = text.codePointAt(u16Idx)
-        val step = Character.charCount(origCp)
-        val curCpIdx = cpIdx++
-        val curU16S = u16Idx
-        u16Idx += step
-
-        if (cann.isDrop(origCp)) continue
-
-        if (origCp == 0x00A0 || origCp == 0x1680 ||
-            (origCp in 0x2000..0x200A) || origCp == 0x202F || origCp == 0x205F || origCp == 0x3000) {
-            if (len == 0 || classes[len - 1] == ModelConstants.CC_SPACE || classes[len - 1] == ModelConstants.CC_NEWLINE) continue
-            cps[len] = 0x20; classes[len] = ModelConstants.CC_SPACE; widths[len] = 1; digitScripts[len] = 0
-            srcStart[len] = curCpIdx; srcEnd[len] = curCpIdx + 1; u16Start[len] = curU16S; u16End[len] = u16Idx
-            rawUpper[len] = false; styleBits[len] = st; len++
-            continue
-        }
-
-        val nd = cann.ndDigitPacked(origCp)
-        if (nd >= 0) {
-            digitCount++
-            cps[len] = 48 + (nd ushr 8); classes[len] = ModelConstants.CC_DIGIT; widths[len] = 1; digitScripts[len] = nd and 0xFF
-            srcStart[len] = curCpIdx; srcEnd[len] = curCpIdx + 1; u16Start[len] = curU16S; u16End[len] = u16Idx
-            rawUpper[len] = false; styleBits[len] = st; len++
-            continue
-        }
-
-        val isUp = origCp in 0xFF21..0xFF3A
-        val folded = cann.foldCp(origCp)
-        val packed = cann.classifyPacked(folded)
-        val cc = packed ushr 8
-        val w = packed and 0xFF
+        val cc = cw ushr 2
+        var width = cw and 3
         if (cc == ModelConstants.CC_SPACE) {
             if (len == 0 || classes[len - 1] == ModelConstants.CC_SPACE || classes[len - 1] == ModelConstants.CC_NEWLINE) continue
-            cps[len] = 0x20; classes[len] = ModelConstants.CC_SPACE; widths[len] = 1; digitScripts[len] = 0
-            srcStart[len] = curCpIdx; srcEnd[len] = curCpIdx + 1; u16Start[len] = curU16S; u16End[len] = u16Idx
-            rawUpper[len] = false; styleBits[len] = st; len++
-            continue
+            folded = 32
+            width = 1
+        } else if (cc == ModelConstants.CC_NEWLINE && cp < 128) {
+            if (len > 0 && classes[len - 1] == ModelConstants.CC_SPACE) len--
+            if (len == 0) continue
         }
-
-        if (folded == 64) hasAt = true else if (folded == 35) hasHash = true
-        cps[len] = folded; classes[len] = cc; widths[len] = w; digitScripts[len] = 0
-        srcStart[len] = curCpIdx; srcEnd[len] = curCpIdx + 1; u16Start[len] = curU16S; u16End[len] = u16Idx
-        rawUpper[len] = isUp; styleBits[len] = st; len++
+        if (script != 0) digitCount++
+        if (folded == 64) hasAt = true
+        if (folded == 35) hasHash = true
+        cps[len] = folded
+        classes[len] = cc
+        digitScripts[len] = script
+        srcStart[len] = source
+        u16Start[len] = start
+        prefixWidth[len + 1] = prefixWidth[len] + width
+        len++
     }
 
     while (len > 0 && (classes[len - 1] == ModelConstants.CC_SPACE || classes[len - 1] == ModelConstants.CC_NEWLINE)) len--
-
-    val pw = IntArray(len + 1)
-    var acc = 0
-    for (i in 0 until len) {
-        acc += widths[i]
-        pw[i + 1] = acc
-    }
+    // Only cps and classes are iterated independently. Other columns use cps.indices.
     return CanonDoc(
-        cps.copyOf(len), classes.copyOf(len), widths.copyOf(len), digitScripts.copyOf(len),
-        srcStart.copyOf(len), srcEnd.copyOf(len), u16Start.copyOf(len), u16End.copyOf(len),
-        rawUpper.copyOf(len), styleBits.copyOf(len), pw, text,
+        if (len == n) cps else cps.copyOf(len), if (len == n) classes else classes.copyOf(len),
+        digitScripts, srcStart, u16Start, perCpStyles, prefixWidth, text,
         digitCount, hasAt, hasHash,
     )
 }
@@ -203,27 +149,50 @@ private fun parseStyleAttr(attrsLower: String): Int {
     if (pos >= 0) {
         var p = pos + 10
         while (p < attrsLower.length && attrsLower[p] == ' ') p++
-        var num = 0; var hasD = false
-        while (p < attrsLower.length && attrsLower[p] in '0'..'9') {
-            num = num * 10 + (attrsLower[p].code - 48); hasD = true; p++
+        var num = 0
+        while (num < 20 && p < attrsLower.length && attrsLower[p] in '0'..'9') {
+            num = num * 10 + (attrsLower[p++].code - 48)
         }
-        if (hasD && num >= 20) bits = bits or StyleBits.LARGE_FONT
+        if (num >= 20) bits = bits or StyleBits.LARGE_FONT
     }
     return bits
 }
 
-internal fun streamHtmlToText(html: String): Pair<String, IntArray> {
-    val outCps = ArrayList<Int>(html.length / 2 + 16)
-    val outStyles = ArrayList<Int>(html.length / 2 + 16)
-    val styleStack = ArrayList<Pair<String, Int>>()
+private val VOID_TAGS = "area base br col embed hr img input link meta param source track wbr".split(" ").toSet()
+private val HIDDEN_TAGS = setOf("script", "style", "head", "title", "noscript")
+
+private fun tagEnd(html: String, start: Int): Int {
+    var quote: Char? = null
+    for (i in start until html.length) {
+        val c = html[i]
+        if (quote != null) {
+            if (quote == c) quote = null
+        } else if (c == '>') return i
+        else if (c == '\'' || c == '"') quote = c
+    }
+    return -1
+}
+
+private fun decodeEntity(ent: String): String? {
+    if (!ent.startsWith("#")) return NAMED_ENTITIES[ent]
+    val hex = ent.startsWith("#x") || ent.startsWith("#X")
+    val alphabet = if (hex) "0123456789abcdefABCDEF" else "0123456789"
+    val digits = ent.substring(if (hex) 2 else 1)
+    if (digits.any { it !in alphabet }) return null
+    val cp = digits.toIntOrNull(if (hex) 16 else 10) ?: return null
+    return if (cp in 1..0x10FFFF && cp !in 0xD800..0xDFFF) String(Character.toChars(cp)) else null
+}
+
+internal fun streamHtmlToText(html: String): Pair<String, IntArray>? {
+    val limit = 16384
+    val outCps = IntArray(minOf(html.length, limit))
+    val outStyles = IntArray(outCps.size)
+    var total = 0
+    // Track active flags separately so an unmatched close never scans the stack.
+    val stylesByTag = HashMap<String, ArrayDeque<Int>>()
+    val counts = IntArray(6)
     var curStyle = 0
     var skipTag: String? = null
-
-    fun recompute(): Int {
-        var s = 0
-        for (p in styleStack) s = s or p.second
-        return s
-    }
 
     val n = html.length
     var i = 0
@@ -235,7 +204,8 @@ internal fun streamHtmlToText(html: String): Pair<String, IntArray> {
                 i = if (endC < 0) n else endC + 3
                 continue
             }
-            val gt = html.indexOf('>', i + 1)
+            if (skipTag != null && !html.startsWith("</", i)) { i++; continue }
+            val gt = tagEnd(html, i + 1)
             if (gt < 0) break
             val tagRaw = html.substring(i + 1, gt).trim()
             i = gt + 1
@@ -248,59 +218,55 @@ internal fun streamHtmlToText(html: String): Pair<String, IntArray> {
             var sp = 0
             while (sp < tagBody.length && tagBody[sp] !in " \t\r\n/") sp++
             val tagName = asciiLower(tagBody.substring(0, sp))
-            val attrsLower = asciiLower(tagBody.substring(sp))
 
             if (skipTag != null) {
                 if (isClose && tagName == skipTag) skipTag = null
                 continue
             }
-            if (!isClose && tagName in setOf("script", "style", "head", "title", "noscript")) {
+            if (!isClose && tagName in HIDDEN_TAGS) {
                 if (!isSelfClose) skipTag = tagName
                 continue
             }
-            if (tagName in BLOCK_TAGS) {
-                if (outCps.isNotEmpty() && outCps[outCps.size - 1] != 10) {
-                    outCps.add(10); outStyles.add(0)
-                }
+            if (tagName in BLOCK_TAGS && total > 0 && outCps[total - 1] != 10) {
+                if (total == limit) return null
+                outCps[total++] = 10
             }
+            var bits: Int
             if (isClose) {
-                for (idx in styleStack.size - 1 downTo 0) {
-                    if (styleStack[idx].first == tagName) { styleStack.removeAt(idx); break }
+                bits = stylesByTag[tagName]?.removeLastOrNull() ?: continue
+            } else if (!isSelfClose && tagName !in VOID_TAGS) {
+                bits = if (sp < tagBody.length) parseStyleAttr(asciiLower(tagBody.substring(sp))) else 0
+                if (tagName == "b" || tagName == "strong") bits = bits or StyleBits.BOLD
+                else if (tagName == "h1" || tagName == "h2" || tagName == "h3") bits = bits or StyleBits.BOLD or StyleBits.LARGE_FONT
+                else if (tagName == "a") bits = bits or StyleBits.IN_LINK
+                else if (tagName == "code" || tagName == "kbd" || tagName == "pre") bits = bits or StyleBits.CODE_TAG
+                if (bits != 0 || !stylesByTag[tagName].isNullOrEmpty()) {
+                    stylesByTag.getOrPut(tagName) { ArrayDeque() }.addLast(bits)
                 }
-                curStyle = recompute()
-            } else if (!isSelfClose) {
-                var add = parseStyleAttr(attrsLower)
-                if (tagName == "b" || tagName == "strong") add = add or StyleBits.BOLD
-                else if (tagName == "h1" || tagName == "h2" || tagName == "h3") add = add or StyleBits.BOLD or StyleBits.LARGE_FONT
-                else if (tagName == "a") add = add or StyleBits.IN_LINK
-                else if (tagName == "code" || tagName == "kbd" || tagName == "pre") add = add or StyleBits.CODE_TAG
-                if (add != 0) {
-                    styleStack.add(tagName to add)
-                    curStyle = curStyle or add
-                }
+            } else continue
+            while (bits != 0) {
+                val bit = bits and -bits
+                val pos = bit.countTrailingZeroBits()
+                counts[pos] += if (isClose) -1 else 1
+                curStyle = if (counts[pos] > 0) curStyle or bit else curStyle and bit.inv()
+                bits = bits xor bit
             }
             continue
         }
         if (skipTag != null) { i++; continue }
         if (ch == '&') {
-            val semi = html.indexOf(';', i + 1)
-            if (semi > i + 1 && semi <= i + 11) {
-                val ent = html.substring(i + 1, semi)
-                var decoded: String? = null
-                if (ent.startsWith("#x") || ent.startsWith("#X")) {
-                    val v = ent.substring(2).toIntOrNull(16)
-                    if (v != null && v > 0 && v <= 0x10FFFF && v !in 0xD800..0xDFFF) decoded = String(Character.toChars(v))
-                } else if (ent.startsWith("#")) {
-                    val v = ent.substring(1).toIntOrNull(10)
-                    if (v != null && v > 0 && v <= 0x10FFFF && v !in 0xD800..0xDFFF) decoded = String(Character.toChars(v))
-                } else {
-                    decoded = NAMED_ENTITIES[ent]
-                }
+            var semi = i + 1
+            val end = minOf(n, i + 12)
+            while (semi < end && html[semi] != ';') semi++
+            if (semi > i + 1 && semi < end) {
+                val decoded = decodeEntity(html.substring(i + 1, semi))
                 if (decoded != null) {
                     var k = 0
                     while (k < decoded.length) {
                         val cp = decoded.codePointAt(k)
-                        outCps.add(cp); outStyles.add(curStyle)
+                        if (total == limit) return null
+                        outCps[total] = cp
+                        outStyles[total++] = curStyle
                         k += Character.charCount(cp)
                     }
                     i = semi + 1
@@ -309,12 +275,13 @@ internal fun streamHtmlToText(html: String): Pair<String, IntArray> {
             }
         }
         val cp = html.codePointAt(i)
-        outCps.add(cp); outStyles.add(curStyle)
+        if (total == limit) return null
+        outCps[total] = cp
+        outStyles[total++] = curStyle
         i += Character.charCount(cp)
     }
 
     var lineStart = 0
-    val total = outCps.size
     while (lineStart < total) {
         var lineEnd = lineStart
         while (lineEnd < total && outCps[lineEnd] != 10) lineEnd++
@@ -332,7 +299,5 @@ internal fun streamHtmlToText(html: String): Pair<String, IntArray> {
         lineStart = lineEnd + 1
     }
 
-    val sb = StringBuilder(outCps.size)
-    for (cp in outCps) sb.appendCodePoint(cp)
-    return sb.toString() to IntArray(outStyles.size) { outStyles[it] }
+    return String(outCps, 0, total) to outStyles.copyOf(total)
 }

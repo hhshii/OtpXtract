@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import * as fs from "node:fs";
 import * as readline from "node:readline";
-import { analyze, createExtractor, type Analysis, type Options } from "./index.js";
+import { createExtractor, type Analysis, type Options } from "./index.js";
 
 function toJson(a: Analysis) {
   return {
@@ -42,14 +42,15 @@ if (isJsonl) {
     const opts: Options = {
       allowBareCode: Boolean(item.allowBareCode),
       alphanumeric: item.alphanumeric === null || item.alphanumeric === undefined ? undefined : Boolean(item.alphanumeric),
+      maxLength: item.maxLength,
       format: item.format ?? "text",
     };
     const res = ext.analyze(item.text, opts);
     process.stdout.write(JSON.stringify(toJson(res)) + "\n");
   });
 } else {
-  const textArg = args.find((a) => !a.startsWith("--"));
+  const textArg = args.find((a, i) => !a.startsWith("--") && (modelIdx < 0 || i !== modelIdx + 1));
   const input = textArg ?? fs.readFileSync(0, "utf8");
-  const res = analyze(input, { format: isHtml ? "html" : "text" });
+  const res = ext.analyze(input, { format: isHtml ? "html" : "text" });
   process.stdout.write(JSON.stringify(toJson(res), null, 2) + "\n");
 }

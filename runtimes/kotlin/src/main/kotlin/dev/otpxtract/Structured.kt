@@ -94,6 +94,22 @@ private val COOLDOWN_CUES = listOf(
     "再送信", "再取得", "재전송", "재발송", "다시 요청",
 )
 
+private val prepWords = listOf(
+    "for logging in to ", "for signing in to ", "for login to ", "for sign in to ",
+    "to log in to ", "to sign in to ", "to log into ", "to verify your ",
+    "for your ", "for ", "from ", "of ", "pour ", "para ", "per ", "fur ", "für ",
+    "do ", "da ", "di ", "de ", "dla ", "для ", "от ", "cua ", "của ", "untuk ",
+    "الخاص بك من ", "الخاصة بك من ", "من ",
+)
+private val copulaStop = setOf("is", "was", "are", "est", "ist", "es", "e", "è", "é", "to", "la", "là", "adalah", "هو", "है")
+
+private val leftSeps = "\n。，,、:：;；（(【[】]）)"
+private val leftPrefs = listOf("为您的", "為您的", "是您的", "您的", "你的", "为", "為", "是", "正在登录", "正在登入", "欢迎登录", "はあなたの", "あなたの")
+private val leftSufs = listOf("'s", "’s", "的", "の", "의", "登录", "登入", "登錄", "短信", "簡訊", "支付", "注册", "註冊", "账号", "帳號", "动态", "動態", "安全", "身份", "一次性", "验证", "驗證", "认证", "認證", "校验", "校驗")
+
+private val brandConnectors = setOf("of", "and", "&")
+private val trailingConnectors = brandConnectors + setOf("de", "du")
+
 private fun isBareLatinBrandToken(tok: String, tl: String): Boolean {
     if (tok.isEmpty()) return false
     for (ch in tok) if (ch.code >= 0x0250) return false
@@ -251,8 +267,13 @@ private fun selectSection(doc: CanonDoc, candidates: List<Candidate>, winnerIdx:
 }
 
 internal fun extractDomain(webMatches: List<WebOtpMatch>, winningCode: String): String? {
-    val hosts = webMatches.filter { it.code == winningCode }.map { it.domain }.toSortedSet()
-    return if (hosts.size == 1) hosts.first() else null
+    var domain: String? = null
+    for (match in webMatches) {
+        if (match.code != winningCode) continue
+        if (domain != null && domain != match.domain) return null
+        domain = match.domain
+    }
+    return domain
 }
 
 internal fun extractProvider(
@@ -264,20 +285,30 @@ internal fun extractProvider(
     if (secS >= secE) { secS = 0; secE = doc.cps.size }
 
     val srcU16S = doc.u16Start[secS]
-    val srcU16E = doc.u16End[secE - 1]
+    val srcU16E = doc.utf16End(secE)
     var section = doc.sourceText.substring(srcU16S, srcU16E).trim()
     if (section.startsWith("<#>")) section = section.substring(3).trim()
 
     extractFromBrackets(section, winner.code)?.let { return it }
     extractDomain(webMatches, winner.code)?.let { domainToProvider(it)?.let { p -> return p } }
 
-    val strongLbls = hits.filter { it.catId == ModelConstants.CAT_STRONG_LABEL && it.startCp >= secS && it.endCp <= secE }
-        .sortedByDescending { it.endCp - it.startCp }
-    val shortLbls = hits.filter { h ->
-        h.catId == ModelConstants.CAT_SHORT_LABEL && h.startCp >= secS && h.endCp <= secE &&
-            strongLbls.none { s -> s.startCp <= h.startCp && h.endCp <= s.endCp }
+    // Sweep backwards over hits ordered by end position to test containment.
+    val labelHits = hits.filterTo(ArrayList()) {
+        it.catId == ModelConstants.CAT_STRONG_LABEL && it.startCp >= secS && it.endCp <= secE
     }
-    val labelHits = strongLbls + shortLbls
+    val short = ArrayList<LexiconHit>()
+    var remaining = labelHits.size
+    var earliest = secE
+    for (i in hits.indices.reversed()) {
+        val h = hits[i]
+        if (h.catId != ModelConstants.CAT_SHORT_LABEL || h.startCp < secS || h.endCp > secE) continue
+        while (remaining > 0 && labelHits[remaining - 1].endCp >= h.endCp) {
+            earliest = minOf(earliest, labelHits[--remaining].startCp)
+        }
+        if (h.startCp < earliest) short.add(h)
+    }
+    labelHits.sortByDescending { it.endCp - it.startCp }
+    for (i in short.indices.reversed()) labelHits.add(short[i])
 
     for (sepCh in charArrayOf(':', '：')) {
         val cIdx = section.indexOf(sepCh)
@@ -290,15 +321,6 @@ internal fun extractProvider(
             }
         }
     }
-
-    val prepWords = listOf(
-        "for logging in to ", "for signing in to ", "for login to ", "for sign in to ",
-        "to log in to ", "to sign in to ", "to log into ", "to verify your ",
-        "for your ", "for ", "from ", "of ", "pour ", "para ", "per ", "fur ", "für ",
-        "do ", "da ", "di ", "de ", "dla ", "для ", "от ", "cua ", "của ", "untuk ",
-        "الخاص بك من ", "الخاصة بك من ", "من ",
-    )
-    val copulaStop = setOf("is", "was", "are", "est", "ist", "es", "e", "è", "é", "to", "la", "là", "adalah", "هو", "है")
 
     fun brandAfter(u16Offset: Int, allowBare: Boolean): String? {
         var frag = doc.sourceText.substring(u16Offset, minOf(srcU16E, u16Offset + 48))
@@ -333,9 +355,8 @@ internal fun extractProvider(
                 if (c in '0'..'9') hasD = true else if (c in 'A'..'Z' || c in 'a'..'z') hasL = true
             }
             if (hasD && !hasL) break
-            if (tl in PROVIDER_STOP_WORDS && picked.isNotEmpty()) break
-            if (tl in setOf("of", "and", "&", "de", "du") && picked.isNotEmpty()) { picked.add(tok); continue }
-            if (tl in PROVIDER_STOP_WORDS && picked.isEmpty()) break
+            if (tl in PROVIDER_STOP_WORDS) break
+            if (tl in trailingConnectors && picked.isNotEmpty()) { picked.add(tok); continue }
             if (isBare && !isBareLatinBrandToken(tokTrim, tl)) break
             picked.add(tokTrim)
         }
@@ -343,12 +364,8 @@ internal fun extractProvider(
         return null
     }
 
-    for (lh in labelHits) brandAfter(doc.u16End[lh.endCp - 1], true)?.let { return it }
+    for (lh in labelHits) brandAfter(doc.utf16End(lh.endCp), true)?.let { return it }
     brandAfter(winner.u16End, false)?.let { return it }
-
-    val leftSeps = "\n。，,、:：;；（(【[】]）)"
-    val leftPrefs = listOf("为您的", "為您的", "是您的", "您的", "你的", "为", "為", "是", "正在登录", "正在登入", "欢迎登录", "はあなたの", "あなたの")
-    val leftSufs = listOf("'s", "’s", "的", "の", "의", "登录", "登入", "登錄", "短信", "簡訊", "支付", "注册", "註冊", "账号", "帳號", "动态", "動態", "安全", "身份", "一次性", "验证", "驗證", "认证", "認證", "校验", "校驗")
 
     for (lh in labelHits) {
         val lsU16 = doc.u16Start[lh.startCp]
@@ -394,7 +411,7 @@ internal fun extractProvider(
             val kept = ArrayList<String>()
             for (ti in toks.size - 1 downTo 0) {
                 val tok = toks[ti]; val tl = simpleLower(tok)
-                if (tl in setOf("of", "and", "&") && kept.isNotEmpty()) { kept.add(tok); continue }
+                if (tl in brandConnectors && kept.isNotEmpty()) { kept.add(tok); continue }
                 if (tl == "bank" && kept.isNotEmpty() && simpleLower(kept[kept.size - 1]) == "of") { kept.add(tok); continue }
                 if (tl in PROVIDER_STOP_WORDS) break
                 val isAsc = tok.all { it.code < 128 }
@@ -437,11 +454,8 @@ internal fun extractProvider(
     return winner.brandPrefix
 }
 
-private fun sliceCanonStr(doc: CanonDoc, s: Int, e: Int): String {
-    val sb = StringBuilder(maxOf(0, e - s))
-    for (k in s until e) sb.appendCodePoint(doc.cps[k])
-    return sb.toString()
-}
+private fun sliceCanonStr(doc: CanonDoc, start: Int, end: Int): String =
+    String(doc.cps, start, end - start)
 
 private fun isExpiryClauseBreak(doc: CanonDoc, pos: Int): Boolean {
     val cc = doc.classes[pos]
@@ -454,79 +468,104 @@ private fun isExpiryClauseBreak(doc: CanonDoc, pos: Int): Boolean {
     return false
 }
 
+private fun durationSeconds(doc: CanonDoc, start: Int, multiplier: Int): Int? {
+    var end = start
+    while (end > 0 && doc.classes[end - 1] == ModelConstants.CC_SPACE) end--
+    if (end == 0) return null
+    if (multiplier == 3600 && doc.cps[end - 1] == 0x534A) return 1800
+    if (doc.classes[end - 1] == ModelConstants.CC_DIGIT) {
+        var pos = end
+        while (pos > 0 && doc.classes[pos - 1] == ModelConstants.CC_DIGIT) {
+            pos--
+            if (end - pos > 4) return null
+        }
+        val value = sliceCanonStr(doc, pos, end).toIntOrNull() ?: return null
+        return (value * multiplier).takeIf { it in 10..86400 }
+    }
+    for (pos in maxOf(0, end - 7) until end) {
+        val value = WRITTEN_NUMBERS[sliceCanonStr(doc, pos, end)] ?: continue
+        val seconds = value * multiplier
+        if (seconds in 10..86400) return seconds
+    }
+    return null
+}
+
 internal fun extractExpiresIn(doc: CanonDoc, hits: List<LexiconHit>): Int? {
-    val unitHits = hits.filter { it.catId == ModelConstants.CAT_UNIT_TIME }
-    val expiryHits = hits.filter { it.catId == ModelConstants.CAT_EXPIRY }
-    if (unitHits.isEmpty()) return null
-
-    val n = doc.cps.size
+    if (hits.none { it.catId == ModelConstants.CAT_UNIT_TIME }) return null
+    val cues = hits.filter { it.catId == ModelConstants.CAT_EXPIRY }
+    val span = hits.maxOf { it.endCp - it.startCp }
+    var clauseStart = 0
+    var clauseEnd = 0
+    var cooldown = false
+    var first = 0
+    var previous = 0
     var bestTier = 99
-    var bestDist = 999999
-    var bestPos = 999999
-    var bestSecs: Int? = null
+    var bestDist = 0
+    var bestPos = 0
+    var result: Int? = null
 
-    for (uh in unitHits) {
-        val unitStr = sliceCanonStr(doc, uh.startCp, uh.endCp)
-        val mult = UNIT_SECONDS[unitStr] ?: continue
+    for (unit in hits) {
+        if (unit.catId != ModelConstants.CAT_UNIT_TIME) continue
+        val start = unit.startCp
+        val end = unit.endCp
+        val name = sliceCanonStr(doc, start, end)
+        val implicit = name == "分内" || name == "分內"
+        if (!implicit && cues.isEmpty()) continue
+        val mult = UNIT_SECONDS[name] ?: continue
+        val seconds = durationSeconds(doc, start, mult) ?: continue
 
-        var cStart = uh.startCp
-        while (cStart > 0 && !isExpiryClauseBreak(doc, cStart - 1)) cStart--
-        var cEnd = uh.endCp
-        while (cEnd < n && !isExpiryClauseBreak(doc, cEnd)) cEnd++
-        val clauseStr = sliceCanonStr(doc, cStart, cEnd)
-        if (COOLDOWN_CUES.any { it in clauseStr }) continue
+        if (start < clauseStart || end > clauseEnd) {
+            clauseStart = start
+            clauseEnd = end
+            while (clauseStart > 0 && !isExpiryClauseBreak(doc, clauseStart - 1)) clauseStart--
+            while (clauseEnd < doc.cps.size && !isExpiryClauseBreak(doc, clauseEnd)) clauseEnd++
+            val clause = sliceCanonStr(doc, clauseStart, clauseEnd)
+            cooldown = COOLDOWN_CUES.any { it in clause }
+        }
+        if (cooldown) continue
 
-        var candTier = 99
-        var candDist = 999999
-        for (eh in expiryHits) {
-            val inClause = eh.startCp >= cStart && eh.endCp <= cEnd
-            val nonOverlap = eh.endCp <= uh.startCp || eh.startCp >= uh.endCp
-            if (inClause && nonOverlap) {
-                val d = if (eh.endCp <= uh.startCp) uh.startCp - eh.endCp else eh.startCp - uh.endCp
-                if (0 < candTier || (candTier == 0 && d < candDist)) { candTier = 0; candDist = d }
-            } else if (inClause) {
-                if (2 < candTier) { candTier = 2; candDist = 0 }
+        // Hits are ordered by end. Keep the nearest older same-clause cue
+        // outside the 36-scalar window and allow for overlapping terms.
+        while (first < cues.size && cues[first].endCp < end - span - 36) {
+            if (cues[first].startCp >= clauseStart) previous = cues[first].endCp
+            first++
+        }
+        var tier = if (implicit) 1 else 99
+        var dist = 0
+        if (previous > clauseStart) {
+            tier = 0
+            dist = start - previous
+        }
+        var limit = maxOf(clauseEnd, start + 36 + span)
+        for (j in first until cues.size) {
+            val cue = cues[j]
+            if (cue.endCp > limit) break
+            if (cue.startCp >= clauseStart && cue.endCp <= clauseEnd) {
+                val gap = maxOf(start - cue.endCp, cue.startCp - end)
+                if (gap >= 0) {
+                    dist = if (tier == 0) minOf(dist, gap) else gap
+                    tier = 0
+                    limit = minOf(clauseEnd, end + dist + span)
+                } else if (tier > 2) {
+                    tier = 2
+                    dist = 0
+                }
             } else {
-                val ad = kotlin.math.abs(eh.startCp - uh.startCp)
-                if (ad <= 36 && (3 < candTier || (candTier == 3 && ad < candDist))) { candTier = 3; candDist = ad }
-            }
-        }
-        if ((unitStr == "分内" || unitStr == "分內") && 1 < candTier) { candTier = 1; candDist = 0 }
-        if (candTier >= 99) continue
-
-        var p = uh.startCp
-        while (p > 0 && doc.classes[p - 1] == ModelConstants.CC_SPACE) p--
-        if (p <= 0) continue
-        var secs: Int? = null
-        if (mult == 3600 && doc.cps[p - 1] == 0x534A) {
-            secs = 1800
-        } else if (doc.classes[p - 1] == ModelConstants.CC_DIGIT) {
-            val dEnd = p; var dStart = dEnd
-            while (dStart > 0 && doc.classes[dStart - 1] == ModelConstants.CC_DIGIT) dStart--
-            if (dEnd - dStart in 1..4) {
-                val valN = sliceCanonStr(doc, dStart, dEnd).toIntOrNull()
-                if (valN != null) { val vSecs = valN * mult; if (vSecs in 10..86400) secs = vSecs }
-            }
-        }
-        if (secs == null) {
-            for (wlen in intArrayOf(7, 6, 5, 4, 3, 2, 1)) {
-                val ws = p - wlen
-                if (ws >= 0) {
-                    val wv = WRITTEN_NUMBERS[sliceCanonStr(doc, ws, p)]
-                    if (wv != null) { val vSecs = wv * mult; if (vSecs in 10..86400) { secs = vSecs; break } }
+                val gap = kotlin.math.abs(cue.startCp - start)
+                if (gap <= 36 && (tier > 3 || (tier == 3 && gap < dist))) {
+                    tier = 3
+                    dist = gap
                 }
             }
         }
-        if (secs == null) continue
-
-        if (candTier < bestTier ||
-            (candTier == bestTier && candDist < bestDist) ||
-            (candTier == bestTier && candDist == bestDist && uh.startCp < bestPos)
-        ) {
-            bestTier = candTier; bestDist = candDist; bestPos = uh.startCp; bestSecs = secs
+        if (tier < bestTier || (tier == bestTier && (dist < bestDist || (dist == bestDist && start < bestPos)))) {
+            bestTier = tier
+            bestDist = dist
+            bestPos = start
+            result = seconds
         }
     }
-    return bestSecs
+    return result
 }
 
 internal fun extractIntent(doc: CanonDoc, hits: List<LexiconHit>): String? {

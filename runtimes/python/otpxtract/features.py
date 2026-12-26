@@ -5,13 +5,13 @@
 
 from __future__ import annotations
 
+from bisect import bisect_left, bisect_right
 from typing import Dict, List, Tuple
 
 from .canon import (
     STYLE_BOLD,
     STYLE_CENTERED,
     STYLE_CODE_TAG,
-    STYLE_IN_LINK,
     STYLE_ISOLATED_BLOCK,
     STYLE_LARGE_FONT,
     CanonDoc,
@@ -142,6 +142,28 @@ _PURE_SEP_CPS = frozenset((
 ))
 
 
+# Category -> (same-clause left, same-clause right, cross-clause) feature indices.
+_PROXIMITY = {
+    CAT_STRONG_LABEL: (F_SAME_STRONG_L, F_SAME_STRONG_R, F_CROSS_STRONG),
+    CAT_SHORT_LABEL: (F_SAME_SHORT_L, F_SAME_SHORT_R, None),
+    CAT_WEAK_LABEL: (F_SAME_WEAK_L, F_SAME_WEAK_R, None),
+    CAT_AUTH_PURPOSE: (F_SAME_AUTH_L, F_SAME_AUTH_R, F_CROSS_AUTH),
+    CAT_INPUT_ACTION: (F_SAME_ACTION_L, F_SAME_ACTION_R, None),
+    CAT_EXPIRY: (F_SAME_EXPIRY_L, F_SAME_EXPIRY_R, F_CROSS_EXPIRY),
+    CAT_SECRECY: (F_SAME_SECRECY_L, F_SAME_SECRECY_R, F_CROSS_SECRECY),
+    CAT_REF_BEFORE: (F_SAME_REF_BEFORE_L, None, None),
+    CAT_REF_AFTER: (None, F_SAME_REF_AFTER_R, None),
+    CAT_OTHER_PURPOSE: (F_SAME_OTHER_PURPOSE_LR, F_SAME_OTHER_PURPOSE_LR, F_CROSS_OTHER_PURPOSE),
+    CAT_DESTINATION: (F_SAME_DESTINATION_L, None, None),
+    CAT_PASSIVE_STATUS: (F_SAME_PASSIVE_LR, F_SAME_PASSIVE_LR, F_CROSS_PASSIVE),
+    CAT_DISTRACTION: (F_SAME_DISTRACTION_LR, F_SAME_DISTRACTION_LR, None),
+    CAT_COPULA: (F_SAME_COPULA_L, None, None),
+    CAT_CHANGE_CONTACT: (F_SAME_CHANGE_CONTACT_L, None, None),
+    CAT_APPROVAL: (None, F_SAME_APPROVAL_R, None),
+}
+_LABELS = (CAT_STRONG_LABEL, CAT_SHORT_LABEL, CAT_WEAK_LABEL)
+
+
 def _width_dist(doc: CanonDoc, a: int, b: int) -> int:
     if b <= a:
         return 0
@@ -181,72 +203,48 @@ def _clause_delim_kind(doc: CanonDoc, pos: int) -> int:
 
 
 def _compute_left_clause_start(doc: CanonDoc, prev_bound: int, cand_start: int, max_w: int) -> int:
-    # Walk back up to max_w width without crossing prev_bound
-    target_pw = doc.prefix_width[cand_start] - max_w
-    min_left = cand_start
-    while min_left > prev_bound and doc.prefix_width[min_left] > target_pw:
-        min_left -= 1
-    clause_start = min_left
-    p = min_left
-    while p < cand_start:
-        kind = _clause_delim_kind(doc, p)
-        if kind == 1:
-            clause_start = p + 1
-        elif kind == 2:
-            if not _all_pure_sep(doc, p + 1, cand_start):
-                clause_start = p + 1
-        elif kind == 3:
-            # Break clause on double newline (blank line), OR single newline when non-separator text follows
-            prev_nl = p > min_left and doc.classes[p - 1] == CC_NEWLINE
-            next_nl = p + 1 < cand_start and doc.classes[p + 1] == CC_NEWLINE
-            if prev_nl or next_nl or not _all_pure_sep(doc, p + 1, cand_start):
-                clause_start = p + 1
-        p += 1
-    return clause_start
+    # Walk from the candidate to the closest delimiter. A trailing colon
+    # or single newline is an assignment separator until we see real text.
+    target = doc.prefix_width[cand_start] - max_w
+    left = max(prev_bound, bisect_right(doc.prefix_width, target, prev_bound, cand_start + 1) - 1)
+    pure = True
+    for pos in range(cand_start - 1, left - 1, -1):
+        kind = _clause_delim_kind(doc, pos)
+        if kind == 1 or (kind and not pure):
+            return pos + 1
+        if kind == 3 and pos > left and doc.classes[pos - 1] == CC_NEWLINE:
+            return pos + 1
+        if pure and doc.cps[pos] not in _PURE_SEP_CPS:
+            pure = False
+    return left
 
 
 def _compute_right_clause_end(doc: CanonDoc, cand_end: int, next_bound: int, max_w: int) -> int:
     target_pw = doc.prefix_width[cand_end] + max_w
+    stop = bisect_left(doc.prefix_width, target_pw, cand_end, next_bound)
     p = cand_end
-    while p < next_bound and doc.prefix_width[p] < target_pw:
+    while p < stop:
         if _clause_delim_kind(doc, p) != 0:
             return p
         p += 1
     return p
 
 
-def _compute_cross_left_start(doc: CanonDoc, prev_bound: int, cand_start: int, max_w: int) -> int:
-    target_pw = doc.prefix_width[cand_start] - max_w
-    min_left = cand_start
-    while min_left > prev_bound and doc.prefix_width[min_left] > target_pw:
-        min_left -= 1
-    cross_start = min_left
-    p = min_left
-    while p < cand_start:
-        if doc.classes[p] == CC_NEWLINE:
-            q = p + 1
-            while q < cand_start and doc.classes[q] == CC_SPACE:
-                q += 1
-            if q < cand_start and doc.classes[q] == CC_NEWLINE:
-                cross_start = q + 1
-                p = q + 1
-                continue
+def _cross_bounds(doc: CanonDoc, prev: int, start: int, end: int, following: int, width: int) -> Tuple[int, int]:
+    prefix = doc.prefix_width
+    left = max(prev, bisect_right(prefix, prefix[start] - width, prev, start + 1) - 1)
+    right = bisect_left(prefix, prefix[end] + width, end, following)
+    # Canonicalization strips spaces between consecutive newlines.
+    p = left
+    while p + 1 < start:
+        if doc.classes[p] == CC_NEWLINE and doc.classes[p + 1] == CC_NEWLINE:
+            left = p + 2
+            p += 1
         p += 1
-    return cross_start
-
-
-def _compute_cross_right_end(doc: CanonDoc, cand_end: int, next_bound: int, max_w: int) -> int:
-    target_pw = doc.prefix_width[cand_end] + max_w
-    p = cand_end
-    while p < next_bound and doc.prefix_width[p] < target_pw:
-        if doc.classes[p] == CC_NEWLINE:
-            q = p + 1
-            while q < next_bound and doc.classes[q] == CC_SPACE:
-                q += 1
-            if q < next_bound and doc.classes[q] == CC_NEWLINE:
-                return p
-        p += 1
-    return p
+    for p in range(end, min(following - 1, right)):
+        if doc.classes[p] == CC_NEWLINE and doc.classes[p + 1] == CC_NEWLINE:
+            return left, p
+    return left, right
 
 
 def _is_connector_between(doc: CanonDoc, s: int, e: int, copula_spans: List[Tuple[int, int]]) -> bool:
@@ -412,16 +410,12 @@ def compute_vetoes_and_features(
     # Precompute clause bounds with strict prevBound / nextBound
     left_starts: List[int] = []
     right_ends: List[int] = []
-    cross_lefts: List[int] = []
-    cross_rights: List[int] = []
 
     for idx, cand in enumerate(candidates):
         pb = candidates[idx - 1].end_cp if idx > 0 else 0
         nb = candidates[idx + 1].start_cp if idx + 1 < cand_count else n
         left_starts.append(_compute_left_clause_start(doc, pb, cand.start_cp, same_clause_max_w))
         right_ends.append(_compute_right_clause_end(doc, cand.end_cp, nb, same_clause_max_w))
-        cross_lefts.append(_compute_cross_left_start(doc, pb, cand.start_cp, cross_clause_max_w))
-        cross_rights.append(_compute_cross_right_end(doc, cand.end_cp, nb, cross_clause_max_w))
 
     # ---- Pass 1: Hard Vetoes ----
     vetoes = [0] * cand_count
@@ -485,7 +479,7 @@ def compute_vetoes_and_features(
             is_ref_vetoed[idx] = True
 
         # HTML link candidate
-        if doc.style_bits[cand.start_cp] & STYLE_IN_LINK:
+        if doc.in_link(cand.start_cp, cand.end_cp):
             v |= VETO_IN_URL
 
         vetoes[idx] = v
@@ -524,32 +518,35 @@ def compute_vetoes_and_features(
                     is_ref_vetoed[run_end] = True
         run_start = run_end + 1
 
-    # Also veto if `listIntro` (`backup codes`, `recovery codes`) precedes a multi-candidate sequence
-    has_list_intro = any(h.cat_id == CAT_LIST_INTRO for h in hits)
-    if has_list_intro and len({c.code for c in candidates}) >= 2:
-        for idx in range(cand_count):
-            vetoes[idx] |= VETO_LIST_MEMBER
+    value_counts: Dict[str, int] = {}
+    if cand_count > 1:
+        for c in candidates:
+            value_counts[c.code] = value_counts.get(c.code, 0) + 1
+        if len(value_counts) > 1 and any(h.cat_id == CAT_LIST_INTRO for h in hits):
+            for idx in range(cand_count):
+                vetoes[idx] |= VETO_LIST_MEMBER
 
     # ---- Pass 2: 48-dim u8 Feature Extraction ----
-    value_counts: Dict[str, int] = {}
-    for c in candidates:
-        value_counts[c.code] = value_counts.get(c.code, 0) + 1
-
     all_features: List[List[int]] = []
+    one_paragraph = doc.classes.count(CC_NEWLINE) < 2
 
     for idx, cand in enumerate(candidates):
         feats = [0] * FEATURE_COUNT
         ls = left_starts[idx]
         re_ = right_ends[idx]
-        cls = cross_lefts[idx]
-        cre = cross_rights[idx]
+        pb = candidates[idx - 1].end_cp if idx > 0 else 0
+        nb = candidates[idx + 1].start_cp if idx + 1 < cand_count else n
+        if one_paragraph and doc.prefix_width[nb] - doc.prefix_width[pb] < cross_clause_max_w:
+            cls, cre = pb, nb
+        else:
+            cls, cre = _cross_bounds(doc, pb, cand.start_cp, cand.end_cp, nb, cross_clause_max_w)
 
         # Intrinsics (0..7)
         feats[F_DIGIT_LEN] = min(255, len(cand.code))
         feats[F_IS_SIX_DIGITS] = 1 if (not cand.is_alphanumeric and len(cand.code) == 6) else 0
         feats[F_IS_GROUPED] = 1 if cand.is_grouped else 0
         feats[F_CANDIDATE_COUNT] = min(8, cand_count)
-        feats[F_IS_REPEATED] = 1 if value_counts[cand.code] > 1 else 0
+        feats[F_IS_REPEATED] = 1 if cand_count > 1 and value_counts[cand.code] > 1 else 0
         feats[F_IS_WEBOTP] = 1 if cand.code in web_codes else 0
         feats[F_HAS_BRAND_PREFIX] = 1 if cand.brand_prefix is not None else 0
         feats[F_IS_FIRST_CLAUSE] = 1 if ls == 0 else 0
@@ -592,142 +589,47 @@ def compute_vetoes_and_features(
             cat = h.cat_id
             if cat == CAT_DISTRACTION and _is_tld_hit(h):
                 continue
-            # Same-clause LEFT
+            slots = _PROXIMITY.get(cat)
+            if slots is None:
+                continue
             if h.start_cp >= ls and h.end_cp <= cand.start_cp:
-                wdist = _width_dist(doc, h.end_cp, cand.start_cp)
-                cl = _closeness(wdist, same_clause_max_w)
-                if cat == CAT_STRONG_LABEL:
-                    if h.end_cp > max_left_blocker_end:
-                        if cl > feats[F_SAME_STRONG_L]:
-                            feats[F_SAME_STRONG_L] = cl
-                        if not has_imm_conn and _is_connector_between(doc, h.end_cp, cand.start_cp, copula_spans):
-                            has_imm_conn = True
-                elif cat == CAT_SHORT_LABEL:
-                    if h.end_cp > max_left_blocker_end:
-                        if cl > feats[F_SAME_SHORT_L]:
-                            feats[F_SAME_SHORT_L] = cl
-                        if not has_imm_conn and _is_connector_between(doc, h.end_cp, cand.start_cp, copula_spans):
-                            has_imm_conn = True
-                elif cat == CAT_WEAK_LABEL:
-                    if h.end_cp > max_left_blocker_end:
-                        if cl > feats[F_SAME_WEAK_L]:
-                            feats[F_SAME_WEAK_L] = cl
-                        if not has_imm_conn and _is_connector_between(doc, h.end_cp, cand.start_cp, copula_spans):
-                            has_imm_conn = True
-                elif cat == CAT_AUTH_PURPOSE:
-                    if h.end_cp > max_left_blocker_end and cl > feats[F_SAME_AUTH_L]:
-                        feats[F_SAME_AUTH_L] = cl
-                elif cat == CAT_INPUT_ACTION:
-                    if cl > feats[F_SAME_ACTION_L]:
-                        feats[F_SAME_ACTION_L] = cl
-                elif cat == CAT_EXPIRY:
-                    if cl > feats[F_SAME_EXPIRY_L]:
-                        feats[F_SAME_EXPIRY_L] = cl
-                elif cat == CAT_SECRECY:
-                    if cl > feats[F_SAME_SECRECY_L]:
-                        feats[F_SAME_SECRECY_L] = cl
-                elif cat == CAT_REF_BEFORE:
-                    if cl > feats[F_SAME_REF_BEFORE_L]:
-                        feats[F_SAME_REF_BEFORE_L] = cl
-                elif cat == CAT_OTHER_PURPOSE:
-                    if cl > feats[F_SAME_OTHER_PURPOSE_LR]:
-                        feats[F_SAME_OTHER_PURPOSE_LR] = cl
-                elif cat == CAT_DESTINATION:
-                    if cl > feats[F_SAME_DESTINATION_L]:
-                        feats[F_SAME_DESTINATION_L] = cl
-                elif cat == CAT_PASSIVE_STATUS:
-                    if cl > feats[F_SAME_PASSIVE_LR]:
-                        feats[F_SAME_PASSIVE_LR] = cl
-                elif cat == CAT_DISTRACTION:
-                    if cl > feats[F_SAME_DISTRACTION_LR]:
-                        feats[F_SAME_DISTRACTION_LR] = cl
-                elif cat == CAT_CHANGE_CONTACT:
-                    if cl > feats[F_SAME_CHANGE_CONTACT_L]:
-                        feats[F_SAME_CHANGE_CONTACT_L] = cl
-                elif cat == CAT_COPULA:
-                    if cl > feats[F_SAME_COPULA_L]:
-                        feats[F_SAME_COPULA_L] = cl
-
-            # Same-clause RIGHT (fixed blocker guard: h.end_cp <= min_right_blocker_start)
+                if (cat in _LABELS or cat == CAT_AUTH_PURPOSE) and h.end_cp <= max_left_blocker_end:
+                    continue
+                if cat in _LABELS and not has_imm_conn:
+                    has_imm_conn = _is_connector_between(doc, h.end_cp, cand.start_cp, copula_spans)
+                slot = slots[0]
+                distance = _width_dist(doc, h.end_cp, cand.start_cp)
+                window = same_clause_max_w
             elif h.start_cp >= cand.end_cp and h.end_cp <= re_:
-                wdist = _width_dist(doc, cand.end_cp, h.start_cp)
-                cl = _closeness(wdist, same_clause_max_w)
-                if cat == CAT_STRONG_LABEL:
-                    if h.end_cp <= min_right_blocker_start and cl > feats[F_SAME_STRONG_R]:
-                        feats[F_SAME_STRONG_R] = cl
-                elif cat == CAT_SHORT_LABEL:
-                    if h.end_cp <= min_right_blocker_start and cl > feats[F_SAME_SHORT_R]:
-                        feats[F_SAME_SHORT_R] = cl
-                elif cat == CAT_WEAK_LABEL:
-                    if h.end_cp <= min_right_blocker_start and cl > feats[F_SAME_WEAK_R]:
-                        feats[F_SAME_WEAK_R] = cl
-                elif cat == CAT_AUTH_PURPOSE:
-                    if h.end_cp <= min_right_blocker_start and cl > feats[F_SAME_AUTH_R]:
-                        feats[F_SAME_AUTH_R] = cl
-                elif cat == CAT_INPUT_ACTION:
-                    if cl > feats[F_SAME_ACTION_R]:
-                        feats[F_SAME_ACTION_R] = cl
-                elif cat == CAT_EXPIRY:
-                    if cl > feats[F_SAME_EXPIRY_R]:
-                        feats[F_SAME_EXPIRY_R] = cl
-                elif cat == CAT_SECRECY:
-                    if cl > feats[F_SAME_SECRECY_R]:
-                        feats[F_SAME_SECRECY_R] = cl
-                elif cat == CAT_REF_AFTER:
-                    # Only apply refAfter directly to this candidate (not after an intervening digit or right before next candidate)
-                    if wdist <= 4 and not _has_digit_between(cand.end_cp, h.start_cp) and cl > feats[F_SAME_REF_AFTER_R]:
-                        feats[F_SAME_REF_AFTER_R] = cl
-                elif cat == CAT_OTHER_PURPOSE:
-                    if cl > feats[F_SAME_OTHER_PURPOSE_LR]:
-                        feats[F_SAME_OTHER_PURPOSE_LR] = cl
-                elif cat == CAT_PASSIVE_STATUS:
-                    if cl > feats[F_SAME_PASSIVE_LR]:
-                        feats[F_SAME_PASSIVE_LR] = cl
-                elif cat == CAT_DISTRACTION:
-                    if not _has_digit_between(cand.end_cp, h.start_cp) and cl > feats[F_SAME_DISTRACTION_LR]:
-                        feats[F_SAME_DISTRACTION_LR] = cl
-                elif cat == CAT_APPROVAL:
-                    if cl > feats[F_SAME_APPROVAL_R]:
-                        feats[F_SAME_APPROVAL_R] = cl
-
-            # Cross-clause LEFT
+                if (cat in _LABELS or cat == CAT_AUTH_PURPOSE) and h.end_cp > min_right_blocker_start:
+                    continue
+                distance = _width_dist(doc, cand.end_cp, h.start_cp)
+                if cat == CAT_REF_AFTER and distance > 4:
+                    continue
+                if cat in (CAT_REF_AFTER, CAT_DISTRACTION) and _has_digit_between(cand.end_cp, h.start_cp):
+                    continue
+                slot = slots[1]
+                window = same_clause_max_w
             elif h.start_cp >= cls and h.end_cp <= ls:
-                wdist = _width_dist(doc, h.end_cp, cand.start_cp)
-                cl = _closeness(wdist, cross_clause_max_w)
-                if cat == CAT_STRONG_LABEL and cl > feats[F_CROSS_STRONG]:
-                    feats[F_CROSS_STRONG] = cl
-                elif cat == CAT_AUTH_PURPOSE and not has_cross_left_passive and cl > feats[F_CROSS_AUTH]:
-                    feats[F_CROSS_AUTH] = cl
-                elif cat == CAT_EXPIRY and cl > feats[F_CROSS_EXPIRY]:
-                    feats[F_CROSS_EXPIRY] = cl
-                elif cat == CAT_SECRECY and cl > feats[F_CROSS_SECRECY]:
-                    feats[F_CROSS_SECRECY] = cl
-                elif cat == CAT_PASSIVE_STATUS and cl > feats[F_CROSS_PASSIVE]:
-                    feats[F_CROSS_PASSIVE] = cl
-                elif cat == CAT_OTHER_PURPOSE and cl > feats[F_CROSS_OTHER_PURPOSE]:
-                    feats[F_CROSS_OTHER_PURPOSE] = cl
-
-            # Cross-clause RIGHT
+                if cat == CAT_AUTH_PURPOSE and has_cross_left_passive:
+                    continue
+                slot = slots[2]
+                distance = _width_dist(doc, h.end_cp, cand.start_cp)
+                window = cross_clause_max_w
             elif h.start_cp >= re_ and h.end_cp <= cre:
-                wdist = _width_dist(doc, cand.end_cp, h.start_cp)
-                cl = _closeness(wdist, cross_clause_max_w)
-                if cat == CAT_STRONG_LABEL and cl > feats[F_CROSS_STRONG]:
-                    feats[F_CROSS_STRONG] = cl
-                elif cat == CAT_AUTH_PURPOSE and cl > feats[F_CROSS_AUTH]:
-                    feats[F_CROSS_AUTH] = cl
-                elif cat == CAT_EXPIRY and cl > feats[F_CROSS_EXPIRY]:
-                    feats[F_CROSS_EXPIRY] = cl
-                elif cat == CAT_SECRECY and cl > feats[F_CROSS_SECRECY]:
-                    feats[F_CROSS_SECRECY] = cl
-                elif cat == CAT_PASSIVE_STATUS and cl > feats[F_CROSS_PASSIVE]:
-                    feats[F_CROSS_PASSIVE] = cl
-                elif cat == CAT_OTHER_PURPOSE and cl > feats[F_CROSS_OTHER_PURPOSE]:
-                    feats[F_CROSS_OTHER_PURPOSE] = cl
+                slot = slots[2]
+                distance = _width_dist(doc, cand.end_cp, h.start_cp)
+                window = cross_clause_max_w
+            else:
+                continue
+            if slot is not None:
+                value = _closeness(distance, window)
+                if value > feats[slot]:
+                    feats[slot] = value
 
         feats[F_SAME_STRONG_LR] = max(feats[F_SAME_STRONG_L], feats[F_SAME_STRONG_R])
 
         # Structural & relational (38..42)
-        nb = candidates[idx + 1].start_cp if idx + 1 < cand_count else n
         feats[F_HAS_BRACKET_LABEL_R] = 1 if _has_bracketed_label_right(doc, cand.end_cp, nb, hits) else 0
         feats[F_HAS_IMM_CONNECTOR_L] = 1 if has_imm_conn else 0
 
@@ -746,8 +648,7 @@ def compute_vetoes_and_features(
                     no_hard_break = False
                     break
             if no_hard_break:
-                prev_prev = candidates[idx - 2].end_cp if idx >= 2 else 0
-                ext_ls = _compute_left_clause_start(doc, prev_prev, candidates[idx - 1].start_cp, same_clause_max_w)
+                ext_ls = left_starts[idx - 1]
                 best_cr = 0
                 for h in hits:
                     if h.cat_id == CAT_STRONG_LABEL and h.start_cp >= ext_ls and h.end_cp <= candidates[idx - 1].start_cp:
@@ -773,7 +674,7 @@ def compute_vetoes_and_features(
         feats[F_IS_ALPHANUMERIC] = 1 if cand.is_alphanumeric else 0
         feats[F_ALPHA_RANDOMNESS] = cand.alpha_randomness
 
-        st_bits = doc.style_bits[cand.start_cp]
+        st_bits = doc.source_styles[cand.src_start] if doc.source_styles is not None else 0
         prom = 0
         if st_bits & STYLE_BOLD:
             prom += 40
@@ -786,7 +687,7 @@ def compute_vetoes_and_features(
         if st_bits & STYLE_CODE_TAG:
             prom += 40
         feats[F_HTML_PROMINENCE] = min(255, prom)
-        feats[F_HTML_IN_LINK] = 1 if (st_bits & STYLE_IN_LINK) else 0
+        feats[F_HTML_IN_LINK] = int(doc.in_link(cand.start_cp, cand.end_cp))
         feats[F_IS_SENDER_HEADER] = 1 if _is_sender_header_candidate(doc, cand, candidates) else 0
 
         all_features.append(feats)

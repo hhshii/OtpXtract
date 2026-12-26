@@ -5,11 +5,13 @@ Zero third-party dependencies. Pure integer/byte operations matching spec/FORMAT
 
 from __future__ import annotations
 
+from bisect import bisect_left, bisect_right
 from collections import deque
 from dataclasses import dataclass
+from functools import cached_property, lru_cache
 import struct
 import zlib
-from typing import List, Optional, Tuple
+from typing import Callable, List, Optional, Tuple
 
 MAGIC = b"OTPX"
 FORMAT_MAJOR = 1
@@ -88,8 +90,8 @@ def _read_uleb(buf: bytes, off: int) -> Tuple[int, int]:
     shift = 0
     n = len(buf)
     while True:
-        if off >= n:
-            raise ValueError("ULEB128 truncated")
+        if off >= n or shift > 21:
+            raise ValueError("Invalid CANN integer")
         b = buf[off]
         off += 1
         v |= (b & 0x7F) << shift
@@ -108,6 +110,8 @@ def decompress_lzss(data: bytes) -> bytes:
     if len(data) < 4:
         raise ValueError("LZSS stream truncated")
     (out_len,) = struct.unpack_from("<I", data, 0)
+    if out_len > 9 * (len(data) - 4):
+        raise ValueError("Invalid LZSS length")
     out = bytearray(out_len)
     inp = 4
     n = len(data)
@@ -121,14 +125,20 @@ def decompress_lzss(data: bytes) -> bytes:
             if op >= out_len:
                 break
             if (flags & (1 << bit)) == 0:
+                if inp >= n:
+                    raise ValueError("LZSS literal truncated")
                 out[op] = data[inp]
                 inp += 1
                 op += 1
             else:
+                if inp + 2 > n:
+                    raise ValueError("LZSS match truncated")
                 tok = data[inp] | (data[inp + 1] << 8)
                 inp += 2
                 dist = (tok >> 4) + 1
                 mlen = (tok & 0x0F) + 3
+                if dist > op or op + mlen > out_len:
+                    raise ValueError("Invalid LZSS match")
                 src = op - dist
                 for k in range(mlen):
                     out[op + k] = out[src + k]
@@ -157,166 +167,82 @@ class CannTables:
     # Single codepoint folds: (src, dst)
     fold_single_srcs: Tuple[int, ...]
     fold_single_dsts: Tuple[int, ...]
-    # Precomputed ASCII 0..127 fast tables
-    ascii_class: Tuple[int, ...]
-    ascii_width: Tuple[int, ...]
-    ascii_fold: Tuple[int, ...]
-    ascii_drop: Tuple[bool, ...]
-    # Fast per-ASCII tuple: (kind, folded_cp, char_class, width, is_upper)
-    # kind: 0=normal, 1=drop, 2=space, 3=newline, 4=cr, 5=digit
-    ascii_lut: Tuple[Tuple[int, int, int, int, bool], ...]
+
+    @cached_property
+    def ascii_columns(self) -> Optional[Tuple[bytes, bytes, bytes]]:
+        # bytes.translate runs the common one-to-one mapping in native code.
+        # Custom tables with drops or unusual widths use the scalar path.
+        entries = list(map(self.entry, range(128)))
+        if any(cc < 0 or width != 1 or (cc == CC_SPACE and cp not in (9, 32))
+               or (cc == CC_NEWLINE and cp not in (10, 13))
+               for cp, (_, cc, _, width) in enumerate(entries)):
+            return None
+        folded, classes, scripts, _ = zip(*entries)
+        padding = bytes(128)
+        return bytes(folded) + padding, bytes(classes) + padding, bytes(scripts) + padding
+
+    @cached_property
+    def entry(self) -> Callable[[int], Tuple[int, int, int, int]]:
+        """Return folded codepoint, class, digit script and width."""
+        @lru_cache(maxsize=2048)
+        def lookup(cp: int) -> Tuple[int, int, int, int]:
+            if cp == 13:
+                return 10, CC_NEWLINE, 0, 1
+            if self.is_drop(cp):
+                return cp, -1, 0, 0
+            if cp == 10:
+                return 10, CC_NEWLINE, 0, 1
+            if cp in (9, 32, 0xA0, 0x1680, 0x202F, 0x205F, 0x3000) or 0x2000 <= cp <= 0x200A:
+                return 32, CC_SPACE, 0, 1
+            digit, script = self.nd_digit(cp)
+            if digit >= 0:
+                return 48 + digit, CC_DIGIT, script, 1
+            folded = self.fold_cp(cp)
+            cc, width = self.classify(folded)
+            if cc == CC_SPACE:
+                return 32, CC_SPACE, 0, 1
+            return folded, cc, 0, width
+        return lookup
 
     def is_drop(self, cp: int) -> bool:
-        if cp < 128:
-            return self.ascii_drop[cp]
-        starts = self.drop_starts
-        lo, hi = 0, len(starts) - 1
-        while lo <= hi:
-            mid = (lo + hi) >> 1
-            if cp < starts[mid]:
-                hi = mid - 1
-            elif cp > self.drop_ends[mid]:
-                lo = mid + 1
-            else:
-                return True
-        return False
+        i = bisect_right(self.drop_starts, cp) - 1
+        return i >= 0 and cp <= self.drop_ends[i]
 
     def nd_digit(self, cp: int) -> Tuple[int, int]:
-        """Return (digit 0..9, script_id 1..68) or (-1, 0)."""
-        if 48 <= cp <= 57:
-            return (cp - 48, 1)
+        """Return (digit, script_id), or (-1, 0) for a non-digit."""
         if cp < 0x0660:
-            return (-1, 0)
+            return (cp - 48, 1) if 48 <= cp <= 57 else (-1, 0)
         if 0xFF10 <= cp <= 0xFF19:
-            return (cp - 0xFF10, 2)
-        zeros = self.nd_zeros
-        lo, hi = 0, len(zeros) - 1
-        while lo <= hi:
-            mid = (lo + hi) >> 1
-            z = zeros[mid]
-            if cp < z:
-                hi = mid - 1
-            elif cp > z + 9:
-                lo = mid + 1
-            else:
-                return (cp - z, self.nd_scripts[mid])
+            return cp - 0xFF10, 2
+        i = bisect_right(self.nd_zeros, cp) - 1
+        if i >= 0 and cp < self.nd_zeros[i] + 10:
+            return cp - self.nd_zeros[i], self.nd_scripts[i]
         return (-1, 0)
 
     def fold_cp(self, cp: int) -> int:
+        i = bisect_left(self.fold_single_srcs, cp)
+        if i < len(self.fold_single_srcs) and self.fold_single_srcs[i] == cp:
+            return self.fold_single_dsts[i]
         if cp < 128:
-            return self.ascii_fold[cp]
-        # Single map first (exact overrides take priority)
-        srcs = self.fold_single_srcs
-        lo, hi = 0, len(srcs) - 1
-        while lo <= hi:
-            mid = (lo + hi) >> 1
-            s = srcs[mid]
-            if cp < s:
-                hi = mid - 1
-            elif cp > s:
-                lo = mid + 1
-            else:
-                return self.fold_single_dsts[mid]
-        # Strided linear runs
-        rstarts = self.fold_run_starts
-        lo, hi = 0, len(rstarts) - 1
-        while lo <= hi:
-            mid = (lo + hi) >> 1
-            if cp < rstarts[mid]:
-                hi = mid - 1
-            elif cp > self.fold_run_ends[mid]:
-                lo = mid + 1
-            else:
-                stride = self.fold_run_strides[mid]
-                if (cp - rstarts[mid]) % stride == 0:
-                    return cp + self.fold_run_deltas[mid]
-                return cp
+            return cp + 32 if 65 <= cp <= 90 else cp
+        i = bisect_right(self.fold_run_starts, cp) - 1
+        if i >= 0 and cp <= self.fold_run_ends[i] and (cp - self.fold_run_starts[i]) % self.fold_run_strides[i] == 0:
+            return cp + self.fold_run_deltas[i]
         return cp
 
     def classify(self, cp: int) -> Tuple[int, int]:
-        """Return (char_class, width) for an already-folded codepoint."""
-        if cp < 128:
-            return (self.ascii_class[cp], self.ascii_width[cp])
-        starts = self.class_starts
-        lo, hi = 0, len(starts) - 1
-        while lo <= hi:
-            mid = (lo + hi) >> 1
-            if cp < starts[mid]:
-                hi = mid - 1
-            elif cp > self.class_ends[mid]:
-                lo = mid + 1
-            else:
-                return (self.class_vals[mid], self.class_widths[mid])
-        return (CC_OTHER, 1)
+        i = bisect_right(self.class_starts, cp) - 1
+        if i >= 0 and cp <= self.class_ends[i]:
+            return self.class_vals[i], self.class_widths[i]
+        return CC_OTHER, 1
 
 
 @dataclass(frozen=True)
 class ACAutomaton:
-    """CSR Aho-Corasick with root[256] dense table and depth-1 high-fanout dense tables."""
     num_states: int
-    root_next: Tuple[int, ...]             # 256 entries
-    dense_map: Tuple[int, ...]             # state -> dense table index or -1
-    dense_tables: Tuple[Tuple[int, ...], ...]  # each 64 entries for b in 0x80..0xBF or 256
-    dense_base: Tuple[int, ...]            # starting byte for each dense table (0 or 0x80)
-    dense_len: Tuple[int, ...]             # 64 or 256
-    edge_start: Tuple[int, ...]            # len = num_states + 1
-    edge_byte: Tuple[int, ...]
-    edge_next: Tuple[int, ...]
-    fail: Tuple[int, ...]
-    out_start: Tuple[int, ...]             # len = num_states + 1
-    out_cat_mask: Tuple[int, ...]
-    out_cp_len: Tuple[int, ...]
-    out_flags: Tuple[int, ...]
-
-    def step(self, state: int, b: int) -> int:
-        while True:
-            if state == 0:
-                return self.root_next[b]
-            d_idx = self.dense_map[state]
-            if d_idx >= 0:
-                base = self.dense_base[d_idx]
-                rel = b - base
-                if 0 <= rel < self.dense_len[d_idx]:
-                    nxt = self.dense_tables[d_idx][rel]
-                    if nxt != 0:
-                        return nxt
-                # Also check CSR fallback if byte outside dense range (rare)
-                if rel < 0 or rel >= self.dense_len[d_idx]:
-                    lo = self.edge_start[state]
-                    hi = self.edge_start[state + 1]
-                    eb = self.edge_byte
-                    for k in range(lo, hi):
-                        if eb[k] == b:
-                            return self.edge_next[k]
-                state = self.fail[state]
-                continue
-            lo = self.edge_start[state]
-            hi = self.edge_start[state + 1]
-            eb = self.edge_byte
-            if hi - lo <= 8:
-                found = -1
-                for k in range(lo, hi):
-                    if eb[k] == b:
-                        found = self.edge_next[k]
-                        break
-                if found >= 0:
-                    return found
-            else:
-                l_i, r_i = lo, hi - 1
-                found = -1
-                while l_i <= r_i:
-                    mid = (l_i + r_i) >> 1
-                    mb = eb[mid]
-                    if mb == b:
-                        found = self.edge_next[mid]
-                        break
-                    if mb < b:
-                        l_i = mid + 1
-                    else:
-                        r_i = mid - 1
-                if found >= 0:
-                    return found
-            state = self.fail[state]
+    root_next: Tuple[int, ...]
+    advance: Callable[[int, int], int]
+    outputs: Tuple[Tuple[Tuple[int, int, bool], ...], ...]  # mask, scalar length, boundary
 
 
 @dataclass(frozen=True)
@@ -325,28 +251,36 @@ class TreeHead:
     tree_count: int
     base_logit_q10: int
     max_abs_sum: int
-    tree_offsets: Tuple[int, ...]   # len = tree_count
-    feat_idx: Tuple[int, ...]       # 0xFF => leaf
-    threshold: Tuple[int, ...]      # u8 for internal
-    right_or_leaf: Tuple[int, ...]  # u16 right offset for internal, i16 leaf value for leaf
+    blocks: Tuple[Tuple[tuple, int, int], ...]
+
+    @cached_property
+    def _evaluate(self) -> Callable[[bytes, Optional[int]], int]:
+        # Messages with different codes often have identical integer features.
+        # The per-head cache holds feature bytes and scores, never text or codes.
+        blocks, base = self.blocks, self.base_logit_q10
+
+        @lru_cache(maxsize=512)
+        def evaluate(features: bytes, cutoff: Optional[int]) -> int:
+            total = base
+            for trees, lower, upper in blocks:
+                for feature, value, left, right in trees:
+                    while feature is not None:
+                        feature, value, left, right = left if features[feature] <= value else right
+                    total += value
+                if cutoff is not None:
+                    if total + lower >= cutoff:
+                        return total + lower
+                    if total + upper < cutoff:
+                        return total + upper
+            return total
+
+        return evaluate
 
     def score_q10(self, features: List[int]) -> int:
-        total = self.base_logit_q10
-        f_idx = self.feat_idx
-        thr = self.threshold
-        rol = self.right_or_leaf
-        for root in self.tree_offsets:
-            node = root
-            while True:
-                fi = f_idx[node]
-                if fi == 0xFF:
-                    total += rol[node]
-                    break
-                if features[fi] <= thr[node]:
-                    node += 1
-                else:
-                    node = root + rol[node]
-        return total
+        return self._evaluate(bytes(features), None)
+
+    def meets_threshold(self, features: List[int], cutoff: int) -> bool:
+        return self._evaluate(bytes(features), cutoff) >= cutoff
 
 
 @dataclass(frozen=True)
@@ -392,6 +326,8 @@ def _parse_cann(payload: bytes) -> CannTables:
     for i in range(range_count):
         ds, off = _read_uleb(payload, off)
         dl, off = _read_uleb(payload, off)
+        if off >= len(payload):
+            raise ValueError("CANN class truncated")
         cw = payload[off]
         off += 1
         s = prev + ds
@@ -427,6 +363,8 @@ def _parse_cann(payload: bytes) -> CannTables:
     prev = 0
     for i in range(nd_count):
         dz, off = _read_uleb(payload, off)
+        if off >= len(payload) or not payload[off]:
+            raise ValueError("Invalid CANN digit script")
         sid = payload[off]
         off += 1
         z = prev + dz
@@ -445,12 +383,15 @@ def _parse_cann(payload: bytes) -> CannTables:
     for _ in range(fold_run_count):
         ds, off = _read_uleb(payload, off)
         dl, off = _read_uleb(payload, off)
+        if off >= len(payload):
+            raise ValueError("CANN fold run truncated")
         stride = payload[off]
         off += 1
         delta, off = _read_sleb(payload, off)
         s = prev + ds
         e = s + dl
-        if s > e or stride == 0:
+        if (s > e or stride == 0 or e > 0x10FFFF or s + delta < 0 or e + delta > 0x10FFFF
+                or (fr_starts and s <= prev)):
             raise ValueError("CANN invalid fold run")
         prev = s
         fr_starts.append(s)
@@ -467,50 +408,12 @@ def _parse_cann(payload: bytes) -> CannTables:
         dd, off = _read_sleb(payload, off)
         src = prev + ds
         dst = src + dd
-        if (i > 0 and src <= prev) or dst < 0 or dst > 0x10FFFF:
+        if ((i > 0 and src <= prev) or src > 0x10FFFF or dst < 0 or dst > 0x10FFFF
+                or (src < 128 and dst >= 128)):
             raise ValueError("CANN invalid fold single")
         prev = src
         fs_srcs.append(src)
         fs_dsts.append(dst)
-
-    # Precompute ASCII 0..127 fast tables
-    ascii_drop = [False] * 128
-    for s, e in zip(d_starts, d_ends):
-        if s >= 128:
-            break
-        for cp in range(s, min(e, 127) + 1):
-            ascii_drop[cp] = True
-    ascii_fold = [cp + 32 if 65 <= cp <= 90 else cp for cp in range(128)]
-    for s, d in zip(fs_srcs, fs_dsts):
-        if s < 128:
-            ascii_fold[s] = d
-    ascii_class = [CC_OTHER] * 128
-    ascii_width = [1] * 128
-    for s, e, cc, w in zip(c_starts, c_ends, c_vals, c_widths):
-        if s >= 128:
-            break
-        for cp in range(s, min(e, 127) + 1):
-            ascii_class[cp] = cc
-            ascii_width[cp] = w
-
-    ascii_lut: List[Tuple[int, int, int, int, bool]] = []
-    for cp in range(128):
-        if cp == 0x0D:
-            ascii_lut.append((4, 0x0A, CC_NEWLINE, 1, False))
-        elif ascii_drop[cp]:
-            ascii_lut.append((1, cp, CC_OTHER, 0, False))
-        elif cp == 0x20 or cp == 0x09:
-            ascii_lut.append((2, 0x20, CC_SPACE, 1, False))
-        elif cp == 0x0A:
-            ascii_lut.append((3, 0x0A, CC_NEWLINE, 1, False))
-        elif 48 <= cp <= 57:
-            ascii_lut.append((5, cp, CC_DIGIT, 1, False))
-        else:
-            f = ascii_fold[cp]
-            cc = ascii_class[f]
-            w = ascii_width[f]
-            kind = 2 if cc == CC_SPACE else 0
-            ascii_lut.append((kind, f, cc, w, 65 <= cp <= 90))
 
     return CannTables(
         tuple(c_starts), tuple(c_ends), tuple(c_vals), tuple(c_widths),
@@ -518,8 +421,6 @@ def _parse_cann(payload: bytes) -> CannTables:
         tuple(nd_zeros), tuple(nd_scripts),
         tuple(fr_starts), tuple(fr_ends), tuple(fr_strides), tuple(fr_deltas),
         tuple(fs_srcs), tuple(fs_dsts),
-        tuple(ascii_class), tuple(ascii_width), tuple(ascii_fold), tuple(ascii_drop),
-        tuple(ascii_lut),
     )
 
 
@@ -532,13 +433,8 @@ def _build_ac_from_lexi(payload: bytes) -> ACAutomaton:
     if cat_count > 32:
         raise ValueError("LEXI category count exceeds 32")
 
-    # Build LCRS trie in O(total bytes) taking advantage of sorted UTF-8 entries
-    first_child: List[int] = [-1]
-    last_child: List[int] = [-1]
-    next_sib: List[int] = [-1]
-    node_byte: List[int] = [0]
-    node_outs: List[List[Tuple[int, int, int]]] = [[]]
-
+    terms: List[bytes] = []
+    matches: List[Tuple[int, int, bool]] = []
     prev_bytes = b""
     for _ in range(entry_count):
         if off + 3 > len(payload):
@@ -547,8 +443,10 @@ def _build_ac_from_lexi(payload: bytes) -> ACAutomaton:
         slen = payload[off + 1]
         meta = payload[off + 2]
         off += 3
-        flags = 1 if (meta & 0x80) else 0
+        boundary = bool(meta & 0x80)
         if (meta & 0x40) == 0:
+            if (meta & 0x3F) >= cat_count:
+                raise ValueError("Invalid LEXI category")
             cat_mask = 1 << (meta & 0x3F)
         else:
             if off + 3 > len(payload):
@@ -559,158 +457,74 @@ def _build_ac_from_lexi(payload: bytes) -> ACAutomaton:
             raise ValueError("LEXI entry out of bounds")
         term = prev_bytes[:plen] + payload[off : off + slen]
         off += slen
-        if term <= prev_bytes and prev_bytes:
+        if term <= prev_bytes:
             raise ValueError("LEXI entries not strictly sorted")
         prev_bytes = term
-        cp_len = 0
-        for b in term:
-            if (b & 0xC0) != 0x80:
-                cp_len += 1
+        terms.append(term)
+        matches.append((cat_mask, len(term.decode("utf-8")), boundary))
 
-        state = 0
-        for b in term:
-            lc = last_child[state]
-            if lc >= 0 and node_byte[lc] == b:
-                state = lc
-            else:
-                nxt = len(first_child)
-                first_child.append(-1)
-                last_child.append(-1)
-                next_sib.append(-1)
-                node_byte.append(b)
-                node_outs.append([])
-                if lc >= 0:
-                    next_sib[lc] = nxt
-                else:
-                    first_child[state] = nxt
-                last_child[state] = nxt
-                state = nxt
-        node_outs[state].append((cat_mask, cp_len, flags))
+    # Sorted terms with the same prefix form a contiguous range. Number states
+    # breadth-first so each transition's index is also its destination.
+    queue = deque([(0, len(terms), 0)])
+    labels = bytearray([0])
+    starts = [1]
+    fail = [0]
+    root = [0] * 256
+    dense: List[Optional[List[int]]] = [None] * 257
+    outputs: List[Tuple[Tuple[int, int, bool], ...]] = []
 
-    num_states = len(first_child)
+    def step(state: int, byte: int) -> int:
+        while state:
+            lo, hi = starts[state], starts[state + 1]
+            if hi - lo >= 16 and state < len(dense) and dense[state] is not None:
+                if 0x80 <= byte <= 0xBF:
+                    return dense[state][byte - 0x80]
+                return root[byte]
+            if hi - lo > 1:
+                lo = bisect_left(labels, byte, lo, hi)
+            if lo < hi and labels[lo] == byte:
+                return lo
+            state = fail[state]
+        return root[byte]
 
-    # Convert LCRS to CSR + build root[256] + depth-1 high-fanout dense tables
-    edge_start = [0] * (num_states + 1)
-    edge_byte_list: List[int] = []
-    edge_next_list: List[int] = []
-    for s in range(num_states):
-        edge_start[s] = len(edge_byte_list)
-        c = first_child[s]
-        while c >= 0:
-            edge_byte_list.append(node_byte[c])
-            edge_next_list.append(c)
-            c = next_sib[c]
-    edge_start[num_states] = len(edge_byte_list)
+    while queue:
+        first, stop, depth = queue.popleft()
+        state = len(outputs)
+        suffix = fail[state]
+        inherited = outputs[suffix] if state else ()
+        if first < stop and len(terms[first]) == depth:
+            inherited += (matches[first],)
+            first += 1
+        outputs.append(inherited)
+        while first < stop:
+            byte = terms[first][depth]
+            end = first + 1
+            while end < stop and terms[end][depth] == byte:
+                end += 1
+            if not state:
+                root[byte] = len(labels)
+            fail.append(step(suffix, byte) if state else 0)
+            labels.append(byte)
+            queue.append((first, end, depth + 1))
+            first = end
+        if depth == 1 and len(labels) - starts[state] >= 16 and 0x80 <= labels[starts[state]] <= labels[-1] <= 0xBF:
+            table = [0] * 64
+            for k in range(starts[state], len(labels)):
+                table[labels[k] - 0x80] = k
+            dense[state] = table
+        starts.append(len(labels))
 
-    root_next = [0] * 256
-    for k in range(edge_start[0], edge_start[1]):
-        root_next[edge_byte_list[k]] = edge_next_list[k]
+    # Bounded per-model memoization of automaton transitions. No message or
+    # candidate string is retained. UTF-8 encoding is below the cache boundary.
+    @lru_cache(maxsize=4096)
+    def advance(state: int, cp: int) -> int:
+        if cp < 128:
+            return step(state, cp)
+        for byte in chr(cp).encode("utf-8", "surrogatepass"):
+            state = step(state, byte)
+        return state
 
-    dense_map = [-1] * num_states
-    dense_tables: List[Tuple[int, ...]] = []
-    dense_base: List[int] = []
-    dense_len: List[int] = []
-
-    # Depth-1 high-fanout dense tables (e.g. UTF-8 CJK lead bytes 0xE4..0xE9 -> 0x80..0xBF)
-    for k in range(edge_start[0], edge_start[1]):
-        child = edge_next_list[k]
-        lo = edge_start[child]
-        hi = edge_start[child + 1]
-        deg = hi - lo
-        if deg >= 16:
-            min_b = edge_byte_list[lo]
-            max_b = edge_byte_list[hi - 1]
-            if min_b >= 0x80 and max_b <= 0xBF:
-                tbl = [0] * 64
-                for j in range(lo, hi):
-                    tbl[edge_byte_list[j] - 0x80] = edge_next_list[j]
-                dense_map[child] = len(dense_tables)
-                dense_tables.append(tuple(tbl))
-                dense_base.append(0x80)
-                dense_len.append(64)
-            else:
-                tbl = [0] * 256
-                for j in range(lo, hi):
-                    tbl[edge_byte_list[j]] = edge_next_list[j]
-                dense_map[child] = len(dense_tables)
-                dense_tables.append(tuple(tbl))
-                dense_base.append(0)
-                dense_len.append(256)
-
-    # BFS failure links + dictionary suffix output merging
-    fail = [0] * num_states
-    q: deque[int] = deque()
-    for k in range(edge_start[0], edge_start[1]):
-        v = edge_next_list[k]
-        fail[v] = 0
-        q.append(v)
-
-    def _find_edge(st: int, b: int) -> int:
-        if st == 0:
-            return root_next[b]
-        lo = edge_start[st]
-        hi = edge_start[st + 1]
-        l_i, r_i = lo, hi - 1
-        while l_i <= r_i:
-            mid = (l_i + r_i) >> 1
-            mb = edge_byte_list[mid]
-            if mb == b:
-                return edge_next_list[mid]
-            if mb < b:
-                l_i = mid + 1
-            else:
-                r_i = mid - 1
-        return 0
-
-    while q:
-        u = q.popleft()
-        for k in range(edge_start[u], edge_start[u + 1]):
-            b = edge_byte_list[k]
-            v = edge_next_list[k]
-            f = fail[u]
-            while f != 0 and _find_edge(f, b) == 0:
-                f = fail[f]
-            fv = _find_edge(f, b)
-            fail[v] = fv
-            if node_outs[fv]:
-                # Merge suffix outputs deterministically
-                existing = set(node_outs[v])
-                for item in node_outs[fv]:
-                    if item not in existing:
-                        node_outs[v].append(item)
-                        existing.add(item)
-            q.append(v)
-
-    # Flatten outputs
-    out_start = [0] * (num_states + 1)
-    out_cat_mask: List[int] = []
-    out_cp_len: List[int] = []
-    out_flags: List[int] = []
-    for s in range(num_states):
-        out_start[s] = len(out_cat_mask)
-        # Sort outputs by (cp_len, flags, cat_mask) for strict determinism
-        for cm, cl, fl in sorted(node_outs[s], key=lambda x: (x[1], x[2], x[0])):
-            out_cat_mask.append(cm)
-            out_cp_len.append(cl)
-            out_flags.append(fl)
-    out_start[num_states] = len(out_cat_mask)
-
-    return ACAutomaton(
-        num_states=num_states,
-        root_next=tuple(root_next),
-        dense_map=tuple(dense_map),
-        dense_tables=tuple(dense_tables),
-        dense_base=tuple(dense_base),
-        dense_len=tuple(dense_len),
-        edge_start=tuple(edge_start),
-        edge_byte=tuple(edge_byte_list),
-        edge_next=tuple(edge_next_list),
-        fail=tuple(fail),
-        out_start=tuple(out_start),
-        out_cat_mask=tuple(out_cat_mask),
-        out_cp_len=tuple(out_cp_len),
-        out_flags=tuple(out_flags),
-    )
+    return ACAutomaton(len(labels), tuple(root), advance, tuple(outputs))
 
 
 def _parse_tree_section(payload: bytes, feature_count: int) -> TreeHead:
@@ -727,48 +541,44 @@ def _parse_tree_section(payload: bytes, feature_count: int) -> TreeHead:
         off += 12
         if max_abs >= (1 << 31):
             raise ValueError("TREE max_abs_sum exceeds i32 safety bound")
-        tree_offsets: List[int] = []
-        feat_idx: List[int] = []
-        threshold: List[int] = []
-        right_or_leaf: List[int] = []
+        roots = []
+        bounds = []
         for _ in range(tree_count):
-            if off + 1 > len(payload):
+            if off >= len(payload):
                 raise ValueError("TREE nodeCount truncated")
-            node_count = payload[off]
+            count = payload[off]
             off += 1
-            if node_count == 0 or off + node_count * 3 > len(payload):
+            if not count or off + count * 3 > len(payload):
                 raise ValueError("TREE nodes truncated")
-            base_idx = len(feat_idx)
-            tree_offsets.append(base_idx)
-            for local_i in range(node_count):
-                fi = payload[off]
-                if fi == 0xFF:
-                    (leaf_val,) = struct.unpack_from("<h", payload, off + 1)
-                    feat_idx.append(0xFF)
-                    threshold.append(0)
-                    right_or_leaf.append(leaf_val)
+            # Child offsets are forward-only. Linking in reverse order avoids
+            # retaining both the original columns and the linked forest.
+            nodes: list = [None] * count
+            leaves = []
+            for i in reversed(range(count)):
+                pos = off + 3 * i
+                feature = payload[pos]
+                if feature == 0xFF:
+                    value = struct.unpack_from("<h", payload, pos + 1)[0]
+                    nodes[i] = (None, value, None, None)
+                    leaves.append(value)
                 else:
-                    thr = payload[off + 1]
-                    right_off = payload[off + 2]
-                    if fi >= feature_count:
-                        raise ValueError(f"TREE featIdx {fi} >= {feature_count}")
-                    if local_i + 1 >= node_count or right_off <= local_i or right_off >= node_count:
-                        raise ValueError("TREE invalid child offset")
-                    feat_idx.append(fi)
-                    threshold.append(thr)
-                    right_or_leaf.append(right_off)
-                off += 3
+                    right = payload[pos + 2]
+                    if feature >= feature_count or not i < right < count:
+                        raise ValueError("Invalid TREE split")
+                    nodes[i] = (feature, payload[pos + 1], nodes[i + 1], nodes[right])
+            roots.append(nodes[0])
+            bounds.append((min(leaves), max(leaves)))
+            off += count * 3
         if head_id == 0:
-            code_head = TreeHead(
-                head_id=head_id,
-                tree_count=tree_count,
-                base_logit_q10=base_logit,
-                max_abs_sum=max_abs,
-                tree_offsets=tuple(tree_offsets),
-                feat_idx=tuple(feat_idx),
-                threshold=tuple(threshold),
-                right_or_leaf=tuple(right_or_leaf),
-            )
+            # Each block stores conservative bounds on the remaining logit.
+            blocks = []
+            lower = upper = 0
+            for start in reversed(range(0, tree_count, 8)):
+                blocks.append((tuple(roots[start:start + 8]), lower, upper))
+                for lo, hi in bounds[start:start + 8]:
+                    lower += lo
+                    upper += hi
+            code_head = TreeHead(head_id, tree_count, base_logit, max_abs, tuple(reversed(blocks)))
     if code_head is None:
         raise ValueError("TREE missing head_id=0 (CODE_SCORER)")
     return code_head
@@ -810,11 +620,14 @@ def load_model(data: bytes) -> OtpModel:
 
     # FEAT
     feat_payload = sections[b"FEAT"]
-    if len(feat_payload) < 8:
+    if len(feat_payload) < 8 + 2 * FEATURE_COUNT:
         raise ValueError("FEAT truncated")
     feat_count, same_w, cross_w, _ = struct.unpack_from("<HHHH", feat_payload, 0)
     if feat_count != FEATURE_COUNT:
         raise ValueError(f"Unexpected featureCount {feat_count}")
+
+    if struct.unpack_from(f"<{feat_count}H", feat_payload, 8) != tuple(range(feat_count)):
+        raise ValueError("Unexpected FEAT ordering")
 
     cann = _parse_cann(sections[b"CANN"])
     automaton = _build_ac_from_lexi(sections[b"LEXI"])

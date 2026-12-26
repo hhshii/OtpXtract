@@ -39,6 +39,24 @@ onMounted(() => {
 
 onBeforeUnmount(() => observer?.disconnect());
 
+const runtimeRows = computed(() => {
+  const rp = runtimesPerf.value;
+  const defs = [
+    { key: "typescript", label: "TypeScript (Bun)" },
+    { key: "swift", label: "Swift (Zero-Foundation)" },
+    { key: "kotlin", label: "Kotlin (JVM)" },
+    { key: "python", label: "Python (Pure Stdlib)" },
+  ];
+  return defs.filter((d) => rp[d.key]).map((d) => ({ label: d.label, data: rp[d.key] }));
+});
+
+const coreLatency = computed(() => {
+  const first = runtimeRows.value[0];
+  return first
+    ? { label: first.label, microseconds: first.data.core_257.extractCode_us.p50 }
+    : { label: "Python analyze", microseconds: report.baselines.otpxtract_python.core_257.p50_us };
+});
+
 const baselines = computed(() => {
   const list: Array<{ key: string; label: string; primary: boolean; prov: string; p50: string }> = [
     {
@@ -46,9 +64,7 @@ const baselines = computed(() => {
       label: "OtpXtract v1.0",
       primary: true,
       prov: fmtPct(report.codedrop_compat.provider.accuracy),
-      p50: runtimesPerf.value.typescript
-        ? `${runtimesPerf.value.typescript.core_257.extractCode_us.p50.toFixed(2)} µs (TS)`
-        : `${report.baselines.otpxtract_python.core_257.p50_us.toFixed(1)} µs (Py)`,
+      p50: `${coreLatency.value.microseconds.toFixed(2)} µs · ${coreLatency.value.label}`,
     },
   ];
   if (hasPom.value) {
@@ -90,17 +106,6 @@ const externalOssRows = [
   { name: "thunderbird-vericode", tag: "Rules", primary: false, oodF1: 66.7, recall: "50.6%", wrong: 1, negFa: "1/45", p50: "4.88 µs", size: "17 KB" },
 ];
 
-const runtimeRows = computed(() => {
-  const rp = runtimesPerf.value;
-  const defs = [
-    { key: "typescript", label: "TypeScript (Bun)" },
-    { key: "swift", label: "Swift (Zero-Foundation)" },
-    { key: "kotlin", label: "Kotlin (JVM)" },
-    { key: "python", label: "Python (Pure Stdlib)" },
-  ];
-  return defs.filter((d) => rp[d.key]).map((d) => ({ label: d.label, data: rp[d.key] }));
-});
-
 const getBaseline = (key: string) => (report.baselines as Record<string, any>)[key];
 
 function rowDelay(idx: number): string {
@@ -126,10 +131,8 @@ function rowDelay(idx: number): string {
         <div class="ox-kpi-lbl">{{ isZh ? "30 语种直接召回" : "30-language direct recall" }}</div>
       </div>
       <div class="ox-kpi">
-        <div class="ox-kpi-val">
-          {{ runtimesPerf.typescript ? `${runtimesPerf.typescript.core_257.extractCode_us.p50.toFixed(1)} µs` : fmtPct(report.email_html.recall) }}
-        </div>
-        <div class="ox-kpi-lbl">{{ isZh ? "TS / Swift 中位耗时" : "TS / Swift p50 latency" }}</div>
+        <div class="ox-kpi-val">{{ coreLatency.microseconds.toFixed(2) }} µs</div>
+        <div class="ox-kpi-lbl">{{ coreLatency.label }} {{ isZh ? "核心集 p50 耗时" : "Core 257 p50" }}</div>
       </div>
     </div>
 
@@ -142,7 +145,7 @@ function rowDelay(idx: number): string {
         {{ isZh ? "7 个开源库自家测试集（274 条）" : "7 upstream OSS test suites (274)" }}
       </button>
       <button v-if="runtimeRows.length" type="button" role="tab" :aria-selected="activeTab === 'runtimes'" class="ox-vtab" :class="{ active: activeTab === 'runtimes' }" @click="activeTab = 'runtimes'">
-        {{ isZh ? "四端原生耗时与体积" : "4-runtime speed & size" }}
+        {{ isZh ? "运行耗时与体积" : "Runtime speed & size" }}
       </button>
     </div>
 
@@ -229,7 +232,7 @@ function rowDelay(idx: number): string {
 
     <!-- Tab 3: 4 Runtimes -->
     <div v-else-if="activeTab === 'runtimes' && runtimeRows.length" class="ox-card">
-      <div class="ox-sec-title">{{ isZh ? "四端原生耗时实测（Apple Silicon，微秒 µs）" : "Native latency across all 4 runtimes (Apple Silicon, µs)" }}</div>
+      <div class="ox-sec-title">{{ isZh ? "各运行时耗时实测（微秒 µs）" : "Latency by runtime (µs)" }}</div>
       <div class="ox-table-wrap">
         <table class="ox-table">
           <thead>

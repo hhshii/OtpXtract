@@ -4,7 +4,7 @@ layout: home
 hero:
   name: OtpXtract
   text: Local OTP extraction that knows when to stay quiet
-  tagline: Pull verification codes out of SMS and raw HTML emails in ~5 µs. One 12.3 KB model, no regex, no network calls, identical results in TypeScript, Swift, Python, and Kotlin.
+  tagline: Pull verification codes out of SMS and raw HTML emails locally. One 12.6 KB gzipped model, no regex, no network calls, identical results in TypeScript, Swift, Python, and Kotlin.
   image:
     light: /logo.svg
     dark: /logo-dark.svg
@@ -25,8 +25,8 @@ features:
     details: Regex parsers love grabbing order IDs, lobby door codes, and 2FA backup lists. OtpXtract combines hard structural vetoes with integer tree thresholds calibrated to 0 false accepts across 5,159 tricky negative messages.
   - title: Same output in 4 languages
     details: Native TypeScript, Swift (no Foundation), Python, and Kotlin runtimes share one binary model with frozen Unicode 15.1 tables. Differential fuzzing checks that all four agree bit-for-bit.
-  - title: 12.3 KB and synchronous
-    details: No WASM boot step, no async init, no third-party dependencies. Load it in a browser, Cloudflare Worker, iOS extension, or Android app and call it inline in about 5 µs.
+  - title: 12.6 KB and synchronous
+    details: No WASM boot step, no async init, no third-party dependencies. Load it in a browser, Cloudflare Worker, iOS extension, or Android app and call it inline. On an Apple M2 Pro, TypeScript (Bun) took 4.25 µs per message at the median on Core 257.
   - title: More than the bare digits
     details: Returns the sender/provider, expiry in seconds, WebOTP domain, and intent alongside the code, and parses raw HTML emails directly. Ambiguous messages can mask all digits via escalation() before calling an LLM.
 ---

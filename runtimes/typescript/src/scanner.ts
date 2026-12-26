@@ -1,6 +1,6 @@
 // Zero-regex scanners: Aho-Corasick lexicon hits, WebOTP lines, and numeric/alphanumeric candidates.
 
-import { CanonDoc } from "./canon.js";
+import { CanonDoc, STYLE_IN_LINK, utf16End } from "./canon.js";
 import {
   ACAutomaton,
   CAT_UNIT_TIME,
@@ -97,11 +97,10 @@ export function scanLexicon(doc: CanonDoc, automaton: ACAutomaton): LexiconHit[]
           }
         }
         let mask = outCatMask[o];
-        let catId = 0;
         while (mask !== 0) {
-          if ((mask & 1) !== 0) hits.push({ catId, startCp, endCp });
-          mask >>>= 1;
-          catId++;
+          const catId = 31 - Math.clz32(mask & -mask);
+          hits.push({ catId, startCp, endCp });
+          mask &= mask - 1;
         }
       }
     }
@@ -135,54 +134,39 @@ function isValidHost(cps: Int32Array, s: number, e: number): boolean {
   return hasDot && labelLen >= 2 && cps[e - 1] !== 45;
 }
 
-export function scanWebOtp(doc: CanonDoc): WebOtpMatch[] {
-  const cps = doc.cps;
-  const n = cps.length;
+// Only a complete @host #code [@embedded] line can bind a numeric candidate.
+export function scanWebOtp(doc: CanonDoc, candidates: Candidate[]): WebOtpMatch[] {
+  const { cps } = doc;
   const matches: WebOtpMatch[] = [];
-  let pos = 0;
-  while (pos < n) {
-    let lineEnd = pos;
-    while (lineEnd < n && cps[lineEnd] !== 0x0a) lineEnd++;
-    if (pos < lineEnd && cps[pos] === 64) {
-      const dStart = pos + 1;
-      let dEnd = dStart;
-      while (dEnd < lineEnd && isHostChar(cps[dEnd])) dEnd++;
-      if (isValidHost(cps, dStart, dEnd) && dEnd < lineEnd && cps[dEnd] === 32) {
-        let q = dEnd;
-        while (q < lineEnd && cps[q] === 32) q++;
-        if (q < lineEnd && cps[q] === 35) {
-          const cStart = q + 1;
-          let cEnd = cStart;
-          let digits = "";
-          while (cEnd < lineEnd && ((cps[cEnd] >= 48 && cps[cEnd] <= 57) || cps[cEnd] === 32 || cps[cEnd] === 45)) {
-            if (cps[cEnd] === 32 || cps[cEnd] === 45) {
-              if (cEnd + 1 < lineEnd && cps[cEnd + 1] >= 48 && cps[cEnd + 1] <= 57) { cEnd++; continue; }
-              break;
-            }
-            digits += String.fromCharCode(cps[cEnd]);
-            cEnd++;
-          }
-          let r = cEnd;
-          while (r < lineEnd && cps[r] === 32) r++;
-          let okTail = r === lineEnd;
-          if (!okTail && cps[r] === 64) {
-            r++;
-            while (r < lineEnd && isHostChar(cps[r])) r++;
-            while (r < lineEnd && cps[r] === 32) r++;
-            okTail = r === lineEnd;
-          }
-          if (okTail && digits.length >= 4 && digits.length <= 8) {
-            let dom = "";
-            for (let k = dStart; k < dEnd; k++) dom += String.fromCharCode(cps[k]);
-            matches.push({ code: digits, domain: dom, startCp: cStart, endCp: cEnd });
-          }
-        }
-      }
+  for (const c of candidates) {
+    const { startCp, endCp } = c;
+    if (c.isAlphanumeric || startCp < 2 || cps[startCp - 1] !== 35 || cps[startCp - 2] !== 32) continue;
+    const hostEnd = startCp - 2;
+    let host = hostEnd;
+    while (host > 0 && isHostChar(cps[host - 1])) host--;
+    if (!host || cps[host - 1] !== 64 || (host > 1 && cps[host - 2] !== 10)) continue;
+    if (!isValidHost(cps, host, hostEnd) || inLink(doc, c)) continue;
+    if (endCp < cps.length && cps[endCp] !== 10) {
+      if (cps[endCp] !== 32 || cps[endCp + 1] !== 64) continue;
+      let tail = endCp + 2;
+      while (tail < cps.length && cps[tail] !== 10) tail++;
+      if (!isValidHost(cps, endCp + 2, tail)) continue;
     }
-    pos = lineEnd + 1;
+    let domain = "";
+    for (let k = host; k < hostEnd; k++) domain += String.fromCharCode(cps[k]);
+    matches.push({ code: c.code, domain, startCp, endCp });
   }
   return matches;
 }
+
+export function inLink(doc: CanonDoc, c: Candidate): boolean {
+  if (!doc.sourceStyles) return false;
+  for (let i = c.startCp; i < c.endCp; i++) {
+    if (doc.sourceStyles[doc.srcStart[i]] & STYLE_IN_LINK) return true;
+  }
+  return false;
+}
+
 
 const DECIMAL_JOINERS = new Set([46, 44, 0x060c, 0x066b, 0x066c, 47, 45]);
 const BRAND_PREFIX_MAP: Record<string, string> = {
@@ -202,16 +186,16 @@ const ALPHA_PREFIX_DENY = new Set([
   "ca", "mu", "cz", "aa", "dl", "ba", "lh", "af", "nh", "sq", "ua",
 ]);
 
-function hasTrailingUnitTime(endCp: number, doc: CanonDoc, unitStarts: Set<number>): boolean {
+function hasTrailingUnitTime(endCp: number, doc: CanonDoc, hits: LexiconHit[]): boolean {
   const cps = doc.cps;
   const n = cps.length;
   if (endCp >= n || cps[endCp] !== 32) return false;
   let p = endCp + 1;
   let dCnt = 0;
-  while (p < n && doc.classes[p] === CC_DIGIT) { dCnt++; p++; }
+  while (p < n && dCnt < 4 && doc.classes[p] === CC_DIGIT) { dCnt++; p++; }
   if (dCnt < 1 || dCnt > 3) return false;
   while (p < n && cps[p] === 32) p++;
-  return unitStarts.has(p);
+  return hits.some(h => h.catId === CAT_UNIT_TIME && h.startCp === p);
 }
 
 function checkBrandPrefix(startCp: number, doc: CanonDoc): string | null {
@@ -290,7 +274,8 @@ function scoreAlphanumericShape(doc: CanonDoc, startCp: number, endCp: number, c
     } else {
       nLetters++;
       lastLetterIdx = nDigits + nLetters - 1;
-      if (doc.rawUpper[k] !== 0) hasUpper = true;
+      const raw = doc.sourceText.charCodeAt(doc.u16Start[k]);
+      if ((raw >= 65 && raw <= 90) || (raw >= 0xff21 && raw <= 0xff3a)) hasUpper = true;
       else hasLower = true;
     }
     if (prevIsD >= 0 && prevIsD !== isD) transitions++;
@@ -318,22 +303,17 @@ function scoreAlphanumericShape(doc: CanonDoc, startCp: number, endCp: number, c
   return [Math.min(255, score), false];
 }
 
-export function scanCandidates(doc: CanonDoc, lexHits: LexiconHit[], allowAlphanumeric = true): Candidate[] {
+export function scanCandidates(doc: CanonDoc, lexHits: LexiconHit[], allowAlphanumeric: boolean, limit: number): Candidate[] {
   const cps = doc.cps;
   const classes = doc.classes;
   const scripts = doc.digitScripts;
   const n = cps.length;
   if (n === 0) return [];
 
-  const unitStarts = new Set<number>();
-  for (const h of lexHits) if (h.catId === CAT_UNIT_TIME) unitStarts.add(h.startCp);
-
   const candidates: Candidate[] = [];
-  let claimedUntil = 0;
   let i = 0;
 
-  while (i < n) {
-    if (i < claimedUntil) { i++; continue; }
+  while (i < n && candidates.length <= limit) {
     const cc = classes[i];
 
     // Branch A: Pure Numeric
@@ -362,7 +342,13 @@ export function scanCandidates(doc: CanonDoc, lexHits: LexiconHit[], allowAlphan
       const r1Len = r1End - i;
       if (mixedScript) { i = r1End; continue; }
 
-      if (r1End < n && classes[r1End] === CC_ASCII_LETTER) {
+      // A numeric first group can belong to a mixed token such as 1234-1A2B.
+      let suffix = r1End;
+      if ((r1Len === 3 || r1Len === 4) && cps[suffix] === 45) {
+        suffix++;
+        while (suffix < r1End + 4 && classes[suffix] === CC_DIGIT) suffix++;
+      }
+      if (classes[suffix] === CC_ASCII_LETTER) {
         if (!(allowAlphanumeric && script0 === 1)) {
           while (r1End < n && (classes[r1End] === CC_DIGIT || classes[r1End] === CC_ASCII_LETTER)) r1End++;
           i = r1End;
@@ -370,51 +356,27 @@ export function scanCandidates(doc: CanonDoc, lexHits: LexiconHit[], allowAlphan
         }
         // Else fall through to Branch B
       } else {
-        const digitRunLen = (pos: number): number => {
-          let p = pos;
-          while (p < n && classes[p] === CC_DIGIT && scripts[p] === script0) p++;
-          if (p < n && (classes[p] === CC_DIGIT || classes[p] === CC_ASCII_LETTER)) return -1;
-          return p - pos;
-        };
+        function sameSizeGroup(start: number): boolean {
+          const end = start + r1Len;
+          if (end > n) return false;
+          for (let k = start; k < end; k++) if (scripts[k] !== script0) return false;
+          return end === n || (classes[end] !== CC_DIGIT && classes[end] !== CC_ASCII_LETTER);
+        }
 
-        let candEnd = -1;
-        let isGrouped = false;
-
-        if (r1Len === 4 && r1End + 1 < n && (cps[r1End] === 32 || cps[r1End] === 45)) {
-          const sep = cps[r1End];
-          if (digitRunLen(r1End + 1) === 4) {
-            const e2 = r1End + 5;
-            if (!(e2 + 1 < n && cps[e2] === sep && classes[e2 + 1] === CC_DIGIT)) {
-              candEnd = e2; isGrouped = true;
-            }
-          }
-        }
-        if (candEnd < 0 && r1Len === 3 && r1End + 1 < n && (cps[r1End] === 32 || cps[r1End] === 45)) {
-          const sep = cps[r1End];
-          if (digitRunLen(r1End + 1) === 3) {
-            const e2 = r1End + 4;
-            if (!(e2 + 1 < n && cps[e2] === sep && classes[e2 + 1] === CC_DIGIT)) {
-              candEnd = e2; isGrouped = true;
-            }
-          }
-        }
-        if (candEnd < 0 && r1Len === 2 && r1End + 1 < n && cps[r1End] === 32) {
+        let candEnd = r1Len >= 4 && r1Len <= 8 ? r1End : -1;
+        if ((r1Len === 3 || r1Len === 4) && (cps[r1End] === 32 || cps[r1End] === 45)) {
+          if (sameSizeGroup(r1End + 1)) candEnd = r1End + 1 + r1Len;
+        } else if (r1Len === 1 || r1Len === 2) {
+          const minimum = r1Len === 1 ? 4 : 3;
           let p = r1End, groups = 1;
-          while (groups < 4 && p + 1 < n && cps[p] === 32) {
-            if (digitRunLen(p + 1) === 2) { p += 3; groups++; } else break;
+          while (groups < 8 / r1Len && cps[p] === 32 && sameSizeGroup(p + 1)) {
+            if (groups >= minimum && hasTrailingUnitTime(p, doc, lexHits)) break;
+            p += 1 + r1Len;
+            groups++;
           }
-          if (groups === 3 || groups === 4) { candEnd = p; isGrouped = true; }
+          if (groups >= minimum) candEnd = p;
         }
-        if (candEnd < 0 && r1Len === 1 && r1End + 1 < n && cps[r1End] === 32) {
-          let p = r1End, groups = 1;
-          while (groups < 8 && p + 1 < n && cps[p] === 32) {
-            if (digitRunLen(p + 1) === 1) { p += 2; groups++; } else break;
-          }
-          if (groups >= 4 && groups <= 8) { candEnd = p; isGrouped = true; }
-        }
-        if (candEnd < 0 && r1Len >= 4 && r1Len <= 8) {
-          candEnd = r1End; isGrouped = false;
-        }
+        const isGrouped = candEnd > r1End;
 
         if (candEnd > i) {
           let rightBad = false;
@@ -423,23 +385,22 @@ export function scanCandidates(doc: CanonDoc, lexHits: LexiconHit[], allowAlphan
             if (ncc === CC_DIGIT || ncc === CC_ASCII_LETTER || ncc === CC_LETTER_CONT) rightBad = true;
             else if (candEnd + 1 < n && DECIMAL_JOINERS.has(cps[candEnd]) && classes[candEnd + 1] === CC_DIGIT) rightBad = true;
             else if (candEnd + 1 < n && cps[candEnd] === 32 && classes[candEnd + 1] === CC_DIGIT) {
-              if (!hasTrailingUnitTime(candEnd, doc, unitStarts)) rightBad = true;
+              if (!hasTrailingUnitTime(candEnd, doc, lexHits)) rightBad = true;
             }
           }
           if (!rightBad) {
             let codeDigits = "";
             for (let k = i; k < candEnd; k++) if (classes[k] === CC_DIGIT) codeDigits += String.fromCharCode(cps[k]);
-            const u16s = doc.u16Start[i], u16e = doc.u16End[candEnd - 1];
+            const u16s = doc.u16Start[i], u16e = utf16End(doc, candEnd);
             candidates.push({
               code: codeDigits,
               rawCode: doc.sourceText.slice(u16s, u16e),
               startCp: i, endCp: candEnd,
-              srcStart: doc.srcStart[i], srcEnd: doc.srcEnd[candEnd - 1],
+              srcStart: doc.srcStart[i], srcEnd: doc.srcStart[candEnd - 1] + 1,
               u16Start: u16s, u16End: u16e,
               isGrouped, isAlphanumeric: false, brandPrefix,
               alphaRandomness: 0, isAlphaNoise: false,
             });
-            claimedUntil = candEnd;
             i = candEnd;
             continue;
           }
@@ -482,7 +443,8 @@ export function scanCandidates(doc: CanonDoc, lexHits: LexiconHit[], allowAlphan
           rightOk = false;
         }
       }
-      if (rightOk) {
+      const compactLength = candEnd - i - (isGrouped ? 1 : 0);
+      if (rightOk && compactLength >= 5 && compactLength <= 8) {
         let compactL = "";
         let hasL = false, hasD = false;
         for (let k = i; k < candEnd; k++) {
@@ -492,9 +454,9 @@ export function scanCandidates(doc: CanonDoc, lexHits: LexiconHit[], allowAlphan
           else if (c >= 48 && c <= 57) hasD = true;
           compactL += String.fromCharCode(c);
         }
-        if (compactL.length >= 5 && compactL.length <= 8 && hasL && hasD) {
+        if (hasL && hasD) {
           const [randScore, isNoise] = scoreAlphanumericShape(doc, i, candEnd, compactL);
-          const u16s = doc.u16Start[i], u16e = doc.u16End[candEnd - 1];
+          const u16s = doc.u16Start[i], u16e = utf16End(doc, candEnd);
           let upper = "";
           for (let k = 0; k < compactL.length; k++) {
             const c = compactL.charCodeAt(k);
@@ -504,13 +466,12 @@ export function scanCandidates(doc: CanonDoc, lexHits: LexiconHit[], allowAlphan
             code: upper,
             rawCode: doc.sourceText.slice(u16s, u16e),
             startCp: i, endCp: candEnd,
-            srcStart: doc.srcStart[i], srcEnd: doc.srcEnd[candEnd - 1],
+            srcStart: doc.srcStart[i], srcEnd: doc.srcStart[candEnd - 1] + 1,
             u16Start: u16s, u16End: u16e,
             isGrouped, isAlphanumeric: true, brandPrefix: null,
             alphaRandomness: isNoise ? 0 : randScore,
             isAlphaNoise: isNoise,
           });
-          claimedUntil = candEnd;
           i = candEnd;
           continue;
         }

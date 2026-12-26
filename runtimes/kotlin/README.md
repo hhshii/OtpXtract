@@ -1,6 +1,6 @@
 # OtpXtract for Kotlin (JVM & Android)
 
-Zero-dependency Kotlin runtime for [OtpXtract](../../README.md). Extracts one-time verification codes from SMS, notifications, and raw HTML emails locally on JVM 17+ and Android using an embedded 12.3 KB (gzip) integer GBDT model with no regex and no platform Unicode calls.
+Zero-dependency Kotlin runtime for [OtpXtract](../../README.md). Extracts one-time verification codes from SMS, notifications, and raw HTML emails locally on JVM 17+ and Android using an embedded 12.6 KB (gzip) integer GBDT model with no regex and no platform Unicode calls.
 
 Docs & live playground: https://otpxtract.pages.dev
 
