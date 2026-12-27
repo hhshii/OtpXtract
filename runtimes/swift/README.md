@@ -13,11 +13,11 @@ Docs & live playground: https://otpxtract.pages.dev
 
 ## Installation
 
-Add `OtpXtract` via Xcode (**File → Add Package Dependencies…**) or in `Package.swift`:
+In Xcode, open **File → Add Package Dependencies…**, search for `OtpXtract` by `hhshii`, and add the `OtpXtract` library to your app target. To use a local package, unpack the [source archive](https://github.com/hhshii/OtpXtract/releases/latest) into an `OtpXtract` folder next to your `Package.swift`, then add the dependency.
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/hhshii/OtpXtract.git", from: "0.0.3"),
+    .package(path: "OtpXtract"),
 ]
 ```
 

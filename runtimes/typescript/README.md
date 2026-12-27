@@ -12,14 +12,10 @@ Docs & live playground: https://otpxtract.pages.dev
 
 ## Installation
 
+For Node.js and browser projects using a bundler such as Vite or webpack, run this in your project directory.
+
 ```bash
 npm install otpxtract
-```
-
-Or install directly from a GitHub Release tarball:
-
-```bash
-npm install https://github.com/hhshii/OtpXtract/releases/download/v0.0.3/otpxtract-0.0.3.tgz
 ```
 
 ## Quick start
@@ -40,15 +36,15 @@ extractHtml("<html><body><p>Code:</p><b style='font-size:28px'>739205</b></body>
 // -> { code: "739205", ... }
 
 // 4. 3-state triage + masked escalation() for optional LLM fallback
-const analysis = analyze(rawMessage, { format: "auto" });
+const analysis = analyze("Login security check. Check 847291. Valid for 5 minutes.");
 if (analysis.decision === "uncertain") {
   const esc = analysis.escalation();
   // esc.maskedText replaces candidates with ⟦C1⟧..⟦Cn⟧ and zeroes all remaining Unicode decimal digits
   const chosen = esc?.resolve("C1");
-  const full = esc?.resolveResult("C1"); // ExtractResult with provider, domain, expiresIn, intent
-  // Or look up metadata by code: analysis.metadata(chosen)
 }
 ```
+
+The npm package supports `resolve(label)`. The [source build](#build-from-source) also provides `resolveResult(label)`, `candidateResults` and `analysis.metadata(code)`.
 
 CommonJS works out of the box too:
 

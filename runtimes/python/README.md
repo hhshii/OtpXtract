@@ -11,13 +11,13 @@ Docs & live playground: https://otpxtract.pages.dev
 
 ## Installation
 
-Install directly from GitHub (`v0.0.3` release tag):
+Download and unpack the [source archive](https://github.com/hhshii/OtpXtract/releases/latest) or use a local checkout. In a virtual environment, run this from the repository root.
 
 ```bash
-pip install "git+https://github.com/hhshii/OtpXtract.git@v0.0.3#subdirectory=runtimes/python"
+pip install ./runtimes/python
 ```
 
-Or install locally from a clone in editable mode:
+For development, install in editable mode.
 
 ```bash
 pip install -e runtimes/python

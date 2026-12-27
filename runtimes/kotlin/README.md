@@ -11,9 +11,25 @@ Docs & live playground: https://otpxtract.pages.dev
 
 ## Installation
 
-Until published to Maven Central, integrate via Gradle composite build, Maven Local, or direct source inclusion:
+### Gradle
 
-### Option A: Publish to Maven Local
+Copy `runtimes/kotlin` from the [source archive](https://github.com/hhshii/OtpXtract/releases/latest) to the root of your project and name the folder `otpxtract`. Use JDK 17 for the included build.
+
+```kotlin
+// settings.gradle.kts
+includeBuild("otpxtract")
+```
+
+```kotlin
+// App module build.gradle.kts
+dependencies {
+    implementation("dev.otpxtract:otpxtract")
+}
+```
+
+Sync Gradle to resolve the dependency from the included build.
+
+### Maven Local
 
 ```sh
 cd runtimes/kotlin
@@ -33,7 +49,7 @@ dependencies {
 }
 ```
 
-### Option B: Standalone JAR (`kotlinc`)
+### Standalone JAR (`kotlinc`)
 
 ```sh
 kotlinc runtimes/kotlin/src/main/kotlin/dev/otpxtract/*.kt \

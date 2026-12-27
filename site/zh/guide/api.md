@@ -43,6 +43,8 @@ JavaScript 只需从纯文本取码时，可以从 `otpxtract/code` 导入 `extr
 
 调用 `resolve("C1")` 按标签取回验证码。可用 `resolveResult("C1")` 取回完整结果，或用 `analysis.metadata(code)` 查询候选信息。未知标签返回 `null`。
 
+npm 包支持 `resolve(label)`。源码构建还提供 `candidateResults`、`resolveResult` 和 `metadata`。
+
 | TypeScript / Kotlin | Swift | Python |
 | --- | --- | --- |
 | `maskedText` | `maskedText` | `masked_text` |

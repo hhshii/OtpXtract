@@ -34,15 +34,21 @@ It has no runtime dependencies, uses no regular expressions or platform Unicode 
 
 ## Quick start
 
+### Node.js and browser projects
+
+```sh
+npm install otpxtract
+```
+
+```js
+import { extractCode } from "otpxtract";
+
+console.log(extractCode("Your code is 482 910.")); // "482910"
+```
+
 ### Swift (SwiftPM, Zero-Foundation)
 
-Add the repository in `Package.swift` (iOS 15+, macOS 13+, watchOS 8+, tvOS 15+, visionOS 1+ — full guide in [runtimes/swift/README.md](runtimes/swift/README.md)):
-
-```swift
-dependencies: [
-    .package(url: "https://github.com/hhshii/OtpXtract.git", from: "0.0.3"),
-]
-```
+In Xcode, choose **File → Add Package Dependencies…**, search for `OtpXtract` by `hhshii`, and link the library to your app target. For local SwiftPM setup and platform requirements, see the [Swift guide](runtimes/swift/README.md).
 
 ```swift
 import OtpXtract

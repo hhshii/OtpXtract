@@ -2,7 +2,6 @@ import { defineConfig, type DefaultTheme } from "vitepress";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { languages, type Locale } from "./locales";
-import { version as sdkVersion } from "../../runtimes/typescript/package.json";
 
 const rootDir = fileURLToPath(new URL("../../", import.meta.url));
 const repo = "https://github.com/hhshii/OtpXtract";
@@ -66,10 +65,10 @@ export default defineConfig({
         // The SDK tab labels are Vue markup, invisible to the Markdown indexer.
         _render(src, env, md) {
           if (env.relativePath.endsWith("guide/getting-started.md")) {
-            src += "\n\n## TypeScript / JavaScript {#typescript}\n\nnpm Node.js\n" +
+            src += "\n\n## JavaScript / TypeScript {#typescript}\n\nnpm Node.js Browser Vite webpack\n" +
               "\n## Swift {#swift}\n\nSwiftPM Xcode iOS macOS\n" +
               "\n## Python {#python}\n\npip\n" +
-              "\n## Kotlin {#kotlin}\n\nAndroid JVM\n";
+              "\n## Kotlin {#kotlin}\n\nGradle Android JVM\n";
           }
           const html = md.render(src, env);
           return env.frontmatter?.search === false ? "" : html;
@@ -102,8 +101,6 @@ export default defineConfig({
       // VitePress 1.x shares a single Markdown renderer across locales.
       const fence = md.renderer.rules.fence!;
       md.renderer.rules.fence = (tokens, idx, options, env, self) => {
-        // Resolve release tags before syntax highlighting and clipboard rendering.
-        tokens[idx].content = tokens[idx].content.replaceAll("__SDK_VERSION__", sdkVersion);
         const locale = env.relativePath?.split("/")[0] as Locale;
         const t = languages[locale] ?? languages.root;
         return fence(tokens, idx, options, env, self).replace('title="Copy Code"', `title="${t.copy}"`);

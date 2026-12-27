@@ -14,13 +14,13 @@ import SdkTabs from '@theme/components/SdkTabs.vue'
 
 <template #typescriptGuide>
 
-`demo.mjs`로 저장하고 `node demo.mjs`를 실행하세요.
+브라우저 프로젝트에서는 Vite 또는 webpack의 진입 파일에 예제를 추가하세요. Node.js에서는 `demo.mjs`로 저장하고 `node demo.mjs`를 실행하세요.
 
 </template>
 
 <template #swiftGuide>
 
-Xcode의 **Package Dependencies**에 위 저장소 URL을 추가하고 앱 대상에 `OtpXtract`를 연결합니다. SwiftPM에서는 위 선언을 `Package.swift`의 `dependencies`에, 아래 제품을 대상의 의존성 목록에 추가합니다.
+로컬 패키지를 사용하려면 `Package.swift` 옆의 `OtpXtract` 폴더에 소스 압축을 풉니다. 패키지의 `dependencies`에 `.package(path: "OtpXtract")`를, 대상의 의존성 목록에 아래 제품을 추가합니다.
 
 ```swift
 .product(name: "OtpXtract", package: "OtpXtract")
@@ -32,13 +32,13 @@ Xcode의 **Package Dependencies**에 위 저장소 URL을 추가하고 앱 대�
 
 <template #pythonGuide>
 
-설치 전에 가상 환경에서 `python3 -m pip install -U pip`를 실행합니다. 예제를 `demo.py`로 저장하고 `python3 demo.py`를 실행하세요.
+예제를 `demo.py`로 저장하고 `python demo.py`를 실행하세요.
 
 </template>
 
 <template #kotlinGuide>
 
-`demo.kts`로 저장하고 `kotlinc -classpath otpxtract.jar -script demo.kts`를 실행합니다. Android에서는 JAR를 `app/libs/`에 넣고 앱의 `build.gradle.kts`에서 `dependencies`에 `implementation(files("libs/otpxtract.jar"))`를 추가합니다.
+루트 설정 파일에 `includeBuild`를 추가하고 앱 모듈의 의존성에 `implementation`을 넣으세요. Gradle 동기화 후 JVM에서는 `Main.kt`를 실행하고 Android 앱에서는 `extractCode`를 호출하세요.
 
 </template>
 
@@ -63,6 +63,6 @@ Xcode의 **Package Dependencies**에 위 저장소 URL을 추가하고 앱 대�
 
 ## 용도에 맞게 선택하기 {#integration}
 
-브라우저 확장 프로그램이나 Worker에서 일반 텍스트만 처리한다면 `otpxtract/code`에서 `extractCode`를 가져오세요(gzip 27.0 KiB). HTML 이메일도 처리하는 수신함이라면 `otpxtract`를 사용하세요(gzip 36.4 KiB). 두 패키지 모두 모델을 내장해 첫 호출부터 오프라인으로 작동합니다.
+브라우저 확장 프로그램이나 Worker에서 일반 텍스트만 처리한다면 `otpxtract/code`에서 `extractCode`를 가져오세요. HTML 이메일이나 부가 정보에는 `otpxtract`를 사용하세요. 두 진입점 모두 모델을 내장해 처음부터 오프라인으로 작동합니다.
 
 Swift, Kotlin, Python도 같은 모델을 사용합니다. 버전과 옵션을 맞추면 동일한 테스트 메시지로 여러 플랫폼의 판정 결과를 확인할 수 있습니다. [정확도와 지연 시간 비교](../benchmark).

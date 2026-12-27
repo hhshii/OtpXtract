@@ -14,13 +14,13 @@ Pass a message to OtpXtract and get a code you can offer for autofill. It runs l
 
 <template #typescriptGuide>
 
-Save as `demo.mjs` and run `node demo.mjs`.
+In a browser project, use the example in your Vite or webpack entry file. For Node.js, save it as `demo.mjs` and run `node demo.mjs`.
 
 </template>
 
 <template #swiftGuide>
 
-In Xcode, add the repository URL under **Package Dependencies** and link the `OtpXtract` library to your app target. In SwiftPM, add the package above to `dependencies` and the following product to the target’s dependencies.
+To use a local Swift package, unpack the source into `OtpXtract` next to your `Package.swift`. Add `.package(path: "OtpXtract")` to the package dependencies and the following product to your target.
 
 ```swift
 .product(name: "OtpXtract", package: "OtpXtract")
@@ -32,13 +32,13 @@ Run the example in `main.swift` of an executable target.
 
 <template #pythonGuide>
 
-Upgrade pip in a virtual environment with `python3 -m pip install -U pip` before installing. Save the example as `demo.py` and run `python3 demo.py`.
+Save the example as `demo.py` and run `python demo.py`.
 
 </template>
 
 <template #kotlinGuide>
 
-Save as `demo.kts` and run `kotlinc -classpath otpxtract.jar -script demo.kts`. For Android, place the JAR in `app/libs/` and add `implementation(files("libs/otpxtract.jar"))` inside `dependencies` in the app’s `build.gradle.kts`.
+Put `includeBuild` in the root settings file and `implementation` in the app module’s dependencies. Sync Gradle, then run `Main.kt` on the JVM or call `extractCode` from your Android app.
 
 </template>
 
@@ -63,6 +63,6 @@ An order ID such as `Your order #918273 has shipped.` returns `null` (`nil` in S
 
 ## Where it fits {#integration}
 
-For a browser extension or Worker that only reads text, import `extractCode` from `otpxtract/code` (27.0 KiB gzip). For an inbox that also handles HTML, use `otpxtract` (36.4 KiB gzip). Both bundles include the model and run without a download at startup.
+For a browser extension or Worker that only reads text, import `extractCode` from `otpxtract/code`. For HTML email and structured results, import from `otpxtract`. Both entries include the model and work offline.
 
 The Swift, Kotlin and Python SDKs use that same model. If you ship across platforms, you can reuse your message fixtures and expect the same decisions for the same version and options. [Compare accuracy and latency](../benchmark).

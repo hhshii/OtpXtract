@@ -14,13 +14,13 @@ import SdkTabs from '@theme/components/SdkTabs.vue'
 
 <template #typescriptGuide>
 
-`demo.mjs` として保存し、`node demo.mjs` を実行します。
+ブラウザーでは Vite や webpack のエントリーファイルに例を貼り付けます。Node.js では `demo.mjs` として保存し、`node demo.mjs` を実行します。
 
 </template>
 
 <template #swiftGuide>
 
-Xcode の **Package Dependencies** に上記の URL を追加し、アプリのターゲットに `OtpXtract` をリンクします。SwiftPM では上記の宣言を `Package.swift` の `dependencies` に、次の製品をターゲットの依存関係に追加します。
+ローカルパッケージを使う場合は、`Package.swift` と同じ階層の `OtpXtract` フォルダにソースを展開します。パッケージの `dependencies` に `.package(path: "OtpXtract")` を、ターゲットの依存関係に次の製品を追加してください。
 
 ```swift
 .product(name: "OtpXtract", package: "OtpXtract")
@@ -32,13 +32,13 @@ Xcode の **Package Dependencies** に上記の URL を追加し、アプリの�
 
 <template #pythonGuide>
 
-インストール前に仮想環境で `python3 -m pip install -U pip` を実行します。例を `demo.py` に保存し、`python3 demo.py` を実行します。
+例を `demo.py` として保存し、`python demo.py` を実行します。
 
 </template>
 
 <template #kotlinGuide>
 
-`demo.kts` に保存し、`kotlinc -classpath otpxtract.jar -script demo.kts` を実行します。Android では JAR を `app/libs/` に置き、アプリの `build.gradle.kts` の `dependencies` に `implementation(files("libs/otpxtract.jar"))` を追加します。
+ルートの設定ファイルに `includeBuild`、アプリモジュールの依存関係に `implementation` を追加します。Gradle を同期し、JVM で `Main.kt` を実行するか、Android アプリから `extractCode` を呼び出します。
 
 </template>
 
@@ -63,6 +63,6 @@ Xcode の **Package Dependencies** に上記の URL を追加し、アプリの�
 
 ## 用途に合った構成 {#integration}
 
-ブラウザー拡張や Worker でプレーンテキストだけを扱う場合は `otpxtract/code` から `extractCode` を読み込みます（gzip で 27.0 KiB）。HTML メールも扱う場合は `otpxtract` を使います（gzip で 36.4 KiB）。どちらもモデルを内蔵し、初回からオフラインで動作します。
+ブラウザー拡張や Worker でプレーンテキストだけを扱う場合は `otpxtract/code` から `extractCode` を読み込みます。HTML メールや付加情報には `otpxtract` を使います。どちらもモデルを内蔵し、初回からオフラインで動作します。
 
 Swift、Kotlin、Python も同じモデルを使います。バージョンとオプションを揃えると、複数の環境で同じテストデータを使って判定を検証できます。[精度と処理時間を比較](../benchmark)。

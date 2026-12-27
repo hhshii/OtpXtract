@@ -43,6 +43,8 @@ Para `uncertain`, `analysis.escalation()` puede devolver un objeto o `null`. `ma
 
 `resolve("C1")` busca un código por etiqueta. `resolveResult("C1")` devuelve el resultado completo y `analysis.metadata(code)` consulta un candidato. Las etiquetas desconocidas devuelven `null`.
 
+El paquete npm admite `resolve(label)`. La compilación desde el código fuente también incluye `candidateResults`, `resolveResult` y `metadata`.
+
 | TypeScript / Kotlin | Swift | Python |
 | --- | --- | --- |
 | `maskedText` | `maskedText` | `masked_text` |

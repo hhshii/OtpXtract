@@ -14,13 +14,13 @@ Passe o texto de um SMS, uma notificação ou um e-mail para o OtpXtract e receb
 
 <template #typescriptGuide>
 
-Salve o exemplo em `demo.mjs` e execute `node demo.mjs`.
+No navegador, coloque o exemplo no arquivo de entrada do Vite ou webpack. No Node.js, salve-o em `demo.mjs` e execute `node demo.mjs`.
 
 </template>
 
 <template #swiftGuide>
 
-No Xcode, adicione a URL do repositório em **Package Dependencies** e vincule `OtpXtract` ao destino do app. Com SwiftPM, inclua a declaração acima em `dependencies` no `Package.swift` e o produto abaixo nas dependências do destino.
+Para usar um pacote local, descompacte o código na pasta `OtpXtract` ao lado de `Package.swift`. Adicione `.package(path: "OtpXtract")` a `dependencies` e o produto abaixo às dependências do destino.
 
 ```swift
 .product(name: "OtpXtract", package: "OtpXtract")
@@ -32,13 +32,13 @@ Execute o exemplo em `main.swift` de um destino executável.
 
 <template #pythonGuide>
 
-Antes de instalar, atualize o pip em um ambiente virtual com `python3 -m pip install -U pip`. Salve o exemplo em `demo.py` e execute `python3 demo.py`.
+Salve o exemplo em `demo.py` e execute `python demo.py`.
 
 </template>
 
 <template #kotlinGuide>
 
-Salve o exemplo em `demo.kts` e execute `kotlinc -classpath otpxtract.jar -script demo.kts`. No Android, coloque o JAR em `app/libs/` e adicione `implementation(files("libs/otpxtract.jar"))` a `dependencies` no `build.gradle.kts` do app.
+Adicione `includeBuild` ao arquivo de configurações da raiz e `implementation` às dependências do módulo do app. Sincronize o Gradle e execute `Main.kt` na JVM ou chame `extractCode` no Android.
 
 </template>
 
@@ -63,6 +63,6 @@ Um número de pedido como o de `Your order #918273 has shipped.` retorna `null` 
 
 ## Qual pacote usar {#integration}
 
-Em uma extensão ou Worker que lê apenas texto, importe `extractCode` de `otpxtract/code` (27,0 KiB com gzip). Para uma caixa de entrada que também processa HTML, use `otpxtract` (36,4 KiB com gzip). Os dois pacotes incluem o modelo e funcionam offline desde a primeira chamada.
+Em uma extensão ou Worker que lê apenas texto, importe `extractCode` de `otpxtract/code`. Para e-mails HTML e resultados estruturados, use `otpxtract`. As duas entradas incluem o modelo e funcionam offline.
 
 Swift, Kotlin e Python usam o mesmo modelo. Com a mesma versão e as mesmas opções, reutilize as mensagens de teste para verificar as decisões em todas as plataformas. [Compare precisão e latência](../benchmark).

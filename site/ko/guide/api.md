@@ -43,6 +43,8 @@ JavaScript에서 일반 텍스트만 처리할 때는 `otpxtract/code`의 `extra
 
 `resolve("C1")`으로 레이블에 해당하는 코드를 가져옵니다. `resolveResult("C1")`으로 전체 결과를, `analysis.metadata(code)`로 후보 정보를 조회합니다. 알 수 없는 레이블은 `null`을 반환합니다.
 
+npm 패키지는 `resolve(label)`을 지원합니다. 소스에서 빌드하면 `candidateResults`, `resolveResult`, `metadata`도 사용할 수 있습니다.
+
 | TypeScript / Kotlin | Swift | Python |
 | --- | --- | --- |
 | `maskedText` | `maskedText` | `masked_text` |

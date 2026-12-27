@@ -1,7 +1,7 @@
 <template #typescript>
 
 ```sh
-npm install https://github.com/hhshii/OtpXtract/releases/download/v__SDK_VERSION__/otpxtract-__SDK_VERSION__.tgz
+npm install otpxtract
 ```
 
 ```ts
@@ -16,10 +16,6 @@ console.log(code); // "482910"
 <template #swift>
 
 ```swift
-.package(url: "https://github.com/hhshii/OtpXtract.git", from: "__SDK_VERSION__")
-```
-
-```swift
 import OtpXtract
 
 let code = OTPX.extractCode("Your code is 482 910.")
@@ -31,7 +27,7 @@ print(code ?? "") // "482910"
 <template #python>
 
 ```sh
-python3 -m pip install "git+https://github.com/hhshii/OtpXtract.git@v__SDK_VERSION__#subdirectory=runtimes/python"
+pip install ./runtimes/python
 ```
 
 ```python
@@ -45,16 +41,25 @@ print(code)  # "482910"
 
 <template #kotlin>
 
-```sh
-git clone --depth 1 --branch v__SDK_VERSION__ https://github.com/hhshii/OtpXtract.git
-kotlinc OtpXtract/runtimes/kotlin/src/main/kotlin/dev/otpxtract/*.kt -d otpxtract.jar
+```kotlin
+// settings.gradle.kts
+includeBuild("otpxtract")
+```
+
+```kotlin
+// build.gradle.kts
+dependencies {
+    implementation("dev.otpxtract:otpxtract")
+}
 ```
 
 ```kotlin
 import dev.otpxtract.OtpXtract
 
-val code = OtpXtract.extractCode("Your code is 482 910.")
-println(code) // "482910"
+fun main() {
+    val code = OtpXtract.extractCode("Your code is 482 910.")
+    println(code) // "482910"
+}
 ```
 
 </template>

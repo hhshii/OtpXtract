@@ -43,6 +43,8 @@ JavaScript 只需處理純文字時，可從 `otpxtract/code` 匯入 `extractCod
 
 使用 `resolve("C1")` 依標籤取得驗證碼。可呼叫 `resolveResult("C1")` 取得完整結果，或以 `analysis.metadata(code)` 查詢候選資訊。未知標籤回傳 `null`。
 
+npm 套件支援 `resolve(label)`。從原始碼建置時還可使用 `candidateResults`、`resolveResult` 和 `metadata`。
+
 | TypeScript / Kotlin | Swift | Python |
 | --- | --- | --- |
 | `maskedText` | `maskedText` | `masked_text` |

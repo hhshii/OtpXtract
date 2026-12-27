@@ -43,6 +43,8 @@ JavaScript でプレーンテキストからコードだけを取得する場合
 
 `resolve("C1")` でラベルからコードを取得できます。`resolveResult("C1")` で結果全体、`analysis.metadata(code)` で候補の情報を取得できます。未知のラベルは `null` になります。
 
+npm パッケージは `resolve(label)` に対応します。ソースからビルドすると `candidateResults`、`resolveResult`、`metadata` も利用できます。
+
 | TypeScript / Kotlin | Swift | Python |
 | --- | --- | --- |
 | `maskedText` | `maskedText` | `masked_text` |

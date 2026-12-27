@@ -14,13 +14,13 @@ import SdkTabs from '@theme/components/SdkTabs.vue'
 
 <template #typescriptGuide>
 
-儲存為 `demo.mjs`，執行 `node demo.mjs`。
+瀏覽器專案可將範例放進 Vite 或 webpack 的進入點檔案。Node.js 專案請將範例儲存為 `demo.mjs`，執行 `node demo.mjs`。
 
 </template>
 
 <template #swiftGuide>
 
-在 Xcode 的 **Package Dependencies** 加入上方儲存庫網址，並在應用程式目標中選取 `OtpXtract`。使用 SwiftPM 時，將上方的套件宣告加到 `Package.swift` 的 `dependencies`，再將下方產品加入目標的相依項目。
+也可以將原始碼解壓縮到 `Package.swift` 旁的 `OtpXtract` 目錄。在套件的 `dependencies` 中加入 `.package(path: "OtpXtract")`，再將下列產品加入目標的相依項目。
 
 ```swift
 .product(name: "OtpXtract", package: "OtpXtract")
@@ -32,13 +32,13 @@ import SdkTabs from '@theme/components/SdkTabs.vue'
 
 <template #pythonGuide>
 
-安裝前，先在虛擬環境執行 `python3 -m pip install -U pip`。將範例儲存為 `demo.py`，執行 `python3 demo.py`。
+將範例儲存為 `demo.py`，執行 `python demo.py`。
 
 </template>
 
 <template #kotlinGuide>
 
-儲存為 `demo.kts`，執行 `kotlinc -classpath otpxtract.jar -script demo.kts`。在 Android，將 JAR 放進 `app/libs/`，在應用程式模組 `build.gradle.kts` 的 `dependencies` 中加入 `implementation(files("libs/otpxtract.jar"))`。
+將 `includeBuild` 放在專案根目錄的設定檔，並將 `implementation` 加入應用程式模組的相依項目。同步 Gradle 後，在 JVM 專案中執行 `Main.kt`，或在 Android 應用程式中呼叫 `extractCode`。
 
 </template>
 
@@ -63,6 +63,6 @@ import SdkTabs from '@theme/components/SdkTabs.vue'
 
 ## 適用情境 {#integration}
 
-瀏覽器擴充功能或 Worker 只處理純文字時，可從 `otpxtract/code` 匯入 `extractCode`，gzip 後為 27.0 KiB。收件匣還要解析 HTML 郵件時，請用完整的 `otpxtract`，gzip 後為 36.4 KiB。兩個入口都已內建模型，首次呼叫即可離線執行。
+瀏覽器擴充功能或 Worker 只處理純文字時，請從 `otpxtract/code` 匯入 `extractCode`。要解析 HTML 郵件或取得其他欄位，請從 `otpxtract` 匯入。兩個入口都內建模型，首次呼叫即可離線執行。
 
 Swift、Kotlin 和 Python 也使用相同模型。開發跨平台應用程式時，統一 SDK 版本和選項，就能使用同一組簡訊和郵件來測試各平台的判斷。[查看準確度和延遲](../benchmark)。

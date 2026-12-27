@@ -34,15 +34,21 @@ OtpXtract 通过单遍确定性管线在纯 CPU 上提取短信、通知与邮�
 
 ## 快速开始
 
+### Node.js 和浏览器项目
+
+```sh
+npm install otpxtract
+```
+
+```js
+import { extractCode } from "otpxtract";
+
+console.log(extractCode("Your code is 482 910.")); // "482910"
+```
+
 ### Swift（SwiftPM，零 Foundation）
 
-在 `Package.swift` 中添加仓库依赖（支持 iOS 15+、macOS 13+、watchOS 8+、tvOS 15+、visionOS 1+，完整用法见 [runtimes/swift/README.md](runtimes/swift/README.md)）：
-
-```swift
-dependencies: [
-    .package(url: "https://github.com/hhshii/OtpXtract.git", from: "0.0.3"),
-]
-```
+在 Xcode 的「文件 → 添加包依赖」中搜索 `OtpXtract`，选择 hhshii 的包并添加到应用目标。本地 SwiftPM 接入方式和系统要求见 [Swift 指南](runtimes/swift/README.md)。
 
 ```swift
 import OtpXtract

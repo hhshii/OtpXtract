@@ -43,6 +43,8 @@ For `uncertain`, `analysis.escalation()` can return a masked message or `null`. 
 
 `resolve("C1")` looks up a code by label. `resolveResult("C1")` returns the full result and `analysis.metadata(code)` looks up a candidate. Unknown labels return `null`.
 
+The npm package supports `resolve(label)`. The source build also includes `candidateResults`, `resolveResult` and `metadata`.
+
 | TypeScript / Kotlin | Swift | Python |
 | --- | --- | --- |
 | `maskedText` | `maskedText` | `masked_text` |
