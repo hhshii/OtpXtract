@@ -1,361 +1,416 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onUnmounted, ref, watch } from "vue";
+import { useData } from "vitepress";
 import { analyze } from "@otpxtract";
+import { examples, messages } from "../playground";
+import type { data as languageSamples } from "../samples.data";
+import { useLocale } from "../useLocale";
 
-const props = defineProps<{ lang?: "en" | "zh" }>();
-const isZh = computed(() => props.lang === "zh");
-const t = (zh: string, en: string) => (isZh.value ? zh : en);
-
-interface Preset { id: string; label: [string, string]; channel: [string, string]; format: "text" | "html"; text: string }
-
-const presets: Preset[] = [
-  { id: "cn-bank", label: ["银行短信", "Bank SMS"], channel: ["短信 · 中文", "SMS · zh-CN"], format: "text",
-    text: "【招商银行】您的登录验证码为 605281，5分钟内有效，请勿泄露。" },
-  { id: "card-decoy", label: ["尾号干扰", "Card + OTP"], channel: ["短信 · 尾号防误判", "SMS · Decoy Filter"], format: "text",
-    text: "Verification code for your card ending in 4321: 904812. Valid for 3 minutes." },
-  { id: "html-email", label: ["HTML 邮件", "HTML Email"], channel: ["原始 HTML · 过滤色值与订单号", "Raw HTML · CSS/Order Decoys"], format: "html",
-    text: "<html><head><style>body{color:#1A2B3C}</style></head><body><p>Welcome to Northstar!</p><p>Your verification code is:</p><div style='font-size:28px;font-weight:bold;text-align:center'>739205</div><p>Valid for 10 minutes. Order #918273.</p><a href='https://demo.example/track/554433'>Unsubscribe</a></body></html>" },
-  { id: "alpha-otp", label: ["字母+数字", "Alphanumeric"], channel: ["短信 · 字母数字混合码", "SMS · Mixed Code"], format: "text",
-    text: "Use security code 4F8B-2C1A to sign in to CloudVault. Expires in 5 minutes." },
-  { id: "webotp", label: ["WebOTP", "WebOTP"], channel: ["短信 · 域名绑定", "SMS · Origin-Bound"], format: "text",
-    text: "Your GitHub verification code is 482917. Valid for 10 minutes.\n@github.com #482917" },
-  { id: "zero-fa", label: ["门禁码（负样本）", "Door Code (Trap)"], channel: ["非验证码 · 应保持静默", "Non-OTP · Should Stay Quiet"], format: "text",
-    text: "Building lobby door code is 1389 for deliveries today. Call 555-0199 if locked." },
-];
-
-const activeIndex = ref(0);
-const inputText = ref(presets[0].text);
-const inputFormat = ref<"text" | "html">(presets[0].format);
+const props = defineProps<{ detailed?: boolean; samples?: typeof languageSamples }>();
+const t = useLocale(messages);
+const { lang } = useData();
+type Preset = "sms" | keyof typeof examples;
+const presets = computed(() => {
+  const rows = Object.entries(examples).map(([id, message]) => ({
+    id, message, label: id === "WebOTP" ? id : t.value[id as keyof typeof t.value],
+  }));
+  return [{ id: "sms", label: "SMS", message: t.value.sms }, ...rows];
+});
+const preset = ref("sms");
+const current = computed(() => props.samples?.find(item => item.language === preset.value)
+  ?? presets.value.find(item => item.id === preset.value)
+  ?? presets.value[0]);
+const message = ref(t.value.sms);
+const html = ref(false);
 const alphanumeric = ref(true);
 const allowBareCode = ref(false);
-const isEditing = ref(false);
-const isHovered = ref(false);
-const autoPlay = ref(true);
-const prefersReducedMotion = ref(false);
-const pageVisible = ref(false);
-const playing = computed(() => pageVisible.value && autoPlay.value && !isEditing.value && !isHovered.value);
-const scanPulse = ref(0);
-const copyState = ref<"idle" | "copied" | "failed">("idle");
-let copyAttempt = 0;
+const editing = ref(false);
+const chooser = ref<HTMLSelectElement>();
+const editor = ref<HTMLTextAreaElement>();
+const modified = computed(() => message.value !== current.value.message ||
+  html.value !== (preset.value === "html") || allowBareCode.value || !alphanumeric.value);
 
-const tabInnerRef = ref<HTMLElement | null>(null);
-const tabRefs = ref<HTMLElement[]>([]);
-const pillStyle = ref({ clipPath: "inset(0px 100% 0px 0px round 7px)", opacity: 0 });
-const CYCLE_MS = 4800;
-let motionQuery: MediaQueryList | undefined;
-let copyTimer: ReturnType<typeof setTimeout> | null = null;
-let resizeObserver: ResizeObserver | null = null;
-
-function setTabRef(el: unknown, idx: number) { if (el instanceof HTMLElement) tabRefs.value[idx] = el; }
-
-function updatePill() {
-  const inner = tabInnerRef.value, btn = tabRefs.value[activeIndex.value];
-  if (!inner || !btn || isEditing.value) { pillStyle.value = { ...pillStyle.value, opacity: 0 }; return; }
-  const left = btn.offsetLeft, right = Math.max(0, inner.offsetWidth - (left + btn.offsetWidth));
-  pillStyle.value = { clipPath: `inset(0px ${right.toFixed(1)}px 0px ${left.toFixed(1)}px round 7px)`, opacity: 1 };
+function reset() {
+  message.value = current.value.message;
+  html.value = preset.value === "html";
+  alphanumeric.value = true;
+  allowBareCode.value = false;
+  editing.value = false;
 }
 
-watch(playing, (enabled, _, onCleanup) => {
-  if (!enabled) return;
-  const timer = setInterval(() => selectPreset((activeIndex.value + 1) % presets.length, false), CYCLE_MS);
-  onCleanup(() => clearInterval(timer));
-});
+watch(lang, reset);
 
-function selectPreset(idx: number, userTriggered = true) {
-  if (userTriggered) autoPlay.value = false;
-  activeIndex.value = idx; isEditing.value = false;
-  inputText.value = presets[idx].text; inputFormat.value = presets[idx].format;
-  scanPulse.value++; nextTick(updatePill);
+async function selectExample(key: Preset) {
+  preset.value = key;
+  reset();
+  await nextTick();
+  chooser.value?.focus({ preventScroll: true });
+  chooser.value?.closest(".playground")?.scrollIntoView({ block: "start" });
 }
-function toggleAutoPlay() {
-  autoPlay.value = !autoPlay.value;
-  if (autoPlay.value && isEditing.value) selectPreset(activeIndex.value, false);
-}
-function enterCustomEdit() { autoPlay.value = false; isEditing.value = true; nextTick(updatePill); }
-function resetCopy() { copyAttempt++; if (copyTimer) clearTimeout(copyTimer); copyState.value = "idle"; }
-watch([inputText, inputFormat, alphanumeric, allowBareCode], resetCopy);
+defineExpose({ selectExample });
 
-async function copyCode(code: string) {
-  resetCopy(); const attempt = copyAttempt;
-  let status: "copied" | "failed" = "copied";
-  try { await navigator.clipboard.writeText(code); } catch { status = "failed"; }
-  if (attempt !== copyAttempt) return;
-  copyState.value = status; copyTimer = setTimeout(resetCopy, 1500);
-}
-
-const updateMotion = () => { prefersReducedMotion.value = motionQuery?.matches ?? false; if (prefersReducedMotion.value) autoPlay.value = false; };
-const updateVisibility = () => { pageVisible.value = !document.hidden; };
-
-onMounted(() => {
-  motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-  updateMotion(); updateVisibility();
-  motionQuery.addEventListener?.("change", updateMotion);
-  document.addEventListener("visibilitychange", updateVisibility);
-  nextTick(updatePill);
-  if (typeof document !== "undefined" && "fonts" in document) document.fonts.ready.then(updatePill).catch(() => {});
-  if (typeof ResizeObserver !== "undefined" && tabInnerRef.value) {
-    resizeObserver = new ResizeObserver(updatePill); resizeObserver.observe(tabInnerRef.value);
+async function edit() {
+  editing.value = !editing.value;
+  if (editing.value) {
+    await nextTick();
+    editor.value?.focus();
+    editor.value?.select();
   }
-});
-onBeforeUnmount(() => {
-  resetCopy(); motionQuery?.removeEventListener?.("change", updateMotion);
-  document.removeEventListener("visibilitychange", updateVisibility); resizeObserver?.disconnect();
-});
-watch(isZh, () => nextTick(updatePill));
+}
 
-const runResult = computed(() => {
-  const t0 = typeof performance !== "undefined" ? performance.now() : 0;
-  const a = analyze(inputText.value, { format: inputFormat.value, alphanumeric: alphanumeric.value, allowBareCode: allowBareCode.value });
-  const elapsedMs = typeof performance !== "undefined" ? performance.now() - t0 : 0;
-  return { analysis: a, escalation: a.escalation(), elapsedUs: Math.max(1, Math.round(elapsedMs * 1000)) };
-});
-
-type SegKind = "plain" | "accepted" | "vetoed" | "rejected";
-const highlightedSegments = computed<Array<{ text: string; kind: SegKind }>>(() => {
-  const raw = inputText.value, { candidates, result } = runResult.value.analysis;
-  if (!candidates.length && !result) return [{ text: raw, kind: "plain" }];
-  const chars = Array.from(raw), segs: Array<{ text: string; kind: SegKind }> = [];
-  let cursor = 0;
-  const mark = (s: number, e: number, kind: SegKind) => {
-    if (cursor < s) segs.push({ text: chars.slice(cursor, s).join(""), kind: "plain" });
-    segs.push({ text: chars.slice(s, e).join(""), kind }); cursor = e;
+const analysis = computed(() => analyze(message.value, {
+  format: html.value ? "html" : "text",
+  alphanumeric: alphanumeric.value,
+  allowBareCode: allowBareCode.value,
+}));
+const result = computed(() => analysis.value.result);
+const maskedText = computed(() => analysis.value.escalation()?.maskedText);
+const highlight = computed(() => {
+  // HTML spans refer to the parsed text, not to the markup in the editor.
+  if (html.value || !result.value) return;
+  const { start, end } = result.value.span;
+  const chars = Array.from(message.value);
+  return {
+    before: chars.slice(0, start).join(""),
+    match: chars.slice(start, end).join(""),
+    after: chars.slice(end).join(""),
   };
-  if (result && !candidates.length) mark(result.span.start, result.span.end, "accepted");
-  for (const { code, span, vetoes } of candidates) {
-    const ok = result?.code === code && (vetoes === 0 || result.span.start === span.start);
-    mark(span.start, span.end, ok ? "accepted" : vetoes ? "vetoed" : "rejected");
-  }
-  if (cursor < chars.length) segs.push({ text: chars.slice(cursor).join(""), kind: "plain" });
-  return segs;
 });
-
-const codeChars = computed(() => Array.from(runResult.value.analysis.result?.code ?? ""));
-const metaChips = computed(() => {
-  const r = runResult.value.analysis.result; if (!r) return [];
-  const chips: Array<{ key: string; val: string }> = [];
-  if (r.provider) chips.push({ key: t("来源", "provider"), val: r.provider });
-  if (r.expiresIn !== null) {
-    const mins = r.expiresIn >= 60 && r.expiresIn % 60 === 0 ? (isZh.value ? `${r.expiresIn / 60} 分钟` : `${r.expiresIn / 60}m`) : `${r.expiresIn}s`;
-    chips.push({ key: t("有效期", "expiresIn"), val: mins });
-  }
-  if (r.domain) chips.push({ key: t("域名", "domain"), val: r.domain });
-  if (r.intent) chips.push({ key: t("场景", "intent"), val: r.intent });
-  chips.push({ key: t("置信度", "confidence"), val: `${(r.confidence * 100).toFixed(1)}%` });
-  return chips;
+const duration = computed(() => {
+  const seconds = result.value?.expiresIn;
+  if (seconds == null) return;
+  const minutes = seconds % 60 === 0;
+  return new Intl.NumberFormat(lang.value, {
+    style: "unit", unit: minutes ? "minute" : "second", unitDisplay: "short",
+  }).format(minutes ? seconds / 60 : seconds);
 });
+const decisionLabel = computed(() => {
+  if (result.value) return t.value.accept;
+  if (analysis.value.reasons.includes("input_too_long")) return t.value.tooLong;
+  return analysis.value.decision === "uncertain" ? t.value.review : t.value.reject;
+});
+const copyState = ref<"copy" | "copied" | "failed">("copy");
+let copyTimeout: ReturnType<typeof setTimeout> | undefined;
+let attempt = 0;
+function resetCopy() {
+  attempt++;
+  clearTimeout(copyTimeout);
+  copyState.value = "copy";
+}
+watch(analysis, resetCopy);
+onUnmounted(resetCopy);
 
-const logitScale = (logit: number) => Math.max(0.08, (Math.max(-2500, Math.min(8500, logit)) + 2500) / 11000);
-const charDelay = (idx: number) => `${[0, 28, 52, 72, 88, 100, 110, 118][Math.min(idx, 7)]}ms`;
-const currentPreset = computed(() => presets[activeIndex.value]);
-const vetoedCount = computed(() => runResult.value.analysis.candidates.filter((c) => c.vetoes !== 0).length);
+async function copy() {
+  if (!result.value) return;
+  resetCopy();
+  const current = attempt;
+  try {
+    await navigator.clipboard.writeText(result.value.code);
+    if (current === attempt) copyState.value = "copied";
+  } catch {
+    if (current === attempt) copyState.value = "failed";
+  }
+  if (current === attempt) copyTimeout = setTimeout(resetCopy, 1800);
+}
 </script>
 
 <template>
-  <section class="ox-stage" @pointerenter="isHovered = true" @pointerleave="isHovered = false">
-    <div class="ox-progress-rail" aria-hidden="true">
-      <div v-if="playing && !prefersReducedMotion" :key="scanPulse" class="ox-progress-fill" :style="{ animationDuration: `${CYCLE_MS}ms` }" />
+  <div class="playground" :class="{ detailed }">
+    <div class="toolbar">
+      <label class="example-select">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="2" y="4" width="20" height="16" rx="3" />
+          <path d="m3 6 9 7 9-7" />
+        </svg>
+        <span>{{ modified ? t.custom : current.label }}</span>
+        <span class="vpi-chevron-down" aria-hidden="true"></span>
+        <select ref="chooser" v-model="preset" :aria-label="t.select" @change="reset">
+          <option v-for="item in presets" :key="item.id" :value="item.id">{{ item.label }}</option>
+          <optgroup v-if="samples" :label="t.languages">
+            <option v-for="item in samples" :key="item.language" :value="item.language" :lang="item.language">
+              {{ item.label }}
+            </option>
+          </optgroup>
+        </select>
+      </label>
+      <button v-if="modified" type="button" class="reset" :aria-label="t.reset" :title="t.reset" @click="reset">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8" /></svg>
+      </button>
+      <button type="button" class="edit" :aria-expanded="editing" @click="edit">
+        <svg v-if="!editing" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="m4 16 12.5-12.5a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4" />
+        </svg>
+        <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="m4 12 5 5L20 6" /></svg>
+        {{ editing ? t.done : t.edit }}
+      </button>
     </div>
 
-    <div class="ox-stage-head">
-      <div class="ox-head-left">
-        <span class="ox-live-dot" :class="{ paused: !autoPlay || isEditing }" />
-        <span class="ox-stage-title">{{ t("本地实时拆解（浏览器直接跑，不发请求）", "Live on-device pass (runs locally in your browser)") }}</span>
+    <div class="input">
+      <textarea v-if="editing" ref="editor" v-model="message" dir="auto" rows="3"
+        :aria-label="t.message" :placeholder="t.placeholder" spellcheck="false"
+        @keydown.esc="edit" @keydown.ctrl.enter="edit" @keydown.meta.enter="edit" />
+      <div v-else :key="preset" class="sample" :class="{ markup: html }"
+        :lang="'language' in current ? current.language : undefined" dir="auto" @click="edit">
+        <template v-if="highlight">{{ highlight.before }}<mark>{{ highlight.match }}</mark>{{ highlight.after }}</template>
+        <template v-else>{{ message || t.placeholder }}</template>
       </div>
-      <div class="ox-head-right">
-        <span class="ox-latency-chip">{{ runResult.elapsedUs }} µs</span>
-        <button type="button" class="ox-icon-btn" :aria-label="autoPlay ? t('暂停自动轮播', 'Pause auto-play') : t('继续自动轮播', 'Resume auto-play')" @click="toggleAutoPlay">
-          {{ autoPlay && !isEditing ? t("暂停", "Pause") : t("演示", "Play") }}
-        </button>
-        <button type="button" class="ox-icon-btn" :class="{ active: isEditing }" @click="isEditing ? selectPreset(activeIndex, true) : enterCustomEdit()">
-          {{ isEditing ? t("返回示例", "Presets") : t("贴入自己的文本", "Paste your own") }}
-        </button>
-      </div>
-    </div>
-
-    <div class="ox-tabs" role="tablist">
-      <div ref="tabInnerRef" class="ox-tabs-inner">
-        <div class="ox-tab-pill" aria-hidden="true" :style="{ clipPath: pillStyle.clipPath, opacity: pillStyle.opacity }" />
-        <button v-for="(p, idx) in presets" :key="p.id" :ref="(el) => setTabRef(el, idx)" type="button" role="tab"
-          :aria-selected="!isEditing && activeIndex === idx" class="ox-tab" :class="{ active: !isEditing && activeIndex === idx }"
-          @click="selectPreset(idx, true)">{{ p.label[isZh ? 0 : 1] }}</button>
+      <div v-if="editing || detailed || preset === 'bare'" class="controls">
+        <select v-model="html" :aria-label="t.format">
+          <option :value="false">{{ t.text }}</option>
+          <option :value="true">HTML</option>
+        </select>
+        <label><input v-model="alphanumeric" type="checkbox" />{{ t.allowAlpha }}</label>
+        <label><input v-model="allowBareCode" type="checkbox" />{{ t.allowBare }}</label>
       </div>
     </div>
 
-    <div class="ox-grid">
-      <div class="ox-pane ox-pane-in">
-        <div class="ox-pane-label">
-          <span>{{ isEditing ? t("自定义输入", "Custom input") : currentPreset.channel[isZh ? 0 : 1] }}</span>
-          <span class="ox-format-tag">{{ inputFormat.toUpperCase() }}</span>
-        </div>
-
-        <div v-if="!isEditing" class="ox-msg-view" :title="t('点击即可编辑', 'Click to edit')" @click="enterCustomEdit">
-          <div v-if="!prefersReducedMotion" :key="scanPulse" class="ox-scan-beam" aria-hidden="true" />
-          <div v-if="inputFormat === 'html'" class="ox-html-preview"><code class="ox-html-code">{{ inputText }}</code></div>
-          <p v-else class="ox-msg-text">
-            <template v-for="(seg, sIdx) in highlightedSegments" :key="sIdx">
-              <mark v-if="seg.kind === 'accepted'" :key="`a-${scanPulse}-${sIdx}`" class="ox-hl ox-hl-accept">{{ seg.text }}</mark>
-              <span v-else-if="seg.kind !== 'plain'" :key="`${seg.kind[0]}-${scanPulse}-${sIdx}`" :class="`ox-hl ox-hl-${seg.kind === 'vetoed' ? 'veto' : 'reject'}`">{{ seg.text }}</span>
-              <template v-else>{{ seg.text }}</template>
-            </template>
-          </p>
-        </div>
-        <textarea v-else v-model="inputText" rows="4" class="ox-textarea"
-          :placeholder="t('把真实短信、通知或原始 HTML 邮件粘进来试试…', 'Paste an SMS, notification, or raw HTML email…')" />
-
-        <div class="ox-pipeline-strip">
-          <span class="ox-pipe-step"><span class="ox-pipe-k">01</span> {{ t("Unicode 归一化", "Canon") }}</span>
-          <span class="ox-pipe-sep" aria-hidden="true">→</span>
-          <span class="ox-pipe-step"><span class="ox-pipe-k">02</span> {{ isZh ? `${runResult.analysis.candidates.length} 候选 · ${vetoedCount} 否决` : `${runResult.analysis.candidates.length} cand · ${vetoedCount} vetoed` }}</span>
-          <span class="ox-pipe-sep" aria-hidden="true">→</span>
-          <span class="ox-pipe-step"><span class="ox-pipe-k">03</span> {{ t("72 棵整数树", "72 int trees") }}</span>
-        </div>
-
-        <div v-if="isEditing" class="ox-controls">
-          <label class="ox-toggle"><input type="checkbox" :checked="inputFormat === 'html'" @change="inputFormat = ($event.target as HTMLInputElement).checked ? 'html' : 'text'"><span>HTML</span></label>
-          <label class="ox-toggle"><input v-model="alphanumeric" type="checkbox"><span>{{ t("字母+数字码", "Alphanumeric") }}</span></label>
-          <label class="ox-toggle"><input v-model="allowBareCode" type="checkbox"><span>{{ t("允许纯数字裸码", "Allow bare code") }}</span></label>
-        </div>
+    <div class="output">
+      <div class="decision" role="status" aria-atomic="true">
+        <svg v-if="result" viewBox="0 0 24 24" class="ok" aria-hidden="true"><path d="m6.5 12 3.6 3.6 7.4-7.4" /></svg>
+        <svg v-else viewBox="0 0 24 24" class="neutral" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M8 12h8" /></svg>
+        {{ decisionLabel }}
+        <span v-if="result" class="visually-hidden">{{ result.code }}</span>
       </div>
-
-      <div class="ox-pane ox-pane-out">
-        <div class="ox-pane-label">
-          <span>{{ t("判定结果", "Decision") }}</span>
-          <span class="ox-pill" :class="`ox-pill-${runResult.analysis.decision}`">{{ runResult.analysis.decision.toUpperCase() }}</span>
-        </div>
-
-        <div v-if="runResult.analysis.result" class="ox-result-body">
-          <div class="ox-code-row">
-            <div class="ox-code-tiles" :aria-label="runResult.analysis.result.code">
-              <span v-for="(ch, idx) in codeChars" :key="isEditing ? `e-${idx}-${ch}` : `p-${scanPulse}-${idx}-${ch}`"
-                class="ox-tile" :class="{ 'ox-tile-animate': !isEditing && !prefersReducedMotion }"
-                :style="!isEditing && !prefersReducedMotion ? { animationDelay: charDelay(idx) } : undefined">{{ ch }}</span>
-            </div>
-            <button type="button" class="ox-copy-btn" aria-live="polite" @click="copyCode(runResult.analysis.result.code)">
-              {{ copyState === "failed" ? t("复制失败", "Copy failed") : copyState === "copied" ? t("已复制", "Copied") : t("复制", "Copy") }}
-            </button>
+      <template v-if="result">
+        <div class="code-row">
+          <div :key="result.code" class="digits" :class="{ long: result.code.length > 6 }" aria-hidden="true">
+            <span v-for="(char, index) in result.code" :key="index" :style="{ '--i': index }">{{ char }}</span>
           </div>
-          <div :key="isEditing ? 'meta-edit' : `meta-${scanPulse}`" class="ox-meta-chips" :class="{ 'ox-meta-animate': !isEditing && !prefersReducedMotion }">
-            <span v-for="chip in metaChips" :key="chip.key" class="ox-meta-chip">
-              <span class="ox-meta-k">{{ chip.key }}</span><span class="ox-meta-v">{{ chip.val }}</span>
-            </span>
-          </div>
+          <button type="button" class="copy-result" :title="t[copyState]" :aria-label="t[copyState]" @click="copy">
+            <svg v-if="copyState === 'copy'" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="8" y="3" width="12" height="14" rx="2" /><path d="M15 17v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h3" />
+            </svg>
+            <svg v-else-if="copyState === 'copied'" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 12 5 5L20 6" /></svg>
+            <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M5 19 19 5" /></svg>
+            <span role="status" class="feedback">{{ copyState !== 'copy' ? t[copyState] : '' }}</span>
+          </button>
         </div>
-
-        <div v-else :key="isEditing ? 'rej-edit' : `rej-${scanPulse}`" class="ox-reject-box" :class="{ 'ox-meta-animate': !isEditing && !prefersReducedMotion }">
-          <div class="ox-reject-title">
-            {{ runResult.analysis.decision === "uncertain" ? t("落入灰区，不自动填充", "Uncertain — held back") : t("返回 null，未误填", "Returned null — stayed quiet") }}
-          </div>
-          <div class="ox-reject-sub">
-            {{ runResult.analysis.decision === "uncertain"
-              ? t("可调用 escalation() 脱敏后再交给 LLM，不会泄露真实数字。", "Call escalation() to mask digits before asking an LLM.")
-              : t("命中结构否决或未过安全阈值，避免把门禁码、订单号或电话当成验证码。", "Vetoed or below the calibrated logit bar, so non-OTP numbers never trigger autofill.") }}
-          </div>
+        <div class="meta">
+          <span v-if="result.provider" :title="t.source">
+            <svg v-if="result.provider === 'GitHub'" viewBox="0 0 24 24" aria-hidden="true" style="stroke: none">
+              <path fill="currentColor" d="M12 .297c-6.63 0-12 5.373-12 12c0 5.303 3.438 9.8 8.205 11.385c.6.113.82-.258.82-.577c0-.285-.01-1.04-.015-2.04c-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729c1.205.084 1.838 1.236 1.838 1.236c1.07 1.835 2.809 1.305 3.495.998c.108-.776.417-1.305.76-1.605c-2.665-.3-5.466-1.332-5.466-5.93c0-1.31.465-2.38 1.235-3.22c-.135-.303-.54-1.523.105-3.176c0 0 1.005-.322 3.3 1.23c.96-.267 1.98-.399 3-.405c1.02.006 2.04.138 3 .405c2.28-1.552 3.285-1.23 3.285-1.23c.645 1.653.24 2.873.12 3.176c.765.84 1.23 1.91 1.23 3.22c0 4.61-2.805 5.625-5.475 5.92c.42.36.81 1.096.81 2.22c0 1.606-.015 2.896-.015 3.286c0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/>
+            </svg>
+            {{ result.provider }}
+          </span>
+          <span v-if="duration" :title="t.expiry">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" /><path d="M12 6v6l4 2" /></svg>
+            {{ duration }}
+          </span>
+          <span v-if="result.domain">{{ result.domain }}</span>
         </div>
-
-        <div v-if="runResult.analysis.candidates.length > 0" class="ox-cands">
-          <div class="ox-cands-head"><span>{{ t("候选打分（整数 Q10 logit）", "Candidates (integer Q10 logit)") }}</span></div>
-          <div v-for="(c, idx) in runResult.analysis.candidates" :key="`${c.code}-${idx}`" class="ox-cand-row">
-            <code class="ox-cand-code" :class="{ vetoed: c.vetoes !== 0 }">{{ c.code }}</code>
-            <div class="ox-cand-bar-track">
-              <div class="ox-cand-bar-fill" :class="{ accepted: runResult.analysis.result?.code === c.code && c.vetoes === 0, vetoed: c.vetoes !== 0 }"
-                :style="{ transform: `scaleX(${c.vetoes !== 0 ? 0.08 : logitScale(c.logit)})` }" />
-            </div>
-            <span class="ox-cand-score">{{ c.vetoes !== 0 ? t("硬否决", "vetoed") : (c.logit >= 0 ? `+${c.logit}` : `${c.logit}`) }}</span>
-          </div>
-        </div>
-
-        <div v-if="runResult.escalation" class="ox-esc">
-          <div class="ox-cands-head">{{ t("escalation() 脱敏负载", "escalation() masked payload") }}</div>
-          <pre class="ox-pre">{{ runResult.escalation.maskedText }}</pre>
-        </div>
+      </template>
+      <div v-else class="empty">
+        <code>null</code>
+        {{ analysis.decision === 'uncertain' ? t.manual : t.skip }}
       </div>
     </div>
-  </section>
+    <details v-if="detailed" class="analysis">
+      <summary>{{ t.details }} <code>{{ analysis.decision }}</code></summary>
+      <pre>{{ JSON.stringify({ decision: analysis.decision, reasons: analysis.reasons, result }, null, 2) }}</pre>
+      <template v-if="analysis.candidates.length">
+        <strong>{{ t.candidates }}</strong>
+        <div v-for="(candidate, index) in analysis.candidates" :key="index" class="candidate">
+          <code>{{ candidate.rawCode }}</code>
+          <span>{{ candidate.vetoes ? t.vetoed : 'Q10 ' + candidate.logit }}</span>
+        </div>
+      </template>
+      <template v-if="maskedText">
+        <strong>{{ t.masked }}</strong>
+        <pre>{{ maskedText }}</pre>
+      </template>
+    </details>
+  </div>
 </template>
 
 <style scoped>
-.ox-stage { position: relative; border: 1px solid var(--vp-c-divider); border-radius: 16px; background: var(--vp-c-bg-soft); padding: 18px 20px 20px; margin: 28px 0 12px; overflow: hidden; }
-.ox-progress-rail { position: absolute; top: 0; left: 0; right: 0; height: 2px; overflow: hidden; }
-.ox-progress-fill { height: 100%; width: 100%; background: var(--vp-c-brand-1); transform-origin: left center; animation: ox-progress linear forwards; }
-@keyframes ox-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-.ox-stage-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
-.ox-head-left, .ox-head-right { display: flex; align-items: center; gap: 8px; }
-.ox-live-dot { width: 8px; height: 8px; border-radius: 999px; background: var(--ox-ok-fg); flex-shrink: 0; }
-.ox-live-dot.paused { background: var(--ox-muted-fg); opacity: 0.65; }
-.ox-stage-title { font-size: 13.5px; font-weight: 600; color: var(--vp-c-text-1); }
-.ox-latency-chip { font-family: var(--vp-font-family-mono); font-size: 12px; font-variant-numeric: tabular-nums; padding: 3px 8px; border-radius: 6px; background: var(--vp-c-bg); border: 1px solid var(--vp-c-divider); color: var(--vp-c-text-2); }
-.ox-icon-btn, .ox-copy-btn { font-size: 12px; font-weight: 500; border-radius: 8px; border: 1px solid var(--vp-c-divider); color: var(--vp-c-text-2); cursor: pointer; transition: transform 140ms var(--ox-ease-out), border-color 150ms ease, color 150ms ease; }
-.ox-icon-btn { padding: 4px 10px; background: var(--vp-c-bg); }
-.ox-copy-btn { padding: 5px 11px; background: var(--vp-c-bg-soft); }
-.ox-icon-btn:active, .ox-tab:active { transform: scale(0.97); }
-.ox-copy-btn:active { transform: scale(0.96); }
-.ox-icon-btn.active { border-color: var(--vp-c-brand-1); color: var(--vp-c-brand-1); }
-.ox-tabs { overflow-x: auto; padding: 4px; margin-bottom: 14px; border-radius: 10px; background: var(--vp-c-bg); border: 1px solid var(--vp-c-divider); scrollbar-width: none; }
-.ox-tabs::-webkit-scrollbar { display: none; }
-.ox-tabs-inner { position: relative; display: inline-flex; gap: 4px; min-width: max-content; }
-.ox-tab-pill { position: absolute; inset: 0; background: var(--vp-c-brand-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vp-c-brand-1) 28%, transparent); border-radius: 7px; pointer-events: none; transition: clip-path 240ms var(--ox-ease-in-out), opacity 160ms ease; }
-.ox-tab { position: relative; z-index: 1; padding: 5px 11px; border-radius: 7px; border: none; background: transparent; color: var(--vp-c-text-2); font-size: 12.5px; font-weight: 500; white-space: nowrap; cursor: pointer; transition: color 160ms ease, transform 140ms var(--ox-ease-out); }
-.ox-tab.active { color: var(--vp-c-brand-1); font-weight: 600; }
-.ox-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 14px; }
-@media (max-width: 760px) { .ox-grid { grid-template-columns: 1fr; } }
-.ox-pane { background: var(--vp-c-bg); border: 1px solid var(--vp-c-divider); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
-.ox-pane-label { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 600; color: var(--vp-c-text-2); }
-.ox-format-tag { font-family: var(--vp-font-family-mono); font-size: 10.5px; padding: 2px 6px; border-radius: 5px; background: var(--vp-c-bg-soft); color: var(--vp-c-text-3); }
-.ox-msg-view { position: relative; min-height: 98px; padding: 12px 14px; border-radius: 9px; background: var(--vp-c-bg-soft); border: 1px dashed var(--vp-c-divider); cursor: text; overflow: hidden; transition: border-color 160ms ease; }
-.ox-scan-beam { position: absolute; inset: 0; width: 42%; background: linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--vp-c-brand-1) 14%, transparent) 50%, transparent 100%); pointer-events: none; animation: ox-sweep 380ms var(--ox-ease-out) forwards; }
-@keyframes ox-sweep { from { transform: translateX(-100%); opacity: 0.9; } to { transform: translateX(260%); opacity: 0; } }
-.ox-msg-text { margin: 0; font-size: 14px; line-height: 1.7; color: var(--vp-c-text-1); white-space: pre-wrap; word-break: break-word; }
-.ox-html-preview { max-height: 112px; overflow: auto; }
-.ox-html-code { font-family: var(--vp-font-family-mono); font-size: 12px; line-height: 1.55; color: var(--vp-c-text-2); word-break: break-all; background: transparent; padding: 0; }
-.ox-hl { display: inline-block; padding: 0 5px; border-radius: 5px; font-family: var(--vp-font-family-mono); font-weight: 600; }
-.ox-hl-accept { background: var(--ox-ok-bg); color: var(--ox-ok-fg); box-shadow: inset 0 0 0 1px var(--ox-ok-border); animation: ox-hl-in 240ms var(--ox-ease-out) 70ms both; }
-.ox-hl-veto, .ox-hl-reject { position: relative; background: var(--ox-muted-bg); color: var(--ox-muted-fg); font-weight: 500; }
-.ox-hl-veto::after, .ox-hl-reject::after { content: ""; position: absolute; left: 3px; right: 3px; top: 52%; height: 1.5px; background: currentColor; transform-origin: left center; animation: ox-strike 220ms var(--ox-ease-out) 80ms both; }
-@keyframes ox-hl-in { from { opacity: 0.35; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
-@keyframes ox-strike { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-.ox-textarea { width: 100%; min-height: 98px; border: 1px solid var(--vp-c-brand-1); border-radius: 9px; background: var(--vp-c-bg-soft); color: var(--vp-c-text-1); padding: 10px 12px; font-family: var(--vp-font-family-mono); font-size: 13px; line-height: 1.55; resize: vertical; outline: none; }
-.ox-pipeline-strip { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 11.5px; color: var(--vp-c-text-2); padding-top: 2px; }
-.ox-pipe-step { display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px; border-radius: 6px; background: var(--vp-c-bg-soft); font-variant-numeric: tabular-nums; }
-.ox-pipe-k { font-family: var(--vp-font-family-mono); font-size: 10px; font-weight: 700; color: var(--vp-c-brand-1); }
-.ox-pipe-sep { color: var(--vp-c-text-3); font-size: 11px; }
-.ox-controls { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12.5px; color: var(--vp-c-text-2); }
-.ox-toggle { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
-.ox-result-body { display: flex; flex-direction: column; gap: 12px; }
-.ox-code-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.ox-code-tiles { display: flex; flex-wrap: wrap; gap: 5px; }
-.ox-tile { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 38px; padding: 0 6px; border-radius: 8px; border: 1px solid var(--ox-ok-border); background: var(--ox-ok-bg); color: var(--vp-c-text-1); font-family: var(--vp-font-family-mono); font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.ox-tile-animate { animation: ox-tile-in 240ms var(--ox-ease-out) both; }
-@keyframes ox-tile-in { from { opacity: 0; transform: translateY(7px) scale(0.95); } to { opacity: 1; transform: translateY(0) scale(1); } }
-.ox-meta-chips { display: flex; flex-wrap: wrap; gap: 7px; }
-.ox-meta-animate { animation: ox-meta-in 220ms var(--ox-ease-out) 110ms both; }
-@keyframes ox-meta-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
-.ox-meta-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 7px; background: var(--vp-c-bg-soft); border: 1px solid var(--vp-c-divider); font-size: 12px; }
-.ox-meta-k { font-family: var(--vp-font-family-mono); font-size: 11px; color: var(--vp-c-text-3); }
-.ox-meta-v { font-family: var(--vp-font-family-mono); font-weight: 600; color: var(--vp-c-text-1); }
-.ox-reject-box { padding: 12px 14px; border-radius: 9px; background: var(--vp-c-bg-soft); border: 1px solid var(--vp-c-divider); }
-.ox-reject-title { font-size: 14px; font-weight: 600; color: var(--vp-c-text-1); margin-bottom: 4px; }
-.ox-reject-sub { font-size: 12.5px; line-height: 1.5; color: var(--vp-c-text-2); }
-.ox-cands, .ox-esc { border-top: 1px solid var(--vp-c-divider); padding-top: 10px; }
-.ox-cands { display: flex; flex-direction: column; gap: 6px; }
-.ox-cands-head { font-size: 11.5px; font-weight: 600; color: var(--vp-c-text-2); }
-.ox-cand-row { display: grid; grid-template-columns: 84px 1fr 56px; align-items: center; gap: 10px; font-family: var(--vp-font-family-mono); font-size: 12px; }
-.ox-cand-code { background: transparent; padding: 0; color: var(--vp-c-text-1); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
-.ox-cand-code.vetoed { color: var(--vp-c-text-3); text-decoration: line-through; }
-.ox-cand-bar-track { height: 7px; border-radius: 999px; background: var(--vp-c-bg-soft); overflow: hidden; }
-.ox-cand-bar-fill { height: 100%; width: 100%; border-radius: 999px; background: var(--ox-muted-fg); transform-origin: left center; transition: transform 280ms var(--ox-ease-out); }
-.ox-cand-bar-fill.accepted { background: var(--ox-ok-fg); }
-.ox-cand-bar-fill.vetoed { background: var(--ox-danger-fg); opacity: 0.6; }
-.ox-cand-score { text-align: right; font-size: 11.5px; font-variant-numeric: tabular-nums; color: var(--vp-c-text-2); }
-.ox-pre { margin: 6px 0 0; background: var(--vp-c-bg-soft); border: 1px solid var(--vp-c-divider); border-radius: 8px; padding: 10px; font-size: 12px; overflow-x: auto; }
-@media (hover: hover) and (pointer: fine) {
-  .ox-icon-btn:hover, .ox-copy-btn:hover { border-color: var(--vp-c-brand-1); color: var(--vp-c-text-1); }
-  .ox-tab:hover:not(.active) { color: var(--vp-c-text-1); }
-  .ox-msg-view:hover { border-color: var(--vp-c-brand-1); }
+.playground {
+  --inset: clamp(20px, 2vw, 32px);
+  position: relative;
+  border: 1px solid var(--ox-line);
+  border-radius: 18px;
+  padding: 0 var(--inset);
+  color: var(--vp-c-text-1);
+  background: var(--vp-c-bg);
+  box-shadow: 0 14px 38px -12px rgb(20 62 166 / 14%), 0 3px 12px rgb(20 56 115 / 8%);
+  font-size: clamp(15px, 1.1vw, 17px);
+  line-height: 1.45;
+  container-type: inline-size;
 }
-@media (prefers-reduced-motion: reduce) {
-  .ox-scan-beam, .ox-progress-fill { display: none; }
-  .ox-tile-animate, .ox-meta-animate, .ox-hl-accept { animation: ox-fade 150ms ease both; animation-delay: 0ms !important; }
-  .ox-hl-veto::after, .ox-hl-reject::after { animation: none; }
-  .ox-tab-pill, .ox-cand-bar-fill { transition-duration: 0ms; }
+.detailed {
+  margin: 22px 0;
+  scroll-margin-top: calc(var(--vp-nav-height) + 64px);
+  box-shadow: none;
+  --inset: 24px;
+}
+.detailed .sample { min-height: 1.5em; }
+.detailed .digits { max-width: 520px; }
+.detailed .digits span { max-width: 76px; }
+.detailed .code-row { gap: 16px; }
+svg {
+  height: 1.22em;
+  width: 1.22em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.95;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: 0;
+}
+.toolbar, .edit, .example-select, .meta, .meta span, .decision, .code-row, .digits, .controls, .controls label {
+  display: flex;
+  align-items: center;
+}
+.toolbar { padding: 14px 0; gap: 12px; border-bottom: 1px solid var(--vp-c-divider); }
+.example-select {
+  position: relative;
+  margin-right: auto;
+  min-width: 0;
+  padding: 0 12px;
+  border: 1px solid var(--ox-line);
+  border-radius: 8px;
+  gap: 14px;
+  height: 42px;
+  font-weight: 540;
+  transition: border-color 160ms;
+}
+.example-select span:first-of-type { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.example-select .vpi-chevron-down { flex-shrink: 0; }
+.example-select select {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  height: 100%;
+  width: 100%;
+  cursor: pointer;
+}
+.playground select { color: var(--vp-c-text-1); background-color: var(--vp-c-bg); }
+.example-select:focus-within { outline: 2px solid var(--vp-c-brand-1); outline-offset: 2px; }
+.example-select:hover, .copy-result:hover { border-color: var(--vp-c-brand-1); }
+button {
+  font-weight: 530;
+  font-size: inherit;
+  color: var(--vp-c-text-2);
+  min-height: 40px;
+  transition: color 150ms, transform 130ms var(--ox-ease);
+}
+button:hover { color: var(--vp-c-brand-1); }
+button:active { transform: scale(0.96); }
+.edit { gap: 9px; flex-shrink: 0; }
+.reset { padding: 0 6px; }
+.input { padding: 16px 0; border-bottom: 1px dashed var(--ox-line); }
+.sample, textarea {
+  display: block;
+  width: 100%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: clamp(17px, 1.48vw, 23px);
+  font-weight: 450;
+  line-height: 1.48;
+  min-height: 3em;
+}
+.sample {
+  cursor: text;
+  max-height: 6em;
+  overflow-y: auto;
+  animation: ox-enter 180ms var(--ox-ease);
+}
+.sample.markup { font-family: var(--vp-font-family-mono); font-size: 0.95em; }
+.sample mark {
+  color: inherit;
+  border-radius: 4px;
+  background: linear-gradient(var(--ox-selected) 0 0) left / 100% 100% no-repeat;
+  padding-inline: 0.16em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  white-space: nowrap;
+  animation: select-code 260ms var(--ox-ease);
+}
+textarea { resize: vertical; border-radius: 4px; padding: 4px; }
+.controls { gap: 8px 16px; flex-wrap: wrap; margin-top: 12px; color: var(--vp-c-text-2); font-size: 14px; }
+.controls label { gap: 6px; cursor: pointer; }
+.controls input { accent-color: var(--vp-c-brand-1); }
+.controls select { border: 1px solid var(--ox-line); border-radius: 6px; padding: 4px 8px; appearance: auto; }
+.output { padding: 18px 0 22px; }
+.decision { font-size: 1.12em; font-weight: 660; gap: 10px; letter-spacing: -0.02em; }
+.ok { background: var(--ox-green); color: white; border-radius: 50%; stroke-width: 2.6; }
+.neutral { color: var(--vp-c-text-2); }
+.code-row { gap: 4%; margin: 16px 0 0; }
+.digits { gap: 1.8%; flex: 1; min-width: 0; }
+.digits span {
+  flex: 1;
+  max-width: 13.3cqw;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 14%;
+  font: 680 min(8.4cqw, 50px)/1 var(--vp-font-family-mono);
+  background: var(--ox-cell);
+  color: var(--vp-c-brand-1);
+  animation: digit-in 250ms var(--ox-ease) calc(55ms + 22ms * var(--i)) backwards;
+}
+.digits.long span { font-size: min(6.2cqw, 38px); }
+.copy-result {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: clamp(38px, 8.5cqw, 48px);
+  aspect-ratio: 1;
+  border: 1px solid var(--ox-line);
+  border-radius: 9px;
+  box-shadow: 0 2px 3px rgb(20 39 85 / 6%);
+}
+.copy-result svg { width: 1.4em; height: 1.4em; }
+.feedback:not(:empty) {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  right: 0;
+  background: var(--vp-c-text-1);
+  color: var(--vp-c-bg);
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.meta {
+  gap: 10px 20px;
+  flex-wrap: wrap;
+  margin-top: 26px;
+  color: var(--vp-c-text-2);
+  min-height: 1.45em;
+}
+.meta span { gap: 10px; overflow-wrap: anywhere; min-width: 0; }
+.meta span + span { border-left: 1px solid var(--ox-line); padding-left: 20px; }
+.empty {
+  min-height: calc(min(13.3cqw, 76px) + 1.45em + 42px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  color: var(--vp-c-text-2);
+  gap: 8px;
+}
+.empty code { font: 600 1.8em/1.2 var(--vp-font-family-mono); color: var(--vp-c-text-1); }
+.analysis { border-top: 1px solid var(--vp-c-divider); padding: 16px 0; font-size: 14px; }
+.analysis summary { cursor: pointer; font-weight: 550; margin: 0; }
+.analysis summary code { margin-left: 8px; }
+.analysis pre { overflow-wrap: anywhere; white-space: pre-wrap; background: var(--vp-c-bg-soft); padding: 14px; border-radius: 8px; margin: 14px 0; }
+.analysis strong { display: block; margin: 14px 0 8px; }
+.candidate { display: flex; gap: 16px; justify-content: space-between; padding-block: 3px; }
+.candidate code { overflow-wrap: anywhere; }
+@keyframes select-code { from { background-size: 0% 100%; } }
+@keyframes digit-in {
+  from { transform: translateY(16%) scale(0.95); opacity: 0; }
+  to { transform: translateY(0) scale(1); opacity: 1; }
+}
+@media (max-width: 640px) {
+  .playground { --inset: 16px; border-radius: 14px; font-size: 14px; }
+  .toolbar { padding-block: 8px; gap: 6px; }
+  .example-select { height: 36px; gap: 9px; padding-inline: 9px; }
+  .input { padding-block: 12px; }
+  .sample, textarea { font-size: 16px; }
+  .output { padding-block: 14px 16px; }
+  .code-row { margin-top: 12px; }
+  .meta { margin-top: 16px; gap: 8px 12px; }
+  .meta span + span { padding-left: 12px; }
 }
 </style>

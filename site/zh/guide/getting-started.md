@@ -1,83 +1,68 @@
-# 快速上手
+<script setup>
+import SdkTabs from '@theme/components/SdkTabs.vue'
+</script>
 
-OtpXtract 提供 TypeScript、Swift、Python、Kotlin 四套纯原生运行时，零外部依赖。四端共享同一份 `model.otpx`（gzip 后 12.6 KB，原始 21.7 KB），不管在手机、桌面、浏览器还是服务端，同一条消息都会得到完全一致的结果。
+# 快速上手 {#getting-started}
 
-## TypeScript / JavaScript
+把应用已收到的短信、通知或邮件正文传给 OtpXtract，就能得到可供用户确认填入的验证码。提取过程在本地同步完成，离线也能用。消息由你的应用提供，何时填入由你决定。
 
-直接同步运行在浏览器、Cloudflare Workers、Node.js、Bun、Deno 和 React Native（Hermes），不用等 WASM 加载。只做纯文本取码可以引入轻量入口 `"otpxtract/code"`（含模型 27.0 KB gzip）；需要来源、有效期或 HTML 邮件解析就引入完整入口 `"otpxtract"`（36.4 KB gzip）。
+## 安装并运行 {#install}
 
-```bash
-npm install otpxtract
-```
+<SdkTabs guide>
 
-```ts
-import { extractCode, extract, analyze } from "otpxtract";
+<!-- @include: @/.vitepress/snippets/sdks.md -->
 
-// 1. 只拿验证码（只有确定是验证码时才返回，否则直接返回 null）
-const code = extractCode("Your GitHub verification code is 482917. Expires in 10 minutes.");
-// -> "482917"
+<template #typescriptGuide>
 
-// 2. 连服务商、有效期、域名和场景一起拿
-const otp = extract("【招商银行】您的登录验证码为 605281，5分钟内有效，请勿泄露。");
-// -> { code: "605281", provider: "招商银行", expiresIn: 300, intent: "login", ... }
+保存为 `demo.mjs`，运行 `node demo.mjs`。
 
-// 3. 拿完整三态结果，灰区消息可脱敏后走 LLM 兜底
-const analysis = analyze(rawMessage);
-if (analysis.decision === "uncertain") {
-  const esc = analysis.escalation();
-  // esc.maskedText 会把无关数字归零、候选换成 ⟦C1⟧..⟦Cn⟧，再交给 LLM 判别
-  const resolved = esc?.resolveResult("C1"); // 直接拿回带服务商、有效期与意图的 ExtractResult
-}
-```
+</template>
 
-## Swift（SwiftPM，不依赖 Foundation）
+<template #swiftGuide>
 
-在 Xcode 或 `Package.swift` 中直接添加仓库即可接入（例如给 CodeDrop 之类的端侧工具用）：
+在 Xcode 的 **Package Dependencies** 中添加上方仓库地址，给应用目标勾选 `OtpXtract`。使用 SwiftPM 时，把上面的包声明加入 `Package.swift` 的 `dependencies`，再将下面的产品加入目标的依赖列表。
 
 ```swift
-dependencies: [
-    .package(url: "https://github.com/hhshii/OtpXtract.git", from: "0.0.3"),
-]
+.product(name: "OtpXtract", package: "OtpXtract")
 ```
 
-核心包只依赖 Swift 标准库，全部类型 `Sendable` 且不绑主线程，放在 iOS AutoFill、Shortcuts 或 Share Extension 里内存开销极小：
+在可执行目标的 `main.swift` 中运行示例。
 
-```swift
-import OtpXtract
+</template>
 
-let code = OTPX.extractCode("Your verification code is 482917.")
-let result = OTPX.extract("【招商银行】您的登录验证码为 605281，5分钟内有效，请勿泄露。")
-// result?.code == "605281", result?.provider == "招商银行", result?.expiresIn == 300
+<template #pythonGuide>
 
-let analysis = OTPX.analyze(message)
-if analysis.decision == .uncertain, let esc = analysis.escalation() {
-    // 把 esc.maskedText 交给 Apple Intelligence 或其他模型，再用 esc.resolveResult(answer) 还原完整结果
-    let resolved = esc.resolveResult("C1")
-}
-```
+安装前，先在虚拟环境里运行 `python3 -m pip install -U pip`。把示例保存为 `demo.py`，运行 `python3 demo.py`。
 
-## Python
+</template>
 
-纯 Python 3.9+ 标准库，装完即用：
+<template #kotlinGuide>
 
-```python
-from otpxtract import extract_code, extract, analyze, extract_html
+保存为 `demo.kts`，运行 `kotlinc -classpath otpxtract.jar -script demo.kts`。在 Android 中，将 JAR 放入 `app/libs/`，在应用模块 `build.gradle.kts` 的 `dependencies` 中添加 `implementation(files("libs/otpxtract.jar"))`。
 
-code = extract_code("Your verification code is A7K9M2. Valid for 5 minutes.")
-otp = extract("Your GitHub verification code is 482917.\n@github.com #482917")
-# otp.code == "482917", otp.provider == "GitHub", otp.domain == "github.com"
+</template>
 
-email_otp = extract_html("<html><body><p>Code:</p><b>739205</b></body></html>")
-```
+</SdkTabs>
 
-## Kotlin（JVM 与 Android）
+## 处理返回值 {#result}
 
-零第三方依赖，支持 Android 和 JVM 17+：
+示例返回 `"482910"`。提取器会去掉分隔空格，保留开头的零。把结果作为字符串交给用户确认，就能保留完整的验证码。
 
-```kotlin
-import dev.otpxtract.OtpXtract
+把输入换成 `Your order #918273 has shipped.`，订单号会被排除，返回 `null`（Swift 为 `nil`，Python 为 `None`）。此时保留手动输入。只有 `accept` 才会返回验证码。
 
-val code = OtpXtract.extractCode("Your verification code is 482917.")
-val otp = OtpXtract.extract("【示例银行】您的登录验证码为 482917，5分钟内有效。")
-// otp?.code == "482917", otp?.provider == "示例银行", otp?.expiresIn == 300
-```
+## 选用哪个接口 {#choose}
+
+| 需要什么 | 调用方式 |
+| --- | --- |
+| 只取验证码，用于填充 | `extractCode` / `extract_code` |
+| 同时获取服务商、域名或有效期（秒） | `extract` |
+| 直接解析 HTML 邮件源码 | `extractHtml` / `extract_html` |
+| 查看判断结果和原因，决定是否需要人工确认 | `analyze` |
+
+[试用不同消息](./examples)，或查阅 [API 参考](./api) 了解选项和返回类型。
+
+## 适用场景 {#integration}
+
+浏览器扩展或 Worker 只处理纯文本时，可以从 `otpxtract/code` 导入 `extractCode`，gzip 后为 27.0 KiB。收件箱还要解析 HTML 邮件时，使用完整的 `otpxtract`，gzip 后为 36.4 KiB。两个入口都已内置模型，首次调用即可离线运行。
+
+Swift、Kotlin 和 Python 也使用同一份模型。做跨平台应用时，统一 SDK 版本和选项，就能复用同一组短信和邮件来测试各端的判定。[查看准确性和延迟数据](../benchmark)。

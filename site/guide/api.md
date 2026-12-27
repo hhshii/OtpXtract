@@ -1,46 +1,61 @@
-# API reference
+# API reference {#api}
 
-All four runtimes expose the same three layers, from a one-liner that returns a string to a full diagnostic view.
+All calls are synchronous. Use `OTPX` in Swift and `OtpXtract` in Kotlin. Python uses snake_case. [Run an example](./examples) with your SDK.
 
-## Choosing an entry point
+## Entry points {#entry-points}
 
-| Layer | Function (TS / Swift / Kotlin / Python) | Returns | When to reach for it |
-| :--- | :--- | :--- | :--- |
-| Simple | `extractCode` / `extract_code` | `string \| null` | You just want the code (only returns on `accept`). |
-| Minimal JS | `otpxtract/code` (`extractCode`, `createCodeExtractor`) | `string \| null` | Plain-text JS/browser/Worker builds that drop HTML parsing and metadata extractors (27.0 KB gzipped). |
-| Standard | `extract` | `ExtractResult \| null` | You also want `provider`, `domain`, `expiresIn`, `intent`, and `span`. |
-| Full | `analyze` | `Analysis` | You need the 3-state `decision` (`accept` / `uncertain` / `reject`), raw Q10 logits, veto reasons, `escalation()`, or `metadata(forCode)`. |
-| HTML | `extractHtml` / `analyzeHtml` (`extract_html` / `analyze_html`) | Same as above | Raw HTML emails. Runs a single-pass streaming tokenizer that preserves bold/font-size/centered layout cues while dropping scripts, styles, and hidden blocks. |
-| Custom model | `createExtractor(bytes)` / `Extractor(modelBytes:)` / `create_extractor(bytes)` | `Extractor` | Load a custom or updated `.otpx` byte array synchronously without touching the filesystem. |
+| API | Return value |
+| --- | --- |
+| `extractCode` / `extract_code` | A string on `accept`, otherwise `null` (`nil` in Swift, `None` in Python). |
+| `extract` | An `ExtractResult` on `accept`, otherwise empty. |
+| `analyze` | An `Analysis` with `decision`, `result`, `reasons` and `candidates`. |
+| `extractHtml` / `extract_html`<br>`analyzeHtml` / `analyze_html` | Like `extract` and `analyze`, with the HTML parser enabled. |
 
-## `ExtractResult`
+For plain text in JavaScript, `otpxtract/code` exports `extractCode` and `createCodeExtractor`. Use `otpxtract` for HTML or structured results.
 
-```ts
-interface ExtractResult {
-  code: string            // Compact normalized code (e.g. "482917" or "4F8B2C1A")
-  rawCode: string         // Exact slice from the source text (e.g. "482 917" or "4F8B-2C1A")
-  span: { start: number; end: number } // Codepoint offsets in the source text
-  provider: string | null // Sender or service name (e.g. "GitHub", "招商银行")
-  domain: string | null   // WebOTP domain when present (e.g. "github.com")
-  expiresIn: number | null // Validity duration in seconds (e.g. 300)
-  intent: string | null   // "login" | "register" | "payment" | "reset_password" | "bind" | "verify" | null
-  confidence: number      // Display probability sigmoid(logit / 1024)
-}
-```
+## ExtractResult {#extractresult}
 
-## `Options`
+| Field | Meaning |
+| --- | --- |
+| `code` | Normalized string, such as `"051732"`. Keep leading zeros. |
+| `rawCode` / `raw_code` | Original match with separators, such as `"482 910"`. |
+| `span` | Unicode code point offsets, with `start` inclusive and `end` exclusive. For HTML, offsets refer to the parsed text. In JavaScript use `Array.from(text).slice(start, end)` for plain text. |
+| `provider` | Service name inferred from the message, if present. |
+| `domain` | Domain from a WebOTP line such as `@github.com #482917`. |
+| `expiresIn` / `expires_in` | Relative duration in seconds. `600` means ten minutes. |
+| `intent` | Detected purpose, such as `login`, `payment` or `verify`. |
+| `confidence` | Display score from 0 to 1. Use `decision` for control flow. |
 
-- `allowBareCode` (`boolean`, default `false`): Allow messages that contain nothing except a 4–8 digit number. Left off by default so a stray numeric message never triggers autofill.
-- `alphanumeric` (`boolean`, default `true`): Allow 5–8 char ASCII mixed letter+digit codes (including digit-leading grouped forms like `1234-1A2B`, hyphen-only grouping, checked against a stricter logit bar).
-- `format` (`"text" | "html" | "auto"`, default `"text"`): Pick plain-text or streaming HTML extraction.
-- `maxLength` (`number`, default `4096` for text / `262144` for HTML): Hard cap measured in Unicode scalars across all four runtimes to keep execution strictly linear.
+## Options {#options}
 
-## Safe LLM fallback (`escalation()`)
+Pass options as the second argument. The defaults below apply to the embedded model.
 
-When `analysis.decision === "uncertain"`, `analysis.escalation()` builds a redacted prompt payload you can hand to Apple Intelligence or a cloud LLM without exposing the actual OTP:
+- `allowBareCode` / `allow_bare_code` (`false`) — Accept standalone 4–8 digit codes. Enable only when the input is known to contain codes.
+- `alphanumeric` (`true`) — Allow 5–8 ASCII characters with both letters and numbers, including `4F8B-2C1A`.
+- `format` (`text`) — Choose `text`, `html` or `auto`. Use `html` for known email markup.
+- `maxLength` / `max_length` (`4096` / HTML `262144`) — Limit in Unicode scalars. Longer messages yield `reject` with `input_too_long`.
 
-1. Any literal `⟦C...⟧`, `[C...]`, or angle brackets (`<` / `>`) inside the message are escaped so untrusted text cannot forge candidate markers or break out of `<untrusted_message>`.
-2. Eligible candidates are swapped out for `⟦C1⟧`..`⟦Cn⟧`.
-3. Every remaining Unicode decimal digit (`Nd` across all 68 scripts, not only ASCII `0`–`9`) becomes `'0'`.
-4. The body is wrapped in `<untrusted_message>...</untrusted_message>`.
-5. `escalation.resolve(label)` returns the code string and `escalation.resolveResult(label)` (`resolve_result` in Python) returns the full `ExtractResult` (provider, domain, expiry, intent, span). Both only match strict `C1`, `[C1]`, or `⟦C1⟧` labels present in `candidateMap`, so the LLM never sees the real digits and cannot invent a code. You can also call `analysis.metadata(forCode)` (`metadata(forCode:)` in Swift, `metadata(for_code)` in Python) to fetch structured metadata for any eligible candidate code.
+## Decisions and review {#analysis}
+
+`accept` supplies a result. `uncertain` calls for confirmation. `reject` leaves the field empty. `bestGuess` is diagnostic. Each candidate includes a Q10 `logit` and a `vetoes` bitmask.
+
+For `uncertain`, `analysis.escalation()` can return a masked message or `null`. `maskedText` replaces eligible candidates with tags and other decimal digits with zero. Names and other text may remain. Keep `candidateMap` and `candidateResults` local.
+
+`resolve("C1")` looks up a code by label. `resolveResult("C1")` returns the full result and `analysis.metadata(code)` looks up a candidate. Unknown labels return `null`.
+
+| TypeScript / Kotlin | Swift | Python |
+| --- | --- | --- |
+| `maskedText` | `maskedText` | `masked_text` |
+| `resolveResult(label)` | `resolveResult(label)` | `resolve_result(label)` |
+| `metadata(code)` | `metadata(forCode:)` | `metadata(code)` |
+
+## Extractor {#extractor}
+
+Load a custom `.otpx` from bytes with the constructor for your runtime. [Model format](./architecture#model).
+
+| SDK | API |
+| --- | --- |
+| TypeScript | `createExtractor(bytes)` |
+| Swift | `try Extractor(modelBytes: bytes)` |
+| Python | `create_extractor(data)` |
+| Kotlin | `Extractor.fromBytes(bytes)` |

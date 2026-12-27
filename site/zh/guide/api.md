@@ -1,46 +1,61 @@
-# API 说明
+# API 参考 {#api}
 
-四个运行时对外暴露同一套三层接口：只想一行拿码、要拿服务商和有效期，或者要看每条候选的整数分数，按需选就行。
+所有调用都同步返回。Swift 使用 `OTPX`，Kotlin 使用 `OtpXtract`，Python 使用下划线命名。可以在[示例页](./examples)切换 SDK 试用。
 
-## 接口分层
+## 调用入口 {#entry-points}
 
-| 层级 | 函数名（TS / Swift / Kotlin / Python） | 返回值 | 什么时候用 |
-| :--- | :--- | :--- | :--- |
-| 最简 | `extractCode` / `extract_code` | `string \| null` | 一行直接取码，只有高置信 `accept` 才返回。 |
-| JS 轻量入口 | `otpxtract/code`（`extractCode`、`createCodeExtractor`） | `string \| null` | 前端、浏览器插件或 Worker 仅需纯文本取码，跳过 HTML 分词与元数据提取（27.0 KB gzip）。 |
-| 标准 | `extract` | `ExtractResult \| null` | 除了验证码，还要 `provider`、`domain`、`expiresIn`（秒）、`intent` 和原文区间。 |
-| 完整 | `analyze` | `Analysis` | 需要三态结果（`accept` / `uncertain` / `reject`）、候选 Q10 分数、否决原因、`escalation()` 或 `metadata(forCode)`。 |
-| HTML | `extractHtml` / `analyzeHtml`（`extract_html` / `analyze_html`） | 同上 | 直接传原始 HTML 邮件。单遍流式分词会去掉样式/脚本/隐藏文本，同时保留大字号、加粗和居中信号。 |
-| 自定义模型 | `createExtractor(bytes)` / `Extractor(modelBytes:)` / `create_extractor(bytes)` | `Extractor` | 直接传字节数组同步加载自定义或热更新的 `.otpx`，不读磁盘。 |
+| API | 返回值 |
+| --- | --- |
+| `extractCode` / `extract_code` | `accept` 时返回字符串，否则返回 `null`（Swift 为 `nil`，Python 为 `None`）。 |
+| `extract` | `accept` 时返回 `ExtractResult`，否则为空。 |
+| `analyze` | 返回 `Analysis`，包括 `decision`、`result`、`reasons` 和 `candidates`。 |
+| `extractHtml` / `extract_html`<br>`analyzeHtml` / `analyze_html` | 分别对应 `extract` 和 `analyze`，输入为 HTML 源码。 |
 
-## `ExtractResult` 字段
+JavaScript 只需从纯文本取码时，可以从 `otpxtract/code` 导入 `extractCode` 或 `createCodeExtractor`。要解析邮件或读取附加信息，使用 `otpxtract`。
 
-```ts
-interface ExtractResult {
-  code: string            // 整理后的验证码（如 "482917" / "4F8B2C1A"）
-  rawCode: string         // 原文里的原始片段（如 "482 917" / "4F8B-2C1A"）
-  span: { start: number; end: number } // 原文码点起止位置
-  provider: string | null // 提取出的服务商或发件方（如 "GitHub"、"招商银行"）
-  domain: string | null   // WebOTP 绑定域名（如 "github.com"）
-  expiresIn: number | null // 相对有效期，统一折算成秒（如 300）
-  intent: string | null   // "login" | "register" | "payment" | "reset_password" | "bind" | "verify" | null
-  confidence: number      // 仅用于展示的概率 sigmoid(logit / 1024)
-}
-```
+## ExtractResult {#extractresult}
 
-## 常用配置 `Options`
+| 字段 | 含义 |
+| --- | --- |
+| `code` | 整理后的字符串，例如 `"051732"`。用字符串保留开头的零。 |
+| `rawCode` / `raw_code` | 原始片段，保留分隔符，例如 `"482 910"`。 |
+| `span` | 按 Unicode 码点计数，包含 `start`，不含 `end`。HTML 对应解析后的文本。JavaScript 处理纯文本时可用 `Array.from(text).slice(start, end)` 截取。 |
+| `provider` | 从消息推断出的服务商名称，可能为空。 |
+| `domain` | 从 `@github.com #482917` 这类 WebOTP 行提取的域名。 |
+| `expiresIn` / `expires_in` | 相对有效期，单位为秒。`600` 表示十分钟。 |
+| `intent` | 识别到的用途，如 `login`、`payment` 或 `verify`。 |
+| `confidence` | 用于展示的 0 到 1 分值。业务分支使用 `decision`。 |
 
-- `allowBareCode`（默认 `false`）：整条消息只有 4–8 位纯数字时要不要认。默认关闭，避免随便收到一串数字就误触发自动填充。
-- `alphanumeric`（默认 `true`）：开启 5–8 位 ASCII 字母+数字混合码提取（含数字开头的混合分组如 `1234-1A2B`，仅认连字符分组，且走更高的独立阈值）。
-- `format`（`"text" | "html" | "auto"`，默认 `"text"`）：指定按纯文本还是 HTML 邮件处理。
-- `maxLength`（默认纯文本 `4096` / HTML `262144`）：四端统一按 Unicode 标量数计数的硬上限，保证最坏情况下也是线性耗时。
+## Options {#options}
 
-## 灰区脱敏兜底 `escalation()`
+选项作为第二个参数传入。以下默认值适用于内置模型。
 
-当 `analysis.decision === "uncertain"` 时，调用 `analysis.escalation()` 会生成一段脱敏后的文本，方便你再交给端侧 Apple Intelligence 或云端模型判断，同时不用担心把真码发出去：
+- `allowBareCode` / `allow_bare_code` (`false`) — 允许整条消息只有 4–8 位数字。建议仅在输入来源明确时启用。
+- `alphanumeric` (`true`) — 允许 5–8 位 ASCII 字母数字混合码，包括 `4F8B-2C1A`。
+- `format` (`text`) — 可选 `text`、`html` 或 `auto`。已知是邮件源码时选 `html`。
+- `maxLength` / `max_length` (`4096` / HTML `262144`) — 按 Unicode 标量计数。超限时返回 `reject`，原因为 `input_too_long`。
 
-1. 先转义原文里本来就带有的 `⟦C...⟧`、`[C...]` 和尖括号（`<` / `>`），防止恶意短信伪造候选占位符或提前闭合 `<untrusted_message>`；
-2. 把合格的候选替换成 `⟦C1⟧`..`⟦Cn⟧`；
-3. 把其余所有 Unicode 十进制数字（覆盖全部 68 个 `Nd` 脚本，不只是 ASCII `0`–`9`）统一替换成 `'0'`；
-4. 用 `<untrusted_message>...</untrusted_message>` 包裹起来；
-5. 模型选完编号后，`escalation.resolve(label)` 返回验证码字符串，`escalation.resolveResult(label)`（Python 为 `resolve_result`）直接返回完整的 `ExtractResult`（含服务商、域名、有效期和意图）。两者都只认 `candidateMap` 中严格匹配的 `C1`、`[C1]` 或 `⟦C1⟧`，模型既看不到真码，也没法编造不存在的数字。也可以用 `analysis.metadata(forCode)`（Swift 为 `metadata(forCode:)`，Python 为 `metadata(for_code)`）按候选码查询对应的结构化信息。
+## 判定与复核 {#analysis}
+
+`accept` 提供结果，`uncertain` 需要确认，`reject` 保留空输入框。`bestGuess` 供排查使用。每个候选项都有 Q10 分数 `logit` 和排除标记 `vetoes`。
+
+遇到 `uncertain`，`analysis.escalation()` 可能返回脱敏对象或 `null`。`maskedText` 将合格候选替换为标签，其他十进制数字替换为零。姓名等文字仍可能保留。`candidateMap` 和 `candidateResults` 应留在本地。
+
+调用 `resolve("C1")` 按标签取回验证码。可用 `resolveResult("C1")` 取回完整结果，或用 `analysis.metadata(code)` 查询候选信息。未知标签返回 `null`。
+
+| TypeScript / Kotlin | Swift | Python |
+| --- | --- | --- |
+| `maskedText` | `maskedText` | `masked_text` |
+| `resolveResult(label)` | `resolveResult(label)` | `resolve_result(label)` |
+| `metadata(code)` | `metadata(forCode:)` | `metadata(code)` |
+
+## Extractor {#extractor}
+
+用对应运行时的构造方法从字节加载自定义 `.otpx`。[查看模型格式](./architecture#model)。
+
+| SDK | API |
+| --- | --- |
+| TypeScript | `createExtractor(bytes)` |
+| Swift | `try Extractor(modelBytes: bytes)` |
+| Python | `create_extractor(data)` |
+| Kotlin | `Extractor.fromBytes(bytes)` |

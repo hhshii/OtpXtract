@@ -1,83 +1,68 @@
-# Getting started
+<script setup>
+import SdkTabs from '@theme/components/SdkTabs.vue'
+</script>
 
-OtpXtract ships native TypeScript, Swift, Python, and Kotlin runtimes with zero runtime dependencies. Every runtime loads the same `model.otpx` file (12.6 KB gzipped, 21.7 KB raw), so you get the exact same output on mobile, desktop, browser, and backend.
+# Getting started {#getting-started}
 
-## TypeScript / JavaScript
+Pass a message to OtpXtract and get a code you can offer for autofill. It runs locally, even offline. Your app supplies the text and controls when to fill the field.
 
-Runs synchronously in browsers, Cloudflare Workers, Node.js, Bun, Deno, and React Native (Hermes). If you only need `extractCode` on plain text, import `"otpxtract/code"` (27.0 KB gzipped with the model embedded). Import `"otpxtract"` (36.4 KB gzipped) when you also want provider/expiry metadata or raw HTML parsing.
+## Install and run {#install}
 
-```bash
-npm install otpxtract
-```
+<SdkTabs guide>
 
-```ts
-import { extractCode, extract, analyze } from "otpxtract";
+<!-- @include: @/.vitepress/snippets/sdks.md -->
 
-// 1. Just the code (returns null unless it clears the accept threshold)
-const code = extractCode("Your GitHub verification code is 482917. Expires in 10 minutes.");
-// -> "482917"
+<template #typescriptGuide>
 
-// 2. Code plus structured metadata
-const otp = extract("【招商银行】您的登录验证码为 605281，5分钟内有效，请勿泄露。");
-// -> { code: "605281", provider: "招商银行", expiresIn: 300, intent: "login", ... }
+Save as `demo.mjs` and run `node demo.mjs`.
 
-// 3. Full breakdown with optional masked LLM fallback
-const analysis = analyze(rawMessage);
-if (analysis.decision === "uncertain") {
-  const esc = analysis.escalation();
-  // Send esc.maskedText to an LLM; non-candidate digits are zeroed and candidates become ⟦C1⟧..⟦Cn⟧
-  const resolved = esc?.resolveResult("C1"); // Full ExtractResult with provider, expiry, intent
-}
-```
+</template>
 
-## Swift (SwiftPM, no Foundation)
+<template #swiftGuide>
 
-Add the repo in Xcode or `Package.swift`:
+In Xcode, add the repository URL under **Package Dependencies** and link the `OtpXtract` library to your app target. In SwiftPM, add the package above to `dependencies` and the following product to the target’s dependencies.
 
 ```swift
-dependencies: [
-    .package(url: "https://github.com/hhshii/OtpXtract.git", from: "0.0.3"),
-]
+.product(name: "OtpXtract", package: "OtpXtract")
 ```
 
-The core package only imports the Swift standard library. Everything is `Sendable` and synchronous, which keeps memory flat inside iOS AutoFill, Share, and Shortcuts extensions:
+Run the example in `main.swift` of an executable target.
 
-```swift
-import OtpXtract
+</template>
 
-let code = OTPX.extractCode("Your verification code is 482917.")
-let result = OTPX.extract("【招商银行】您的登录验证码为 605281，5分钟内有效，请勿泄露。")
-// result?.code == "605281", result?.provider == "招商银行", result?.expiresIn == 300
+<template #pythonGuide>
 
-let analysis = OTPX.analyze(message)
-if analysis.decision == .uncertain, let esc = analysis.escalation() {
-    // Ask Apple Intelligence or another LLM using esc.maskedText, then resolve locally
-    let resolved = esc.resolveResult("C1") // ExtractResult? with provider, expiry, and intent
-}
-```
+Upgrade pip in a virtual environment with `python3 -m pip install -U pip` before installing. Save the example as `demo.py` and run `python3 demo.py`.
 
-## Python
+</template>
 
-Pure Python 3.9+ standard library:
+<template #kotlinGuide>
 
-```python
-from otpxtract import extract_code, extract, analyze, extract_html
+Save as `demo.kts` and run `kotlinc -classpath otpxtract.jar -script demo.kts`. For Android, place the JAR in `app/libs/` and add `implementation(files("libs/otpxtract.jar"))` inside `dependencies` in the app’s `build.gradle.kts`.
 
-code = extract_code("Your verification code is A7K9M2. Valid for 5 minutes.")
-otp = extract("Your GitHub verification code is 482917.\n@github.com #482917")
-# otp.code == "482917", otp.provider == "GitHub", otp.domain == "github.com"
+</template>
 
-email_otp = extract_html("<html><body><p>Code:</p><b>739205</b></body></html>")
-```
+</SdkTabs>
 
-## Kotlin (JVM & Android)
+## Handle the result {#result}
 
-No third-party dependencies, works on Android and JVM 17+:
+The result is `"482910"`. Spaces disappear and leading zeros survive. Keep the code as a string when offering it to the user.
 
-```kotlin
-import dev.otpxtract.OtpXtract
+An order ID such as `Your order #918273 has shipped.` returns `null` (`nil` in Swift, `None` in Python). Leave the field available for manual entry. Only `accept` returns a code.
 
-val code = OtpXtract.extractCode("Your verification code is 482917.")
-val otp = OtpXtract.extract("【示例银行】您的登录验证码为 482917，5分钟内有效。")
-// otp?.code == "482917", otp?.provider == "示例银行", otp?.expiresIn == 300
-```
+## Choose an API {#choose}
+
+| You need | Call |
+| --- | --- |
+| A code string for autofill | `extractCode` / `extract_code` |
+| The service, domain or expiry in seconds | `extract` |
+| A code from an HTML email | `extractHtml` / `extract_html` |
+| A decision and reasons for review | `analyze` |
+
+[Try the examples](./examples) or check the [API reference](./api) for options and return types.
+
+## Where it fits {#integration}
+
+For a browser extension or Worker that only reads text, import `extractCode` from `otpxtract/code` (27.0 KiB gzip). For an inbox that also handles HTML, use `otpxtract` (36.4 KiB gzip). Both bundles include the model and run without a download at startup.
+
+The Swift, Kotlin and Python SDKs use that same model. If you ship across platforms, you can reuse your message fixtures and expect the same decisions for the same version and options. [Compare accuracy and latency](../benchmark).

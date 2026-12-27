@@ -1,26 +1,27 @@
-# 实测跑分
+<script setup>
+import BenchmarkView from '@theme/components/BenchmarkView.vue'
+</script>
 
-下面第一组数据直接读取自 `benchmark/reports/latest.json`（由 `python3 benchmark/run.py` 生成，测试模板与训练集完全隔离），第二组是拉取 7 个开源 OTP 项目的自家测试集做的跨库交叉测试。
+# 基准测试 {#benchmarks}
 
-<ClientOnly>
-  <BenchmarkView lang="zh" />
-</ClientOnly>
+在核心集的 257 条消息中，OtpXtract 正确提取了全部 144 条正样本的验证码。在另一个包含 5,159 条无验证码消息的测试集中，误报为 0。这些数字仅描述[仓库评测报告](https://github.com/hhshii/OtpXtract/blob/main/benchmark/reports/latest.json)中的样本。
 
-## 本地复现
+## 按消息类型查看准确性 {#accuracy}
 
-```bash
-# 1. 安装可选的 npm 对比基线，构建 TS 和 Swift 运行时
-cd benchmark && bun install && cd ..
-cd runtimes/typescript && bun run build && cd ../..
-swift build -c release
+召回率为正确提取数除以含验证码的消息数。误报包括提取到错误验证码，以及从没有验证码的消息里提取出数字或字母串。
 
-# 2. 跑全量评测
-python3 benchmark/run.py
+<BenchmarkView />
 
-# 3. 跑发版精度、体积与延迟门禁
-python3 benchmark/check_gates.py
+## 耗时与体积 {#performance}
 
-# 4. 跑四端逐位一致性与 2,000 条差分模糊测试
-python3 conformance/verify.py --name ts-node --cmd "node runtimes/typescript/dist/cli.js --jsonl" --fuzz 2000
-python3 conformance/verify.py --name swift   --cmd ".build/release/otpxtract-cli --jsonl" --fuzz 2000
-```
+测试环境为 Apple M2 Pro，使用 257 条核心消息。单位为微秒（µs），p50 是中位数，p99 是第 99 百分位。JavaScript 包体积已包含模型。
+
+<BenchmarkView performance />
+
+## 本地复现 {#reproduce}
+
+在仓库根目录执行。需要 Python 3.9+、Bun、Swift 6+、Kotlin 2+ 和 JDK 17+。脚本会测试本机可用的运行时。
+
+<!-- @include: @/.vitepress/snippets/benchmark.md -->
+
+[测试消息](https://github.com/hhshii/OtpXtract/tree/main/benchmark/corpus) · [工作原理](./guide/architecture)
