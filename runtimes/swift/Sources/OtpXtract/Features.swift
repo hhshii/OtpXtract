@@ -1,40 +1,36 @@
-// Two-pass hard vetoes and 48-dim UInt8 feature extraction (Zero-Foundation, bit-exact mirror).
+// Two-pass hard vetoes and 48-dim UInt8 feature extraction over CanonView (zero-Foundation, zero-alloc hot path).
 
 enum VetoFlags {
-    static let inUrl: UInt32 = 1 << 0
-    static let destination: UInt32 = 1 << 1
-    static let currency: UInt32 = 1 << 2
-    static let refDirect: UInt32 = 1 << 3
-    static let otherPurpose: UInt32 = 1 << 4
-    static let datePhone: UInt32 = 1 << 5
-    static let listMember: UInt32 = 1 << 6
-    static let alphanumNoise: UInt32 = 1 << 7
-    static let webOtpConflict: UInt32 = 1 << 8
-
+    static let inUrl: UInt32 = 1, destination: UInt32 = 2, currency: UInt32 = 4, refDirect: UInt32 = 8
+    static let otherPurpose: UInt32 = 16, datePhone: UInt32 = 32, listMember: UInt32 = 64
+    static let alphanumNoise: UInt32 = 128, webOtpConflict: UInt32 = 256
     static let names: [(UInt32, String)] = [
-        (inUrl, "in_url"), (destination, "destination"), (currency, "currency"),
-        (refDirect, "ref_direct"), (otherPurpose, "other_purpose"), (datePhone, "date_phone"),
-        (listMember, "list_member"), (alphanumNoise, "alphanum_noise"), (webOtpConflict, "webotp_conflict"),
+        (inUrl, "in_url"), (destination, "destination"), (currency, "currency"), (refDirect, "ref_direct"),
+        (otherPurpose, "other_purpose"), (datePhone, "date_phone"), (listMember, "list_member"),
+        (alphanumNoise, "alphanum_noise"), (webOtpConflict, "webotp_conflict"),
     ]
 }
 
 enum FeatIdx {
-    static let digitLen = 0; static let isSixDigits = 1; static let isGrouped = 2; static let candCount = 3
-    static let isRepeated = 4; static let isWebOtp = 5; static let hasBrandPrefix = 6; static let isFirstClause = 7
-    static let sameStrongL = 8; static let sameStrongR = 9; static let sameStrongLR = 10
-    static let sameShortL = 11; static let sameShortR = 12; static let sameWeakL = 13; static let sameWeakR = 14
-    static let sameAuthL = 15; static let sameAuthR = 16; static let sameActionL = 17; static let sameActionR = 18
-    static let sameExpiryL = 19; static let sameExpiryR = 20; static let sameSecrecyL = 21; static let sameSecrecyR = 22
-    static let sameRefBeforeL = 23; static let sameRefAfterR = 24; static let sameOtherPurposeLR = 25
-    static let sameDestinationL = 26; static let samePassiveLR = 27; static let sameDistractionLR = 28
-    static let sameChangeContactL = 29; static let sameApprovalR = 30; static let sameCopulaL = 31
-    static let crossStrong = 32; static let crossAuth = 33; static let crossExpiry = 34
-    static let crossSecrecy = 35; static let crossPassive = 36; static let crossOtherPurpose = 37
-    static let hasBracketLabelR = 38; static let hasImmConnectorL = 39; static let crossRefLabelL = 40
-    static let isAlternative = 41; static let isVetoed = 42
-    static let isAlphanumeric = 43; static let alphaRandomness = 44
-    static let htmlProminence = 45; static let htmlInLink = 46; static let isSenderHeader = 47
+    static let digitLen = 0, isSixDigits = 1, isGrouped = 2, candCount = 3
+    static let isRepeated = 4, isWebOtp = 5, hasBrandPrefix = 6, isFirstClause = 7
+    static let sameStrongL = 8, sameStrongR = 9, sameStrongLR = 10
+    static let sameShortL = 11, sameShortR = 12, sameWeakL = 13, sameWeakR = 14
+    static let sameAuthL = 15, sameAuthR = 16, sameChangeContactL = 29
+    static let crossStrong = 32, crossAuth = 33, hasBracketLabelR = 38, hasImmConnectorL = 39
+    static let crossRefLabelL = 40, isAlternative = 41, isVetoed = 42, isAlphanumeric = 43
+    static let alphaRandomness = 44, htmlProminence = 45, htmlInLink = 46, isSenderHeader = 47
 }
+
+private let proxL: [Int8] = [8, 11, 13, 15, 17, 19, 21, 23, -1, 25, 26, 27, 28, -1, 31, -1, -1, 29, -1]
+private let proxR: [Int8] = [9, 12, 14, 16, 18, 20, 22, -1, 24, 25, -1, 27, 28, -1, -1, -1, -1, -1, 30]
+private let proxC: [Int8] = [32, -1, -1, 33, -1, 34, 35, -1, -1, 37, -1, 36, -1, -1, -1, -1, -1, -1, -1]
+
+private let vetoCatMask: UInt32 = (1 << 7) | (1 << 8) | (1 << 13) | (1 << 9)
+private let blockerCatMask: UInt32 = (1 << 7) | (1 << 10) | (1 << 9) | (1 << 12) | (1 << 6) | (1 << 8) | (1 << 13) | (1 << 11)
+private let leftBlockMask: UInt32 = (1 << 7) | (1 << 10) | (1 << 9) | (1 << 12)
+private let rightBlockMask: UInt32 = (1 << 6) | (1 << 12) | (1 << 8) | (1 << 9) | (1 << 10) | (1 << 13)
+private let bracketBadMask: UInt32 = (1 << 6) | (1 << 12) | (1 << 9) | (1 << 8) | (1 << 10) | (1 << 11)
 
 @inline(__always) private func isPureSep(_ cp: UInt32) -> Bool {
     switch cp {
@@ -42,154 +38,130 @@ enum FeatIdx {
     default: return false
     }
 }
-
-private func proximity(_ category: Int) -> (left: Int?, right: Int?, cross: Int?) {
-    switch category {
-    case ModelConstants.catStrongLabel: return (FeatIdx.sameStrongL, FeatIdx.sameStrongR, FeatIdx.crossStrong)
-    case ModelConstants.catShortLabel: return (FeatIdx.sameShortL, FeatIdx.sameShortR, nil)
-    case ModelConstants.catWeakLabel: return (FeatIdx.sameWeakL, FeatIdx.sameWeakR, nil)
-    case ModelConstants.catAuthPurpose: return (FeatIdx.sameAuthL, FeatIdx.sameAuthR, FeatIdx.crossAuth)
-    case ModelConstants.catInputAction: return (FeatIdx.sameActionL, FeatIdx.sameActionR, nil)
-    case ModelConstants.catExpiry: return (FeatIdx.sameExpiryL, FeatIdx.sameExpiryR, FeatIdx.crossExpiry)
-    case ModelConstants.catSecrecy: return (FeatIdx.sameSecrecyL, FeatIdx.sameSecrecyR, FeatIdx.crossSecrecy)
-    case ModelConstants.catRefBefore: return (FeatIdx.sameRefBeforeL, nil, nil)
-    case ModelConstants.catRefAfter: return (nil, FeatIdx.sameRefAfterR, nil)
-    case ModelConstants.catOtherPurpose: return (FeatIdx.sameOtherPurposeLR, FeatIdx.sameOtherPurposeLR, FeatIdx.crossOtherPurpose)
-    case ModelConstants.catDestination: return (FeatIdx.sameDestinationL, nil, nil)
-    case ModelConstants.catPassiveStatus: return (FeatIdx.samePassiveLR, FeatIdx.samePassiveLR, FeatIdx.crossPassive)
-    case ModelConstants.catDistraction: return (FeatIdx.sameDistractionLR, FeatIdx.sameDistractionLR, nil)
-    case ModelConstants.catCopula: return (FeatIdx.sameCopulaL, nil, nil)
-    case ModelConstants.catChangeContact: return (FeatIdx.sameChangeContactL, nil, nil)
-    case ModelConstants.catApproval: return (nil, FeatIdx.sameApprovalR, nil)
-    default: return (nil, nil, nil)
-    }
+@inline(__always) private func widthDist(_ doc: CanonView, _ a: Int, _ b: Int) -> Int {
+    b <= a ? 0 : (doc.unitWidth ? b - a : Int(doc.prefixWidth[b] &- doc.prefixWidth[a]))
 }
-
-@inline(__always) private func widthDist(_ doc: CanonDoc, _ a: Int, _ b: Int) -> Int {
-    b <= a ? 0 : doc.prefixWidth[b] - doc.prefixWidth[a]
-}
-
 @inline(__always) private func closeness(_ wDist: Int, _ maxW: Int) -> UInt8 {
-    if wDist < 0 || wDist > maxW { return 0 }
-    return UInt8(255 - min(254, wDist))
+    wDist < 0 || wDist > maxW ? 0 : UInt8(255 - min(254, wDist))
+}
+@inline(__always) private func isTldHit(_ cps: UnsafeBufferPointer<UInt32>, _ hs: Int) -> Bool {
+    hs >= 2 && cps[hs - 1] == 46 && ((cps[hs - 2] >= 97 && cps[hs - 2] <= 122) || (cps[hs - 2] >= 48 && cps[hs - 2] <= 57))
+}
+@inline(__always) private func hasDigitBetween(_ cps: UnsafeBufferPointer<UInt32>, _ a: Int, _ b: Int) -> Bool {
+    if a >= b { return false }
+    for k in a..<b where cps[k] >= 48 && cps[k] <= 57 { return true }
+    return false
 }
 
-private func allPureSep(_ doc: CanonDoc, _ s: Int, _ e: Int) -> Bool {
-    for k in s..<e { if !isPureSep(doc.cps[k]) { return false } }
-    return true
-}
-
-private func clauseDelimKind(_ doc: CanonDoc, _ pos: Int) -> Int {
+@inline(__always) private func clauseDelimKind(_ doc: CanonView, _ pos: Int) -> Int {
     let cc = doc.classes[pos]
     if cc == ModelConstants.ccClauseHard { return 1 }
     if cc == ModelConstants.ccColon { return 2 }
     if cc == ModelConstants.ccNewline { return 3 }
     if doc.cps[pos] == 46 {
-        if pos + 1 >= doc.cps.count { return 1 }
+        if pos + 1 >= doc.count { return 1 }
         switch doc.cps[pos + 1] {
-        case 32, 0x0A, 41, 93, 34, 39, 0x3011, 0x300D, 0x300F: return 1
+        case 32, 10, 41, 93, 34, 39, 0x3011, 0x300D, 0x300F: return 1
         default: break
         }
     }
     return 0
 }
 
-private func computeLeftClauseStart(_ doc: CanonDoc, _ prevBound: Int, _ candStart: Int, _ maxW: Int) -> Int {
-    let target = doc.prefixWidth[candStart] - maxW
-    var pos = candStart
-    var pure = true
-    while pos > prevBound && doc.prefixWidth[pos] > target {
+private func computeLeftClauseStart(_ doc: CanonView, _ prevBound: Int, _ candStart: Int, _ maxW: Int) -> Int {
+    let unit = doc.unitWidth, target = unit ? candStart - maxW : Int(doc.prefixWidth[candStart]) - maxW
+    var pos = candStart, pure = true
+    while pos > prevBound && (unit ? pos : Int(doc.prefixWidth[pos])) > target {
         pos -= 1
         let kind = clauseDelimKind(doc, pos)
         if kind == 1 || (kind != 0 && !pure) { return pos + 1 }
-        if kind == 3 && pos > prevBound && doc.prefixWidth[pos] > target &&
-            doc.classes[pos - 1] == ModelConstants.ccNewline { return pos + 1 }
+        if kind == 3 && pos > prevBound && (unit ? pos : Int(doc.prefixWidth[pos])) > target && doc.classes[pos - 1] == ModelConstants.ccNewline { return pos + 1 }
         if pure && !isPureSep(doc.cps[pos]) { pure = false }
     }
     return pos
 }
 
-private func computeRightClauseEnd(_ doc: CanonDoc, _ candEnd: Int, _ nextBound: Int, _ maxW: Int) -> Int {
-    let targetPw = doc.prefixWidth[candEnd] + maxW
+private func computeRightClauseEnd(_ doc: CanonView, _ candEnd: Int, _ nextBound: Int, _ maxW: Int) -> Int {
+    let unit = doc.unitWidth, target = unit ? candEnd + maxW : Int(doc.prefixWidth[candEnd]) + maxW
     var p = candEnd
-    while p < nextBound && doc.prefixWidth[p] < targetPw {
+    while p < nextBound && (unit ? p : Int(doc.prefixWidth[p])) < target {
         if clauseDelimKind(doc, p) != 0 { return p }
         p += 1
     }
     return p
 }
 
-private func computeCrossLeftStart(_ doc: CanonDoc, _ prevBound: Int, _ candStart: Int, _ maxW: Int) -> Int {
-    let target = doc.prefixWidth[candStart] - maxW
-    var left = candStart
-    while left > prevBound && doc.prefixWidth[left] > target { left -= 1 }
-    // The canonicalizer removes any spaces between consecutive newlines.
+func computeCrossLeftStart(_ doc: CanonView, _ prevBound: Int, _ candStart: Int, _ maxW: Int) -> Int {
+    var left = doc.unitWidth ? max(prevBound, candStart - maxW) : candStart
+    if !doc.unitWidth {
+        let target = Int(doc.prefixWidth[candStart]) - maxW
+        while left > prevBound && Int(doc.prefixWidth[left]) > target { left -= 1 }
+    }
     var p = left
     while p + 1 < candStart {
-        if doc.classes[p] == ModelConstants.ccNewline && doc.classes[p + 1] == ModelConstants.ccNewline {
-            left = p + 2
-            p += 1
-        }
+        if doc.classes[p] == ModelConstants.ccNewline && doc.classes[p + 1] == ModelConstants.ccNewline { left = p + 2; p += 1 }
         p += 1
     }
     return left
 }
 
-private func computeCrossRightEnd(_ doc: CanonDoc, _ candEnd: Int, _ nextBound: Int, _ maxW: Int) -> Int {
-    let target = doc.prefixWidth[candEnd] + maxW
+func computeCrossRightEnd(_ doc: CanonView, _ candEnd: Int, _ nextBound: Int, _ maxW: Int) -> Int {
+    let unit = doc.unitWidth, target = unit ? candEnd + maxW : Int(doc.prefixWidth[candEnd]) + maxW
     var p = candEnd
-    while p < nextBound && doc.prefixWidth[p] < target {
-        if doc.classes[p] == ModelConstants.ccNewline && p + 1 < nextBound &&
-            doc.classes[p + 1] == ModelConstants.ccNewline { break }
+    while p < nextBound && (unit ? p : Int(doc.prefixWidth[p])) < target {
+        if doc.classes[p] == ModelConstants.ccNewline && p + 1 < nextBound && doc.classes[p + 1] == ModelConstants.ccNewline { break }
         p += 1
     }
     return p
 }
 
-private func isConnectorBetween(_ doc: CanonDoc, _ sIn: Int, _ eIn: Int, _ copulaSpans: [(Int, Int)]) -> Bool {
+private func isConnectorBetween(_ doc: CanonView, _ sIn: Int, _ eIn: Int, _ hits: UnsafeBufferPointer<LexiconHit>, _ hasCopula: Bool) -> Bool {
     var s = sIn, e = eIn
     while s < e && isPureSep(doc.cps[s]) { s += 1 }
     while e > s && isPureSep(doc.cps[e - 1]) { e -= 1 }
     if s >= e { return true }
-    for (cs, ce) in copulaSpans { if cs == s && ce == e { return true } }
+    if !hasCopula { return false }
+    let s32 = Int32(s), e32 = Int32(e)
+    for h in hits where h.catId == UInt8(ModelConstants.catCopula) && h.startCp == s32 && h.endCp == e32 { return true }
     return false
 }
 
-private func hasAssignmentCueLeft(_ doc: CanonDoc, _ leftLimit: Int, _ candStart: Int, _ copulaSpans: [(Int, Int)]) -> Bool {
+private func hasAssignmentCueLeft(_ doc: CanonView, _ leftLimit: Int, _ candStart: Int, _ hits: UnsafeBufferPointer<LexiconHit>, _ hasCopula: Bool) -> Bool {
     var e = candStart
     while e > leftLimit && (doc.cps[e - 1] == 32 || doc.cps[e - 1] == 10) { e -= 1 }
     if e <= leftLimit { return false }
     let last = doc.cps[e - 1]
     if last == 58 || last == 0xFF1A || last == 61 || last == 45 || last == 0x2014 { return true }
-    for (cs, ce) in copulaSpans { if ce == e && cs >= leftLimit { return true } }
+    if !hasCopula { return false }
+    let e32 = Int32(e), l32 = Int32(leftLimit)
+    for h in hits where h.catId == UInt8(ModelConstants.catCopula) && h.endCp == e32 && h.startCp >= l32 { return true }
     return false
 }
 
-private func isAlternativeBetween(_ doc: CanonDoc, _ sIn: Int, _ eIn: Int, _ altSpans: [(Int, Int)]) -> Bool {
+private func isAlternativeBetween(_ doc: CanonView, _ sIn: Int, _ eIn: Int, _ hits: UnsafeBufferPointer<LexiconHit>, _ hasAlt: Bool) -> Bool {
     if sIn >= eIn || eIn - sIn > 20 { return false }
     var s = sIn, e = eIn
-    while s < e && (doc.cps[s] == 32 || doc.cps[s] == 0x0A) { s += 1 }
-    while e > s && (doc.cps[e - 1] == 32 || doc.cps[e - 1] == 0x0A) { e -= 1 }
+    while s < e && (doc.cps[s] == 32 || doc.cps[s] == 10) { s += 1 }
+    while e > s && (doc.cps[e - 1] == 32 || doc.cps[e - 1] == 10) { e -= 1 }
     if s >= e { return false }
     if e - s == 1 && (doc.cps[s] == 44 || doc.cps[s] == 0x3001 || doc.cps[s] == 47) { return true }
-    for (aS, aE) in altSpans { if aS == s && aE == e { return true } }
+    if !hasAlt { return false }
+    let s32 = Int32(s), e32 = Int32(e)
+    for h in hits where h.catId == UInt8(ModelConstants.catAlternative) && h.startCp == s32 && h.endCp == e32 { return true }
     return false
 }
 
-private func hasBracketedLabelRight(_ doc: CanonDoc, _ candEnd: Int, _ nextBound: Int, _ hits: [LexiconHit]) -> Bool {
+private func hasBracketedLabelRight(_ doc: CanonView, _ candEnd: Int, _ nextBound: Int, _ hits: UnsafeBufferPointer<LexiconHit>, _ hitMask: UInt32) -> Bool {
+    if (hitMask & (1 << ModelConstants.catStrongLabel)) == 0 { return false }
     let cps = doc.cps
     var p = candEnd
     while p < nextBound && cps[p] == 32 { p += 1 }
     if p >= nextBound { return false }
     let closeCp: UInt32
     switch cps[p] {
-    case 40: closeCp = 41
-    case 91: closeCp = 93
-    case 0x3010: closeCp = 0x3011
-    default: return false
+    case 40: closeCp = 41; case 91: closeCp = 93; case 0x3010: closeCp = 0x3011; default: return false
     }
-    let innerStart = p + 1
-    let limit = min(nextBound, innerStart + 40)
+    let innerStart = p + 1, limit = min(nextBound, innerStart + 40)
     var innerEnd = -1
     for q in innerStart..<limit {
         if cps[q] == closeCp { innerEnd = q; break }
@@ -198,339 +170,267 @@ private func hasBracketedLabelRight(_ doc: CanonDoc, _ candEnd: Int, _ nextBound
     if innerEnd <= innerStart { return false }
     var hasStrong = false
     for h in hits {
-        if h.startCp < innerStart || h.endCp > innerEnd { continue }
-        switch h.catId {
-        case ModelConstants.catSecrecy, ModelConstants.catDistraction, ModelConstants.catOtherPurpose,
-             ModelConstants.catRefAfter, ModelConstants.catDestination, ModelConstants.catPassiveStatus:
-            return false
-        case ModelConstants.catStrongLabel:
-            if innerEnd - h.endCp <= 3 { hasStrong = true }
-        default: break
-        }
+        let hs = Int(h.startCp), he = Int(h.endCp)
+        if hs < innerStart || he > innerEnd { continue }
+        if (bracketBadMask & (1 << UInt32(h.catId))) != 0 { return false }
+        if h.catId == UInt8(ModelConstants.catStrongLabel) && innerEnd - he <= 3 { hasStrong = true }
     }
     return hasStrong
 }
 
-private func hasTextDestinationPattern(
-    _ doc: CanonDoc, _ clauseStart: Int, _ candStart: Int, _ candEnd: Int, _ rightClauseEnd: Int, _ hits: [LexiconHit]
-) -> Bool {
+private func hasTextDestinationPattern(_ doc: CanonView, _ clauseStart: Int, _ candStart: Int, _ candEnd: Int, _ rightClauseEnd: Int, _ hits: UnsafeBufferPointer<LexiconHit>) -> Bool {
     let cps = doc.cps
-    for h in hits where h.catId == ModelConstants.catDestination {
-        if h.startCp >= clauseStart && h.endCp <= candStart {
-            let gapW = widthDist(doc, h.endCp, candStart)
-            if gapW <= 2 { return true }
-            let tailS = max(h.endCp, candStart - 10)
-            var segBytes: [UInt8] = []
-            for k in tailS..<candStart { if cps[k] < 128 { segBytes.append(UInt8(cps[k])) } }
-            let seg = trimSpace(String(decoding: segBytes, as: UTF8.self))
-            if (seg == "to" || seg.hasSuffix(" to") || seg.hasSuffix(":")) && gapW <= 36 { return true }
-            if gapW <= 4 && candEnd < rightClauseEnd {
-                var rBytes: [UInt8] = []
-                for k in candEnd..<min(rightClauseEnd, candEnd + 8) { if cps[k] < 128 { rBytes.append(UInt8(cps[k])) } }
-                let rseg = trimLeadingSpace(String(decoding: rBytes, as: UTF8.self))
-                if rseg.hasPrefix("to ") || rseg == "to" { return true }
+    for h in hits where h.catId == UInt8(ModelConstants.catDestination) {
+        let hs = Int(h.startCp), he = Int(h.endCp)
+        guard hs >= clauseStart && he <= candStart else { continue }
+        let gapW = widthDist(doc, he, candStart)
+        if gapW <= 2 { return true }
+        let tailS = max(he, candStart - 10)
+        if gapW <= 36 {
+            let hit = withUnsafeTemporaryAllocation(of: UInt8.self, capacity: 10) { seg -> Bool in
+                var cnt = 0
+                for k in tailS..<candStart where cps[k] < 128 { seg[cnt] = UInt8(cps[k]); cnt += 1 }
+                var a = 0, b = cnt
+                while a < b && (seg[a] == 32 || seg[a] == 9 || seg[a] == 10 || seg[a] == 13) { a += 1 }
+                while b > a && (seg[b - 1] == 32 || seg[b - 1] == 9 || seg[b - 1] == 10 || seg[b - 1] == 13) { b -= 1 }
+                let sl = b - a
+                return sl > 0 && (seg[b - 1] == 58 || (sl == 2 && seg[a] == 116 && seg[a + 1] == 111) || (sl >= 3 && seg[b - 3] == 32 && seg[b - 2] == 116 && seg[b - 1] == 111))
             }
+            if hit { return true }
+        }
+        if gapW <= 4 && candEnd < rightClauseEnd {
+            let hit = withUnsafeTemporaryAllocation(of: UInt8.self, capacity: 8) { rseg -> Bool in
+                var cnt = 0
+                for k in candEnd..<min(rightClauseEnd, candEnd + 8) where cps[k] < 128 { rseg[cnt] = UInt8(cps[k]); cnt += 1 }
+                var a = 0
+                while a < cnt && (rseg[a] == 32 || rseg[a] == 9 || rseg[a] == 10 || rseg[a] == 13) { a += 1 }
+                let rl = cnt - a
+                return rl >= 2 && rseg[a] == 116 && rseg[a + 1] == 111 && (rl == 2 || rseg[a + 2] == 32)
+            }
+            if hit { return true }
         }
     }
     return false
 }
 
-private func trimSpace(_ s: String) -> String {
-    let b = Array(s.utf8)
-    var l = 0, r = b.count
-    while l < r && (b[l] == 32 || b[l] == 9 || b[l] == 10 || b[l] == 13) { l += 1 }
-    while r > l && (b[r - 1] == 32 || b[r - 1] == 9 || b[r - 1] == 10 || b[r - 1] == 13) { r -= 1 }
-    return String(decoding: b[l..<r], as: UTF8.self)
-}
-
-private func trimLeadingSpace(_ s: String) -> String {
-    let b = Array(s.utf8)
-    var l = 0
-    while l < b.count && (b[l] == 32 || b[l] == 9 || b[l] == 10 || b[l] == 13) { l += 1 }
-    return String(decoding: b[l..<b.count], as: UTF8.self)
-}
-
-private func isSenderHeaderCandidate(_ doc: CanonDoc, _ cand: Candidate, _ allCands: [Candidate]) -> Bool {
-    if allCands.count < 2 || cand.isAlphanumeric || cand.startCp > 2 { return false }
-    if cand.code.utf8.count < 4 || cand.code.utf8.count > 6 { return false }
-    let n = doc.cps.count
+@inline(__always) private func isSenderHeaderCandidate(_ doc: CanonView, _ cand: Candidate, _ candCount: Int) -> Bool {
+    if candCount < 2 || cand.isAlphanumeric || cand.startCp > 2 || cand.code.utf8.count < 4 || cand.code.utf8.count > 6 { return false }
     var p = cand.endCp
-    while p < n && doc.classes[p] == ModelConstants.ccSpace { p += 1 }
-    return p + 1 < n && doc.classes[p] == ModelConstants.ccNewline && doc.classes[p + 1] == ModelConstants.ccNewline
+    while p < doc.count && doc.classes[p] == ModelConstants.ccSpace { p += 1 }
+    return p + 1 < doc.count && doc.classes[p] == ModelConstants.ccNewline && doc.classes[p + 1] == ModelConstants.ccNewline
 }
 
+// Compute vetoes and flat features (candCount * 48 bytes) directly into caller-provided stack buffers!
 func computeVetoesAndFeatures(
-    _ doc: CanonDoc,
+    _ doc: CanonView,
     candidates: [Candidate],
-    hits: [LexiconHit],
+    hits: UnsafeBufferPointer<LexiconHit>,
+    hitMask: UInt32,
     webMatches: [WebOtpMatch],
-    sameClauseMaxW: Int = 80,
-    crossClauseMaxW: Int = 160
-) -> ([UInt32], [[UInt8]]) {
+    sameClauseMaxW: Int,
+    crossClauseMaxW: Int,
+    skipVetoedFeatures: Bool,
+    vetoes: UnsafeMutableBufferPointer<UInt32>,
+    featuresFlat: UnsafeMutableBufferPointer<UInt8>
+) -> Bool {
     let candCount = candidates.count
-    if candCount == 0 { return ([], []) }
+    if candCount == 0 { return false }
+    let n = doc.count, cps = doc.cps, classes = doc.classes
+    let hasCopula = (hitMask & (1 << ModelConstants.catCopula)) != 0
+    let hasAlt = candCount > 1 && (hitMask & (1 << ModelConstants.catAlternative)) != 0
+    let hasDest = (hitMask & (1 << ModelConstants.catDestination)) != 0
+    let hasVetoHits = (hitMask & vetoCatMask) != 0
 
-    let n = doc.cps.count
-    var copulaSpans: [(Int, Int)] = []
-    var altSpans: [(Int, Int)] = []
-    for h in hits {
-        if h.catId == ModelConstants.catCopula { copulaSpans.append((h.startCp, h.endCp)) }
-        else if h.catId == ModelConstants.catAlternative { altSpans.append((h.startCp, h.endCp)) }
-    }
-    let webCodes: Set<String> = webMatches.isEmpty ? [] : Set(webMatches.map(\.code))
+    return withUnsafeTemporaryAllocation(of: Int.self, capacity: candCount * 2) { bounds in
+        withUnsafeTemporaryAllocation(of: UInt8.self, capacity: candCount) { isRefVetoed in
+            let leftStarts = bounds.baseAddress!
+            let rightEnds = bounds.baseAddress! + candCount
 
-    var leftStarts = [Int](repeating: 0, count: candCount)
-    var rightEnds = [Int](repeating: 0, count: candCount)
-
-    for idx in 0..<candCount {
-        let c = candidates[idx]
-        let pb = idx > 0 ? candidates[idx - 1].endCp : 0
-        let nb = idx + 1 < candCount ? candidates[idx + 1].startCp : n
-        leftStarts[idx] = computeLeftClauseStart(doc, pb, c.startCp, sameClauseMaxW)
-        rightEnds[idx] = computeRightClauseEnd(doc, c.endCp, nb, sameClauseMaxW)
-    }
-
-    var vetoes = [UInt32](repeating: 0, count: candCount)
-    var isRefVetoed = [Bool](repeating: false, count: candCount)
-
-    for idx in 0..<candCount {
-        let cand = candidates[idx]
-        var v: UInt32 = 0
-        if cand.isAlphaNoise { v |= VetoFlags.alphanumNoise }
-        if isInUrlOrEmailOrMustache(cand.startCp, cand.endCp, doc) { v |= VetoFlags.inUrl }
-
-        var p = cand.startCp - 1
-        while p >= leftStarts[idx] && doc.classes[p] == ModelConstants.ccSpace { p -= 1 }
-        if p >= leftStarts[idx] && doc.classes[p] == ModelConstants.ccCurrency {
-            v |= VetoFlags.currency; isRefVetoed[idx] = true
-        }
-
-        if hasTextDestinationPattern(doc, leftStarts[idx], cand.startCp, cand.endCp, rightEnds[idx], hits) {
-            v |= VetoFlags.destination; isRefVetoed[idx] = true
-        }
-
-        for h in hits {
-            if h.catId == ModelConstants.catRefBefore && h.startCp >= leftStarts[idx] && h.endCp <= cand.startCp {
-                let gw = widthDist(doc, h.endCp, cand.startCp)
-                if gw <= 6 && allPureSep(doc, h.endCp, cand.startCp) {
-                    v |= VetoFlags.refDirect; isRefVetoed[idx] = true
-                } else if gw <= 8 && isConnectorBetween(doc, h.endCp, cand.startCp, copulaSpans) {
-                    v |= VetoFlags.refDirect; isRefVetoed[idx] = true
-                }
-            } else if (h.catId == ModelConstants.catRefAfter || h.catId == ModelConstants.catUnitTime) && h.startCp >= cand.endCp && h.endCp <= rightEnds[idx] {
-                let gw = widthDist(doc, cand.endCp, h.startCp)
-                if gw <= 4 && allPureSep(doc, cand.endCp, h.startCp) {
-                    v |= VetoFlags.refDirect; isRefVetoed[idx] = true
-                }
-            } else if h.catId == ModelConstants.catOtherPurpose && h.startCp >= leftStarts[idx] && h.endCp <= rightEnds[idx] {
-                v |= VetoFlags.otherPurpose; isRefVetoed[idx] = true
-            }
-        }
-
-        if cand.endCp < rightEnds[idx] && doc.cps[cand.endCp] == 37 {
-            v |= VetoFlags.datePhone; isRefVetoed[idx] = true
-        } else {
-            for k in cand.endCp..<rightEnds[idx] {
-                if doc.cps[k] == 37 { v |= VetoFlags.otherPurpose; isRefVetoed[idx] = true; break }
-            }
-        }
-
-        if isSenderHeaderCandidate(doc, cand, candidates) {
-            v |= VetoFlags.refDirect; isRefVetoed[idx] = true
-        }
-        if doc.inLink(cand.startCp, cand.endCp) {
-            v |= VetoFlags.inUrl
-        }
-        vetoes[idx] = v
-    }
-
-    var runStart = 0
-    while runStart < candCount {
-        var runEnd = runStart
-        while runEnd + 1 < candCount && isAlternativeBetween(doc, candidates[runEnd].endCp, candidates[runEnd + 1].startCp, altSpans) {
-            runEnd += 1
-        }
-        let runLen = runEnd - runStart + 1
-        if runLen >= 3 {
-            var distinct = Set<String>()
-            for k in runStart...runEnd { distinct.insert(candidates[k].code) }
-            if distinct.count >= 3 {
-                for k in runStart...runEnd { vetoes[k] |= VetoFlags.listMember }
-            }
-        } else if runLen == 2 {
-            if isRefVetoed[runStart] && candidates[runStart].isAlphanumeric == candidates[runEnd].isAlphanumeric {
-                let c2 = candidates[runEnd]
-                let r2End = rightEnds[runEnd]
-                var hasOwn = hasBracketedLabelRight(doc, c2.endCp, runEnd + 1 < candCount ? candidates[runEnd + 1].startCp : n, hits)
-                if !hasOwn {
-                    for h in hits where (h.catId == ModelConstants.catStrongLabel || h.catId == ModelConstants.catShortLabel) && h.startCp >= c2.endCp && h.endCp <= r2End {
-                        hasOwn = true; break
+            for idx in 0..<candCount {
+                let c = candidates[idx]
+                let ls = computeLeftClauseStart(doc, idx > 0 ? candidates[idx - 1].endCp : 0, c.startCp, sameClauseMaxW)
+                let re = computeRightClauseEnd(doc, c.endCp, idx + 1 < candCount ? candidates[idx + 1].startCp : n, sameClauseMaxW)
+                leftStarts[idx] = ls; rightEnds[idx] = re
+                var v: UInt32 = 0
+                var p = c.startCp - 1
+                while p >= ls && classes[p] == ModelConstants.ccSpace { p -= 1 }
+                if p >= ls && classes[p] == ModelConstants.ccCurrency { v |= VetoFlags.currency }
+                if hasDest && hasTextDestinationPattern(doc, ls, c.startCp, c.endCp, re, hits) { v |= VetoFlags.destination }
+                if hasVetoHits {
+                    for h in hits {
+                        let cid = Int(h.catId), hs = Int(h.startCp), he = Int(h.endCp)
+                        if cid == ModelConstants.catRefBefore && hs >= ls && he <= c.startCp {
+                            if widthDist(doc, he, c.startCp) <= 8 && isConnectorBetween(doc, he, c.startCp, hits, hasCopula) { v |= VetoFlags.refDirect }
+                        } else if (cid == ModelConstants.catRefAfter || cid == ModelConstants.catUnitTime) && hs >= c.endCp && he <= re {
+                            if widthDist(doc, c.endCp, hs) <= 4 {
+                                var pure = true
+                                for k in c.endCp..<hs where !isPureSep(cps[k]) { pure = false; break }
+                                if pure { v |= VetoFlags.refDirect }
+                            }
+                        } else if cid == ModelConstants.catOtherPurpose && hs >= ls && he <= re { v |= VetoFlags.otherPurpose }
                     }
                 }
-                if !hasOwn {
-                    vetoes[runEnd] |= VetoFlags.listMember
-                    isRefVetoed[runEnd] = true
+                for k in c.endCp..<re where cps[k] == 37 {
+                    v |= (k == c.endCp ? VetoFlags.datePhone : VetoFlags.otherPurpose); break
                 }
+                if isSenderHeaderCandidate(doc, c, candCount) { v |= VetoFlags.refDirect }
+                isRefVetoed[idx] = v != 0 ? 1 : 0
+                if c.isAlphaNoise { v |= VetoFlags.alphanumNoise }
+                if doc.inLink(c.startCp, c.endCp) || isInUrlOrEmailOrMustache(c.startCp, c.endCp, doc) { v |= VetoFlags.inUrl }
+                vetoes[idx] = v
             }
-        }
-        runStart = runEnd + 1
-    }
 
-    var valueCounts: [String: Int] = [:]
-    if candCount > 1 {
-        for c in candidates { valueCounts[c.code, default: 0] += 1 }
-        if valueCounts.count > 1 && hits.contains(where: { $0.catId == ModelConstants.catListIntro }) {
-            for idx in candidates.indices { vetoes[idx] |= VetoFlags.listMember }
-        }
-    }
-
-    @inline(__always) func isTldHit(_ h: LexiconHit) -> Bool {
-        h.startCp >= 2 && doc.cps[h.startCp - 1] == 46 &&
-            ((doc.cps[h.startCp - 2] >= 97 && doc.cps[h.startCp - 2] <= 122) || (doc.cps[h.startCp - 2] >= 48 && doc.cps[h.startCp - 2] <= 57))
-    }
-
-    @inline(__always) func hasDigitBetween(_ a: Int, _ b: Int) -> Bool {
-        if a >= b { return false }
-        for k in a..<b { if doc.cps[k] >= 48 && doc.cps[k] <= 57 { return true } }
-        return false
-    }
-
-    var allFeatures: [[UInt8]] = []
-    allFeatures.reserveCapacity(candCount)
-
-    let oneParagraph = !doc.classes.contains(ModelConstants.ccNewline)
-    for idx in 0..<candCount {
-        let cand = candidates[idx]
-        var f = [UInt8](repeating: 0, count: ModelConstants.featureCount)
-        let ls = leftStarts[idx], re = rightEnds[idx]
-        let pb = idx > 0 ? candidates[idx - 1].endCp : 0
-        let nb = idx + 1 < candCount ? candidates[idx + 1].startCp : n
-        let withinBounds = oneParagraph && doc.prefixWidth[nb] - doc.prefixWidth[pb] < crossClauseMaxW
-        let cls = withinBounds ? pb : computeCrossLeftStart(doc, pb, cand.startCp, crossClauseMaxW)
-        let cre = withinBounds ? nb : computeCrossRightEnd(doc, cand.endCp, nb, crossClauseMaxW)
-
-        f[FeatIdx.digitLen] = UInt8(min(255, cand.code.utf8.count))
-        f[FeatIdx.isSixDigits] = (!cand.isAlphanumeric && cand.code.utf8.count == 6) ? 1 : 0
-        f[FeatIdx.isGrouped] = cand.isGrouped ? 1 : 0
-        f[FeatIdx.candCount] = UInt8(min(8, candCount))
-        f[FeatIdx.isRepeated] = candCount > 1 && (valueCounts[cand.code] ?? 0) > 1 ? 1 : 0
-        f[FeatIdx.isWebOtp] = webCodes.contains(cand.code) ? 1 : 0
-        f[FeatIdx.hasBrandPrefix] = cand.brandPrefix != nil ? 1 : 0
-        f[FeatIdx.isFirstClause] = ls == 0 ? 1 : 0
-
-        var maxLeftBlockerEnd = -1
-        var minRightBlockerStart = n + 1
-        var hasCrossLeftPassive = false
-
-        for h in hits {
-            if h.catId == ModelConstants.catDistraction && isTldHit(h) { continue }
-            if h.startCp >= ls && h.endCp <= cand.startCp {
-                switch h.catId {
-                case ModelConstants.catRefBefore, ModelConstants.catDestination, ModelConstants.catOtherPurpose, ModelConstants.catDistraction:
-                    if h.endCp > maxLeftBlockerEnd { maxLeftBlockerEnd = h.endCp }
-                default: break
-                }
-            } else if h.startCp >= cand.endCp && h.endCp <= re {
-                switch h.catId {
-                case ModelConstants.catSecrecy, ModelConstants.catDistraction, ModelConstants.catRefAfter,
-                     ModelConstants.catOtherPurpose, ModelConstants.catDestination, ModelConstants.catUnitTime:
-                    if (h.catId == ModelConstants.catRefAfter || h.catId == ModelConstants.catDistraction || h.catId == ModelConstants.catUnitTime) && hasDigitBetween(cand.endCp, h.startCp) {
-                        continue
+            if candCount > 1 {
+                var runStart = 0
+                while runStart < candCount {
+                    var runEnd = runStart
+                    while runEnd + 1 < candCount && isAlternativeBetween(doc, candidates[runEnd].endCp, candidates[runEnd + 1].startCp, hits, hasAlt) { runEnd += 1 }
+                    let runLen = runEnd - runStart + 1
+                    if runLen >= 3 {
+                        var distinct = Set<String>()
+                        for k in runStart...runEnd { distinct.insert(candidates[k].code) }
+                        if distinct.count >= 3 { for k in runStart...runEnd { vetoes[k] |= VetoFlags.listMember } }
+                    } else if runLen == 2 && isRefVetoed[runStart] != 0 && candidates[runStart].isAlphanumeric == candidates[runEnd].isAlphanumeric {
+                        let c2 = candidates[runEnd], r2End = rightEnds[runEnd]
+                        var hasOwn = hasBracketedLabelRight(doc, c2.endCp, runEnd + 1 < candCount ? candidates[runEnd + 1].startCp : n, hits, hitMask)
+                        if !hasOwn {
+                            for h in hits where (h.catId == UInt8(ModelConstants.catStrongLabel) || h.catId == UInt8(ModelConstants.catShortLabel)) && Int(h.startCp) >= c2.endCp && Int(h.endCp) <= r2End {
+                                hasOwn = true; break
+                            }
+                        }
+                        if !hasOwn { vetoes[runEnd] |= VetoFlags.listMember; isRefVetoed[runEnd] = 1 }
                     }
-                    if h.startCp < minRightBlockerStart { minRightBlockerStart = h.startCp }
-                default: break
+                    runStart = runEnd + 1
                 }
-            } else if h.startCp >= cls && h.endCp <= ls {
-                if h.catId == ModelConstants.catPassiveStatus { hasCrossLeftPassive = true }
-            }
-        }
-
-        var hasImmConn = false
-        for h in hits {
-            let cat = h.catId
-            if cat == ModelConstants.catDistraction && isTldHit(h) { continue }
-            let slots = proximity(cat)
-            let label = cat == ModelConstants.catStrongLabel || cat == ModelConstants.catShortLabel || cat == ModelConstants.catWeakLabel
-            let slot: Int?
-            let distance: Int
-            var window = sameClauseMaxW
-            if h.startCp >= ls && h.endCp <= cand.startCp {
-                if (label || cat == ModelConstants.catAuthPurpose) && h.endCp <= maxLeftBlockerEnd { continue }
-                if label && !hasImmConn {
-                    hasImmConn = isConnectorBetween(doc, h.endCp, cand.startCp, copulaSpans)
+                if (hitMask & (1 << ModelConstants.catListIntro)) != 0 {
+                    let firstCode = candidates[0].code
+                    if candidates.contains(where: { $0.code != firstCode }) {
+                        for i in 0..<candCount { vetoes[i] |= VetoFlags.listMember }
+                    }
                 }
-                slot = slots.left
-                distance = widthDist(doc, h.endCp, cand.startCp)
-            } else if h.startCp >= cand.endCp && h.endCp <= re {
-                if (label || cat == ModelConstants.catAuthPurpose) && h.endCp > minRightBlockerStart { continue }
-                distance = widthDist(doc, cand.endCp, h.startCp)
-                if cat == ModelConstants.catRefAfter && distance > 4 { continue }
-                if (cat == ModelConstants.catRefAfter || cat == ModelConstants.catDistraction) && hasDigitBetween(cand.endCp, h.startCp) { continue }
-                slot = slots.right
-            } else if h.startCp >= cls && h.endCp <= ls {
-                if cat == ModelConstants.catAuthPurpose && hasCrossLeftPassive { continue }
-                slot = slots.cross
-                distance = widthDist(doc, h.endCp, cand.startCp)
-                window = crossClauseMaxW
-            } else if h.startCp >= re && h.endCp <= cre {
-                slot = slots.cross
-                distance = widthDist(doc, cand.endCp, h.startCp)
-                window = crossClauseMaxW
-            } else {
-                continue
             }
-            if let slot { f[slot] = max(f[slot], closeness(distance, window)) }
-        }
 
-        f[FeatIdx.sameStrongLR] = max(f[FeatIdx.sameStrongL], f[FeatIdx.sameStrongR])
-
-        f[FeatIdx.hasBracketLabelR] = hasBracketedLabelRight(doc, cand.endCp, nb, hits) ? 1 : 0
-        f[FeatIdx.hasImmConnectorL] = hasImmConn ? 1 : 0
-
-        if idx > 0 && vetoes[idx] == 0 && isRefVetoed[idx - 1] &&
-            hasAssignmentCueLeft(doc, candidates[idx - 1].endCp, cand.startCp, copulaSpans) {
-            var noHard = true
-            for k in candidates[idx - 1].endCp..<cand.startCp {
-                if clauseDelimKind(doc, k) == 1 { noHard = false; break }
+            if skipVetoedFeatures {
+                var anyOk = false
+                for i in 0..<candCount where vetoes[i] == 0 { anyOk = true; break }
+                if !anyOk { return false }
             }
-            if noHard {
-                let extLs = leftStarts[idx - 1]
-                var bestCr: UInt8 = 0
-                for h in hits where h.catId == ModelConstants.catStrongLabel && h.startCp >= extLs && h.endCp <= candidates[idx - 1].startCp {
-                    let cl = closeness(widthDist(doc, h.endCp, cand.startCp), sameClauseMaxW)
-                    if cl > bestCr { bestCr = cl }
+
+            var oneParagraph = true
+            for k in 0..<n where classes[k] == ModelConstants.ccNewline { oneParagraph = false; break }
+            let hasBlockers = (hitMask & blockerCatMask) != 0
+
+            for idx in 0..<candCount {
+                let cand = candidates[idx]
+                let f = featuresFlat.baseAddress! + idx * ModelConstants.featureCount
+                for k in 0..<ModelConstants.featureCount { f[k] = 0 }
+                if skipVetoedFeatures && vetoes[idx] != 0 && candCount == 1 { continue }
+                let ls = leftStarts[idx], re = rightEnds[idx]
+                let pb = idx > 0 ? candidates[idx - 1].endCp : 0
+                let nb = idx + 1 < candCount ? candidates[idx + 1].startCp : n
+                let within = oneParagraph && widthDist(doc, pb, nb) < crossClauseMaxW
+                let cls = within ? pb : computeCrossLeftStart(doc, pb, cand.startCp, crossClauseMaxW)
+                let cre = within ? nb : computeCrossRightEnd(doc, cand.endCp, nb, crossClauseMaxW)
+
+                f[FeatIdx.digitLen] = UInt8(min(255, cand.code.utf8.count))
+                f[FeatIdx.isSixDigits] = (!cand.isAlphanumeric && cand.code.utf8.count == 6) ? 1 : 0
+                f[FeatIdx.isGrouped] = cand.isGrouped ? 1 : 0
+                f[FeatIdx.candCount] = UInt8(min(8, candCount))
+                if candCount > 1 {
+                    var rep: UInt8 = 0
+                    for j in 0..<candCount where j != idx && candidates[j].code == cand.code { rep = 1; break }
+                    f[FeatIdx.isRepeated] = rep
                 }
-                f[FeatIdx.crossRefLabelL] = bestCr
-                if bestCr > f[FeatIdx.sameStrongLR] { f[FeatIdx.sameStrongLR] = bestCr }
+                if !webMatches.isEmpty && webMatches.contains(where: { $0.code == cand.code }) { f[FeatIdx.isWebOtp] = 1 }
+                f[FeatIdx.hasBrandPrefix] = cand.brandPrefix != nil ? 1 : 0
+                f[FeatIdx.isFirstClause] = ls == 0 ? 1 : 0
+
+                var maxLeftBlockerEnd = -1, minRightBlockerStart = n + 1, hasCrossLeftPassive = false
+                if hasBlockers {
+                    for h in hits {
+                        let cid = Int(h.catId), hs = Int(h.startCp), he = Int(h.endCp)
+                        if cid == ModelConstants.catDistraction && isTldHit(cps, hs) { continue }
+                        let bit: UInt32 = 1 << UInt32(cid)
+                        if hs >= ls && he <= cand.startCp {
+                            if (leftBlockMask & bit) != 0 && he > maxLeftBlockerEnd { maxLeftBlockerEnd = he }
+                        } else if hs >= cand.endCp && he <= re {
+                            if (rightBlockMask & bit) != 0 {
+                                if (cid == ModelConstants.catRefAfter || cid == ModelConstants.catDistraction || cid == ModelConstants.catUnitTime) && hasDigitBetween(cps, cand.endCp, hs) { continue }
+                                if hs < minRightBlockerStart { minRightBlockerStart = hs }
+                            }
+                        } else if hs >= cls && he <= ls && cid == ModelConstants.catPassiveStatus { hasCrossLeftPassive = true }
+                    }
+                }
+
+                var hasImmConn = false
+                for h in hits {
+                    let cid = Int(h.catId), hs = Int(h.startCp), he = Int(h.endCp)
+                    if cid == ModelConstants.catDistraction && isTldHit(cps, hs) { continue }
+                    var slot: Int8 = -1, dist = 0, win = sameClauseMaxW
+                    if hs >= ls && he <= cand.startCp {
+                        if cid <= ModelConstants.catAuthPurpose && he <= maxLeftBlockerEnd { continue }
+                        if cid <= ModelConstants.catWeakLabel && !hasImmConn { hasImmConn = isConnectorBetween(doc, he, cand.startCp, hits, hasCopula) }
+                        slot = proxL[cid]; dist = widthDist(doc, he, cand.startCp)
+                    } else if hs >= cand.endCp && he <= re {
+                        if cid <= ModelConstants.catAuthPurpose && he > minRightBlockerStart { continue }
+                        slot = proxR[cid]; if slot < 0 { continue }
+                        dist = widthDist(doc, cand.endCp, hs)
+                        if cid == ModelConstants.catRefAfter && dist > 4 { continue }
+                        if (cid == ModelConstants.catRefAfter || cid == ModelConstants.catDistraction) && hasDigitBetween(cps, cand.endCp, hs) { continue }
+                    } else if hs >= cls && he <= ls {
+                        if cid == ModelConstants.catAuthPurpose && hasCrossLeftPassive { continue }
+                        slot = proxC[cid]; dist = widthDist(doc, he, cand.startCp); win = crossClauseMaxW
+                    } else if hs >= re && he <= cre {
+                        slot = proxC[cid]; dist = widthDist(doc, cand.endCp, hs); win = crossClauseMaxW
+                    }
+                    if slot >= 0 {
+                        let cl = closeness(dist, win)
+                        let si = Int(slot)
+                        if cl > f[si] { f[si] = cl }
+                    }
+                }
+
+                f[FeatIdx.sameStrongLR] = max(f[FeatIdx.sameStrongL], f[FeatIdx.sameStrongR])
+                f[FeatIdx.hasBracketLabelR] = hasBracketedLabelRight(doc, cand.endCp, nb, hits, hitMask) ? 1 : 0
+                f[FeatIdx.hasImmConnectorL] = hasImmConn ? 1 : 0
+
+                if idx > 0 && vetoes[idx] == 0 && isRefVetoed[idx - 1] != 0 && hasAssignmentCueLeft(doc, candidates[idx - 1].endCp, cand.startCp, hits, hasCopula) {
+                    var noHard = true
+                    for k in candidates[idx - 1].endCp..<cand.startCp where clauseDelimKind(doc, k) == 1 { noHard = false; break }
+                    if noHard {
+                        let extLs = leftStarts[idx - 1], prevS = candidates[idx - 1].startCp
+                        var bestCr: UInt8 = 0
+                        for h in hits where h.catId == UInt8(ModelConstants.catStrongLabel) && Int(h.startCp) >= extLs && Int(h.endCp) <= prevS {
+                            let cl = closeness(widthDist(doc, Int(h.endCp), cand.startCp), sameClauseMaxW)
+                            if cl > bestCr { bestCr = cl }
+                        }
+                        f[FeatIdx.crossRefLabelL] = bestCr
+                        if bestCr > f[FeatIdx.sameStrongLR] { f[FeatIdx.sameStrongLR] = bestCr }
+                    }
+                }
+
+                var isAlt = false
+                if idx > 0 && isRefVetoed[idx - 1] == 0 && candidates[idx - 1].code != cand.code {
+                    isAlt = isAlternativeBetween(doc, candidates[idx - 1].endCp, cand.startCp, hits, hasAlt)
+                }
+                if !isAlt && idx + 1 < candCount && isRefVetoed[idx + 1] == 0 && candidates[idx + 1].code != cand.code {
+                    isAlt = isAlternativeBetween(doc, cand.endCp, candidates[idx + 1].startCp, hits, hasAlt)
+                }
+                f[FeatIdx.isAlternative] = isAlt ? 1 : 0
+                f[FeatIdx.isVetoed] = vetoes[idx] != 0 ? 1 : 0
+                f[FeatIdx.isAlphanumeric] = cand.isAlphanumeric ? 1 : 0
+                f[FeatIdx.alphaRandomness] = cand.alphaRandomness
+
+                if !doc.sourceStyles.isEmpty {
+                    let st = doc.style(at: cand.startCp)
+                    let prom = ((st & StyleBits.bold) != 0 ? 40 : 0) + ((st & StyleBits.largeFont) != 0 ? 60 : 0) +
+                        ((st & StyleBits.centered) != 0 ? 40 : 0) + ((st & StyleBits.isolatedBlock) != 0 ? 50 : 0) + ((st & StyleBits.codeTag) != 0 ? 40 : 0)
+                    f[FeatIdx.htmlProminence] = UInt8(min(255, prom))
+                    f[FeatIdx.htmlInLink] = doc.inLink(cand.startCp, cand.endCp) ? 1 : 0
+                }
+                f[FeatIdx.isSenderHeader] = isSenderHeaderCandidate(doc, cand, candCount) ? 1 : 0
             }
+            return true
         }
-
-        var isAlt = false
-        if idx > 0 && !isRefVetoed[idx - 1] && candidates[idx - 1].code != cand.code {
-            if isAlternativeBetween(doc, candidates[idx - 1].endCp, cand.startCp, altSpans) { isAlt = true }
-        }
-        if !isAlt && idx + 1 < candCount && !isRefVetoed[idx + 1] && candidates[idx + 1].code != cand.code {
-            if isAlternativeBetween(doc, cand.endCp, candidates[idx + 1].startCp, altSpans) { isAlt = true }
-        }
-        f[FeatIdx.isAlternative] = isAlt ? 1 : 0
-        f[FeatIdx.isVetoed] = vetoes[idx] != 0 ? 1 : 0
-
-        f[FeatIdx.isAlphanumeric] = cand.isAlphanumeric ? 1 : 0
-        f[FeatIdx.alphaRandomness] = cand.alphaRandomness
-
-        let stBits = doc.style(at: cand.startCp)
-        var prom = 0
-        if (stBits & StyleBits.bold) != 0 { prom += 40 }
-        if (stBits & StyleBits.largeFont) != 0 { prom += 60 }
-        if (stBits & StyleBits.centered) != 0 { prom += 40 }
-        if (stBits & StyleBits.isolatedBlock) != 0 { prom += 50 }
-        if (stBits & StyleBits.codeTag) != 0 { prom += 40 }
-        f[FeatIdx.htmlProminence] = UInt8(min(255, prom))
-        f[FeatIdx.htmlInLink] = doc.inLink(cand.startCp, cand.endCp) ? 1 : 0
-        f[FeatIdx.isSenderHeader] = isSenderHeaderCandidate(doc, cand, candidates) ? 1 : 0
-
-        allFeatures.append(f)
     }
-
-    return (vetoes, allFeatures)
 }

@@ -26,7 +26,7 @@ features:
   - title: Same output in 4 languages
     details: Native TypeScript, Swift (no Foundation), Python, and Kotlin runtimes share one binary model with frozen Unicode 15.1 tables. Differential fuzzing checks that all four agree bit-for-bit.
   - title: 12.6 KB and synchronous
-    details: No WASM boot step, no async init, no third-party dependencies. Load it in a browser, Cloudflare Worker, iOS extension, or Android app and call it inline. On an Apple M2 Pro, TypeScript (Bun) took 3.25 µs per message at the median on Core 257.
+    details: No WASM boot step, no async init, no third-party dependencies. Load it in a browser, Cloudflare Worker, iOS extension, or Android app and call it inline. On an Apple M2 Pro, Core 257 median extractCode latency is 1.79 µs in Swift, 2.17 µs in Kotlin, and 2.71 µs in TypeScript (Bun).
   - title: More than the bare digits
     details: Returns the sender/provider, expiry in seconds, WebOTP domain, and intent alongside the code, and parses raw HTML emails directly. Ambiguous messages can mask all digits via escalation() before calling an LLM.
 ---

@@ -40,7 +40,7 @@ OtpXtract 通过单遍确定性管线在纯 CPU 上提取短信、通知与邮�
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/hhshii/OtpXtract.git", from: "0.0.2"),
+    .package(url: "https://github.com/hhshii/OtpXtract.git", from: "0.0.3"),
 ]
 ```
 
@@ -78,7 +78,7 @@ res = extract("【Stripe】验证码 739104，5分钟内有效")
 analysis = analyze("Use 123456 or 654321 for your login")
 ```
 
-**TypeScript / JS**（`runtimes/typescript`，ESM / CJS / 浏览器；轻量入口 `otpxtract/code` 25.1 KB gz，全功能 `otpxtract` 34.6 KB gz，均内置 30 语种模型）：
+**TypeScript / JS**（`runtimes/typescript`，ESM / CJS / 浏览器；轻量入口 `otpxtract/code` 27.0 KB gz，全功能 `otpxtract` 36.4 KB gz，均内置 30 语种模型）：
 
 ```ts
 import { extractCode } from "otpxtract/code"; // 仅提取验证码的轻量入口
@@ -105,11 +105,11 @@ val res = OtpXtract.extract("【Stripe】验证码 739104，5分钟内有效")
 
 | 方案 | Core 257 | 5,159 负例 FA | 字母数字 (180) | HTML (120) | 杂乱场景 (200) | 服务商 | Core p50 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **OtpXtract v1.0** | 0 / 100.0% | 0 | 0 / 100.0% | 0 / 100.0% | 0 / 100.0% | 100.0% | 3.25 µs (TS) · 4.00 µs (Swift) |
-| `parse-otp-message` (npm) | 138 / 74.3% | 4,673 | 79 / 61.0% | 62 / 68.6% | 97 / 33.6% | 6.9% | 14.96 µs (JS) |
-| Keyword Regex | 41 / 28.5% | 1,164 | 1 / 0.0% | 17 / 41.4% | 40 / 40.0% | — | 3.63 µs (Py) |
+| **OtpXtract v1.0** | 0 / 100.0% | 0 | 0 / 100.0% | 0 / 100.0% | 0 / 100.0% | 100.0% | 1.79 µs (Swift) · 2.17 µs (Kotlin) · 2.71 µs (TS) |
+| `parse-otp-message` (npm) | 138 / 74.3% | 4,673 | 79 / 61.0% | 62 / 68.6% | 97 / 33.6% | 6.9% | 14.00 µs (JS) |
+| Keyword Regex | 41 / 28.5% | 1,164 | 1 / 0.0% | 17 / 41.4% | 40 / 40.0% | — | 4.21 µs (Py) |
 
-在 Apple M2 Pro 上运行 Core 257，`extractCode` 的 p50 / p99 延迟为 TypeScript (Bun) 3.25 / 15.54 µs，Swift 4.00 / 15.00 µs，Kotlin (JVM) 5.42 / 45.63 µs，Python 3.12 为 54.46 / 254.08 µs。
+在 Apple M2 Pro 上运行 Core 257，`extractCode` 的 p50 / p99 延迟为 Swift 1.79 / 7.00 µs，Kotlin (JVM) 2.17 / 7.46 µs，TypeScript (Bun) 2.71 / 11.25 µs，Python 3.9 为 47.83 / 133.79 µs（5,159 条负样本 p50：Swift 0.83 µs · Kotlin 0.88 µs · TS 1.50 µs · Python 21.04 µs）。
 
 ## 隐私与离线边界
 

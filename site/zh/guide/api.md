@@ -7,7 +7,7 @@
 | 层级 | 函数名（TS / Swift / Kotlin / Python） | 返回值 | 什么时候用 |
 | :--- | :--- | :--- | :--- |
 | 最简 | `extractCode` / `extract_code` | `string \| null` | 一行直接取码，只有高置信 `accept` 才返回。 |
-| JS 轻量入口 | `otpxtract/code`（`extractCode`、`createCodeExtractor`） | `string \| null` | 前端、浏览器插件或 Worker 仅需纯文本取码，跳过 HTML 分词与元数据提取（25.1 KB gzip）。 |
+| JS 轻量入口 | `otpxtract/code`（`extractCode`、`createCodeExtractor`） | `string \| null` | 前端、浏览器插件或 Worker 仅需纯文本取码，跳过 HTML 分词与元数据提取（27.0 KB gzip）。 |
 | 标准 | `extract` | `ExtractResult \| null` | 除了验证码，还要 `provider`、`domain`、`expiresIn`（秒）、`intent` 和原文区间。 |
 | 完整 | `analyze` | `Analysis` | 需要三态结果（`accept` / `uncertain` / `reject`）、候选 Q10 分数、否决原因、`escalation()` 或 `metadata(forCode)`。 |
 | HTML | `extractHtml` / `analyzeHtml`（`extract_html` / `analyze_html`） | 同上 | 直接传原始 HTML 邮件。单遍流式分词会去掉样式/脚本/隐藏文本，同时保留大字号、加粗和居中信号。 |

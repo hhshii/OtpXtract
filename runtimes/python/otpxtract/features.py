@@ -1,7 +1,4 @@
-"""Two-pass hard vetoes and 48-dim u8 closeness feature extraction (FeatureSet 1).
-
-100% pure integer arithmetic; zero floats, zero regex, zero platform Unicode APIs.
-"""
+"""Two-pass hard vetoes and 48-dim u8 closeness feature extraction (FeatureSet 1)."""
 
 from __future__ import annotations
 
@@ -9,183 +6,90 @@ from bisect import bisect_left, bisect_right
 from typing import Dict, List, Tuple
 
 from .canon import (
-    STYLE_BOLD,
-    STYLE_CENTERED,
-    STYLE_CODE_TAG,
-    STYLE_ISOLATED_BLOCK,
-    STYLE_LARGE_FONT,
-    CanonDoc,
+    STYLE_BOLD, STYLE_CENTERED, STYLE_CODE_TAG, STYLE_ISOLATED_BLOCK, STYLE_LARGE_FONT, CanonDoc,
 )
 from .model import (
-    CAT_ALTERNATIVE,
-    CAT_APPROVAL,
-    CAT_AUTH_PURPOSE,
-    CAT_CHANGE_CONTACT,
-    CAT_COPULA,
-    CAT_DESTINATION,
-    CAT_DISTRACTION,
-    CAT_EXPIRY,
-    CAT_INPUT_ACTION,
-    CAT_LIST_INTRO,
-    CAT_OTHER_PURPOSE,
-    CAT_PASSIVE_STATUS,
-    CAT_REF_AFTER,
-    CAT_REF_BEFORE,
-    CAT_SECRECY,
-    CAT_SHORT_LABEL,
-    CAT_STRONG_LABEL,
-    CAT_UNIT_TIME,
-    CAT_WEAK_LABEL,
-    CC_CLAUSE_HARD,
-    CC_CLOSE_BRACKET,
-    CC_COLON,
-    CC_CURRENCY,
-    CC_NEWLINE,
-    CC_OPEN_BRACKET,
-    CC_SPACE,
-    FEATURE_COUNT,
+    CAT_ALTERNATIVE, CAT_APPROVAL, CAT_AUTH_PURPOSE, CAT_CHANGE_CONTACT, CAT_COPULA,
+    CAT_DESTINATION, CAT_DISTRACTION, CAT_EXPIRY, CAT_INPUT_ACTION, CAT_LIST_INTRO,
+    CAT_OTHER_PURPOSE, CAT_PASSIVE_STATUS, CAT_REF_AFTER, CAT_REF_BEFORE, CAT_SECRECY,
+    CAT_SHORT_LABEL, CAT_STRONG_LABEL, CAT_UNIT_TIME, CAT_WEAK_LABEL,
+    CC_CLAUSE_HARD, CC_COLON, CC_CURRENCY, CC_NEWLINE, CC_SPACE, FEATURE_COUNT,
 )
 from .scanner import Candidate, LexiconHit, WebOtpMatch, _is_in_url_or_email_or_mustache
 
-# Hard veto bitmask flags
-VETO_IN_URL = 1 << 0
-VETO_DESTINATION = 1 << 1
-VETO_CURRENCY = 1 << 2
-VETO_REF_DIRECT = 1 << 3
-VETO_OTHER_PURPOSE = 1 << 4
-VETO_DATE_PHONE = 1 << 5
-VETO_LIST_MEMBER = 1 << 6
-VETO_ALPHANUM_NOISE = 1 << 7
-VETO_WEBOTP_CONFLICT = 1 << 8
+(
+    VETO_IN_URL, VETO_DESTINATION, VETO_CURRENCY, VETO_REF_DIRECT,
+    VETO_OTHER_PURPOSE, VETO_DATE_PHONE, VETO_LIST_MEMBER, VETO_ALPHANUM_NOISE, VETO_WEBOTP_CONFLICT,
+) = (1 << i for i in range(9))
 
 VETO_NAMES = (
-    (VETO_IN_URL, "in_url"),
-    (VETO_DESTINATION, "destination"),
-    (VETO_CURRENCY, "currency"),
-    (VETO_REF_DIRECT, "ref_direct"),
-    (VETO_OTHER_PURPOSE, "other_purpose"),
-    (VETO_DATE_PHONE, "date_phone"),
-    (VETO_LIST_MEMBER, "list_member"),
-    (VETO_ALPHANUM_NOISE, "alphanum_noise"),
-    (VETO_WEBOTP_CONFLICT, "webotp_conflict"),
+    (VETO_IN_URL, "in_url"), (VETO_DESTINATION, "destination"), (VETO_CURRENCY, "currency"),
+    (VETO_REF_DIRECT, "ref_direct"), (VETO_OTHER_PURPOSE, "other_purpose"), (VETO_DATE_PHONE, "date_phone"),
+    (VETO_LIST_MEMBER, "list_member"), (VETO_ALPHANUM_NOISE, "alphanum_noise"), (VETO_WEBOTP_CONFLICT, "webotp_conflict"),
 )
 
-# Feature index constants (0..47)
-F_DIGIT_LEN = 0
-F_IS_SIX_DIGITS = 1
-F_IS_GROUPED = 2
-F_CANDIDATE_COUNT = 3
-F_IS_REPEATED = 4
-F_IS_WEBOTP = 5
-F_HAS_BRAND_PREFIX = 6
-F_IS_FIRST_CLAUSE = 7
+(
+    F_DIGIT_LEN, F_IS_SIX_DIGITS, F_IS_GROUPED, F_CANDIDATE_COUNT,
+    F_IS_REPEATED, F_IS_WEBOTP, F_HAS_BRAND_PREFIX, F_IS_FIRST_CLAUSE,
+    F_SAME_STRONG_L, F_SAME_STRONG_R, F_SAME_STRONG_LR,
+    F_SAME_SHORT_L, F_SAME_SHORT_R, F_SAME_WEAK_L, F_SAME_WEAK_R,
+    F_SAME_AUTH_L, F_SAME_AUTH_R, F_SAME_ACTION_L, F_SAME_ACTION_R,
+    F_SAME_EXPIRY_L, F_SAME_EXPIRY_R, F_SAME_SECRECY_L, F_SAME_SECRECY_R,
+    F_SAME_REF_BEFORE_L, F_SAME_REF_AFTER_R, F_SAME_OTHER_PURPOSE_LR,
+    F_SAME_DESTINATION_L, F_SAME_PASSIVE_LR, F_SAME_DISTRACTION_LR,
+    F_SAME_CHANGE_CONTACT_L, F_SAME_APPROVAL_R, F_SAME_COPULA_L,
+    F_CROSS_STRONG, F_CROSS_AUTH, F_CROSS_EXPIRY, F_CROSS_SECRECY, F_CROSS_PASSIVE, F_CROSS_OTHER_PURPOSE,
+    F_HAS_BRACKET_LABEL_R, F_HAS_IMM_CONNECTOR_L, F_CROSS_REF_LABEL_L, F_IS_ALTERNATIVE, F_IS_VETOED,
+    F_IS_ALPHANUMERIC, F_ALPHA_RANDOMNESS, F_HTML_PROMINENCE, F_HTML_IN_LINK, F_IS_SENDER_HEADER,
+) = range(48)
 
-F_SAME_STRONG_L = 8
-F_SAME_STRONG_R = 9
-F_SAME_STRONG_LR = 10
-F_SAME_SHORT_L = 11
-F_SAME_SHORT_R = 12
-F_SAME_WEAK_L = 13
-F_SAME_WEAK_R = 14
-F_SAME_AUTH_L = 15
-F_SAME_AUTH_R = 16
-F_SAME_ACTION_L = 17
-F_SAME_ACTION_R = 18
-F_SAME_EXPIRY_L = 19
-F_SAME_EXPIRY_R = 20
-F_SAME_SECRECY_L = 21
-F_SAME_SECRECY_R = 22
-F_SAME_REF_BEFORE_L = 23
-F_SAME_REF_AFTER_R = 24
-F_SAME_OTHER_PURPOSE_LR = 25
-F_SAME_DESTINATION_L = 26
-F_SAME_PASSIVE_LR = 27
-F_SAME_DISTRACTION_LR = 28
-F_SAME_CHANGE_CONTACT_L = 29
-F_SAME_APPROVAL_R = 30
-F_SAME_COPULA_L = 31
-
-F_CROSS_STRONG = 32
-F_CROSS_AUTH = 33
-F_CROSS_EXPIRY = 34
-F_CROSS_SECRECY = 35
-F_CROSS_PASSIVE = 36
-F_CROSS_OTHER_PURPOSE = 37
-
-F_HAS_BRACKET_LABEL_R = 38
-F_HAS_IMM_CONNECTOR_L = 39
-F_CROSS_REF_LABEL_L = 40
-F_IS_ALTERNATIVE = 41
-F_IS_VETOED = 42
-
-F_IS_ALPHANUMERIC = 43
-F_ALPHA_RANDOMNESS = 44
-F_HTML_PROMINENCE = 45
-F_HTML_IN_LINK = 46
-F_IS_SENDER_HEADER = 47
-
-# Monotonic constraints for GBDT training (+1 non-decreasing, -1 non-increasing, 0 unconstrained)
 MONOTONIC_CONSTRAINTS: Tuple[int, ...] = (
-    0, 0, 0, 0, 0, +1, +1, 0,              # 0..7
-    +1, +1, +1, +1, +1, +1, +1, +1,        # 8..15
-    +1, +1, +1, +1, +1, +1, +1, -1,        # 16..23
-    -1, -1, -1, -1, -1, +1, +1, +1,        # 24..31
-    +1, +1, +1, +1, -1, -1,                # 32..37
-    +1, +1, +1, -1, -1,                    # 38..42
-    0, +1, +1, -1, -1,                     # 43..47
+    0, 0, 0, 0, 0, +1, +1, 0,
+    +1, +1, +1, +1, +1, +1, +1, +1,
+    +1, +1, +1, +1, +1, +1, +1, -1,
+    -1, -1, -1, -1, -1, +1, +1, +1,
+    +1, +1, +1, +1, -1, -1,
+    +1, +1, +1, -1, -1,
+    0, +1, +1, -1, -1,
 )
-assert len(MONOTONIC_CONSTRAINTS) == FEATURE_COUNT
 
-_PURE_SEP_CPS = frozenset((
-    32, 9, 10, 40, 91, 34, 39, 35, 61, 45, 58,  # space tab nl ( [ " ' # = - :
-    0x2014, 0x3010, 0x300C, 0x300E, 0xFF1A,     # — 【 「 『 ：
-))
+_PURE_SEP_CPS = frozenset((32, 9, 10, 40, 91, 34, 39, 35, 61, 45, 58, 0x2014, 0x3010, 0x300C, 0x300E, 0xFF1A))
+_PERIOD_NEXT = frozenset((32, 10, 41, 93, 34, 39, 0x3011, 0x300D, 0x300F))
+_CLOSE_BRACKET = {40: 41, 91: 93, 0x3010: 0x3011}
 
+_PROXIMITY = (
+    (F_SAME_STRONG_L, F_SAME_STRONG_R, F_CROSS_STRONG),         # 0 strongLabel
+    (F_SAME_SHORT_L, F_SAME_SHORT_R, None),                     # 1 shortLabel
+    (F_SAME_WEAK_L, F_SAME_WEAK_R, None),                       # 2 weakLabel
+    (F_SAME_AUTH_L, F_SAME_AUTH_R, F_CROSS_AUTH),               # 3 authPurpose
+    (F_SAME_ACTION_L, F_SAME_ACTION_R, None),                   # 4 inputAction
+    (F_SAME_EXPIRY_L, F_SAME_EXPIRY_R, F_CROSS_EXPIRY),         # 5 expiry
+    (F_SAME_SECRECY_L, F_SAME_SECRECY_R, F_CROSS_SECRECY),      # 6 secrecy
+    (F_SAME_REF_BEFORE_L, None, None),                          # 7 refBefore
+    (None, F_SAME_REF_AFTER_R, None),                           # 8 refAfter
+    (F_SAME_OTHER_PURPOSE_LR, F_SAME_OTHER_PURPOSE_LR, F_CROSS_OTHER_PURPOSE),  # 9 otherPurpose
+    (F_SAME_DESTINATION_L, None, None),                         # 10 destination
+    (F_SAME_PASSIVE_LR, F_SAME_PASSIVE_LR, F_CROSS_PASSIVE),    # 11 passiveStatus
+    (F_SAME_DISTRACTION_LR, F_SAME_DISTRACTION_LR, None),       # 12 distraction
+    None,                                                       # 13 unitTime
+    (F_SAME_COPULA_L, None, None),                              # 14 copula
+    None,                                                       # 15 alternative
+    None,                                                       # 16 listIntro
+    (F_SAME_CHANGE_CONTACT_L, None, None),                      # 17 changeContact
+    (None, F_SAME_APPROVAL_R, None),                            # 18 approval
+)
 
-# Category -> (same-clause left, same-clause right, cross-clause) feature indices.
-_PROXIMITY = {
-    CAT_STRONG_LABEL: (F_SAME_STRONG_L, F_SAME_STRONG_R, F_CROSS_STRONG),
-    CAT_SHORT_LABEL: (F_SAME_SHORT_L, F_SAME_SHORT_R, None),
-    CAT_WEAK_LABEL: (F_SAME_WEAK_L, F_SAME_WEAK_R, None),
-    CAT_AUTH_PURPOSE: (F_SAME_AUTH_L, F_SAME_AUTH_R, F_CROSS_AUTH),
-    CAT_INPUT_ACTION: (F_SAME_ACTION_L, F_SAME_ACTION_R, None),
-    CAT_EXPIRY: (F_SAME_EXPIRY_L, F_SAME_EXPIRY_R, F_CROSS_EXPIRY),
-    CAT_SECRECY: (F_SAME_SECRECY_L, F_SAME_SECRECY_R, F_CROSS_SECRECY),
-    CAT_REF_BEFORE: (F_SAME_REF_BEFORE_L, None, None),
-    CAT_REF_AFTER: (None, F_SAME_REF_AFTER_R, None),
-    CAT_OTHER_PURPOSE: (F_SAME_OTHER_PURPOSE_LR, F_SAME_OTHER_PURPOSE_LR, F_CROSS_OTHER_PURPOSE),
-    CAT_DESTINATION: (F_SAME_DESTINATION_L, None, None),
-    CAT_PASSIVE_STATUS: (F_SAME_PASSIVE_LR, F_SAME_PASSIVE_LR, F_CROSS_PASSIVE),
-    CAT_DISTRACTION: (F_SAME_DISTRACTION_LR, F_SAME_DISTRACTION_LR, None),
-    CAT_COPULA: (F_SAME_COPULA_L, None, None),
-    CAT_CHANGE_CONTACT: (F_SAME_CHANGE_CONTACT_L, None, None),
-    CAT_APPROVAL: (None, F_SAME_APPROVAL_R, None),
-}
-_LABELS = (CAT_STRONG_LABEL, CAT_SHORT_LABEL, CAT_WEAK_LABEL)
-
-
-def _width_dist(doc: CanonDoc, a: int, b: int) -> int:
-    if b <= a:
-        return 0
-    return doc.prefix_width[b] - doc.prefix_width[a]
-
-
-def _closeness(w_dist: int, max_width: int) -> int:
-    if w_dist < 0 or w_dist > max_width:
-        return 0
-    return 255 - (254 if w_dist > 254 else w_dist)
-
-
-def _all_pure_sep(doc: CanonDoc, s: int, e: int) -> bool:
-    cps = doc.cps
-    for k in range(s, e):
-        if cps[k] not in _PURE_SEP_CPS:
-            return False
-    return True
+_VETO_CAT_MASK = (1 << CAT_REF_BEFORE) | (1 << CAT_REF_AFTER) | (1 << CAT_UNIT_TIME) | (1 << CAT_OTHER_PURPOSE)
+_BLOCKER_CAT_MASK = (
+    (1 << CAT_REF_BEFORE) | (1 << CAT_DESTINATION) | (1 << CAT_OTHER_PURPOSE) | (1 << CAT_DISTRACTION)
+    | (1 << CAT_SECRECY) | (1 << CAT_REF_AFTER) | (1 << CAT_UNIT_TIME) | (1 << CAT_PASSIVE_STATUS)
+)
+_BRACKET_BAD_CATS = frozenset((CAT_SECRECY, CAT_DISTRACTION, CAT_OTHER_PURPOSE, CAT_REF_AFTER, CAT_DESTINATION, CAT_PASSIVE_STATUS))
+_LEFT_BLOCK_CATS = frozenset((CAT_REF_BEFORE, CAT_DESTINATION, CAT_OTHER_PURPOSE, CAT_DISTRACTION))
+_RIGHT_BLOCK_CATS = frozenset((CAT_SECRECY, CAT_DISTRACTION, CAT_REF_AFTER, CAT_OTHER_PURPOSE, CAT_DESTINATION, CAT_UNIT_TIME))
 
 
 def _clause_delim_kind(doc: CanonDoc, pos: int) -> int:
-    """0=none, 1=hard, 2=colon, 3=newline."""
     cc = doc.classes[pos]
     if cc == CC_CLAUSE_HARD:
         return 1
@@ -193,200 +97,153 @@ def _clause_delim_kind(doc: CanonDoc, pos: int) -> int:
         return 2
     if cc == CC_NEWLINE:
         return 3
-    if doc.cps[pos] == 46:  # '.'
-        if pos + 1 >= len(doc.cps):
-            return 1
-        nxt = doc.cps[pos + 1]
-        if nxt in (32, 0x0A, 41, 93, 34, 39, 0x3011, 0x300D, 0x300F):
-            return 1
+    if doc.cps[pos] == 46:
+        return 1 if pos + 1 >= len(doc.cps) or doc.cps[pos + 1] in _PERIOD_NEXT else 0
     return 0
 
 
 def _compute_left_clause_start(doc: CanonDoc, prev_bound: int, cand_start: int, max_w: int) -> int:
-    # Walk from the candidate to the closest delimiter. A trailing colon
-    # or single newline is an assignment separator until we see real text.
-    target = doc.prefix_width[cand_start] - max_w
-    left = max(prev_bound, bisect_right(doc.prefix_width, target, prev_bound, cand_start + 1) - 1)
-    pure = True
+    if doc.unit_width:
+        left = max(prev_bound, cand_start - max_w)
+    else:
+        left = max(prev_bound, bisect_right(doc.prefix_width, doc.prefix_width[cand_start] - max_w, prev_bound, cand_start + 1) - 1)
+    pure, cps, classes, n = True, doc.cps, doc.classes, len(doc.cps)
+    seps, pnext = _PURE_SEP_CPS, _PERIOD_NEXT
     for pos in range(cand_start - 1, left - 1, -1):
-        kind = _clause_delim_kind(doc, pos)
-        if kind == 1 or (kind and not pure):
+        cc = classes[pos]
+        if cc == CC_CLAUSE_HARD: return pos + 1
+        if cc == CC_COLON:
+            if not pure: return pos + 1
+        elif cc == CC_NEWLINE:
+            if not pure or (pos > left and classes[pos - 1] == CC_NEWLINE): return pos + 1
+        elif cps[pos] == 46 and (pos + 1 >= n or cps[pos + 1] in pnext):
             return pos + 1
-        if kind == 3 and pos > left and doc.classes[pos - 1] == CC_NEWLINE:
-            return pos + 1
-        if pure and doc.cps[pos] not in _PURE_SEP_CPS:
+        if pure and cps[pos] not in seps:
             pure = False
     return left
 
 
 def _compute_right_clause_end(doc: CanonDoc, cand_end: int, next_bound: int, max_w: int) -> int:
-    target_pw = doc.prefix_width[cand_end] + max_w
-    stop = bisect_left(doc.prefix_width, target_pw, cand_end, next_bound)
-    p = cand_end
-    while p < stop:
-        if _clause_delim_kind(doc, p) != 0:
+    stop = min(next_bound, cand_end + max_w) if doc.unit_width else bisect_left(doc.prefix_width, doc.prefix_width[cand_end] + max_w, cand_end, next_bound)
+    cps, classes, n, pnext = doc.cps, doc.classes, len(doc.cps), _PERIOD_NEXT
+    for p in range(cand_end, stop):
+        cc = classes[p]
+        if cc == CC_CLAUSE_HARD or cc == CC_COLON or cc == CC_NEWLINE or (cps[p] == 46 and (p + 1 >= n or cps[p + 1] in pnext)):
             return p
-        p += 1
-    return p
+    return stop
 
 
-def _cross_bounds(doc: CanonDoc, prev: int, start: int, end: int, following: int, width: int) -> Tuple[int, int]:
-    prefix = doc.prefix_width
-    left = max(prev, bisect_right(prefix, prefix[start] - width, prev, start + 1) - 1)
-    right = bisect_left(prefix, prefix[end] + width, end, following)
-    # Canonicalization strips spaces between consecutive newlines.
+def cross_bounds(doc: CanonDoc, prev: int, start: int, end: int, following: int, width: int) -> Tuple[int, int]:
+    if doc.unit_width:
+        left, right = max(prev, start - width), min(following, end + width)
+    else:
+        pw = doc.prefix_width
+        left = max(prev, bisect_right(pw, pw[start] - width, prev, start + 1) - 1)
+        right = bisect_left(pw, pw[end] + width, end, following)
+    classes = doc.classes
     p = left
     while p + 1 < start:
-        if doc.classes[p] == CC_NEWLINE and doc.classes[p + 1] == CC_NEWLINE:
+        if classes[p] == CC_NEWLINE and classes[p + 1] == CC_NEWLINE:
             left = p + 2
             p += 1
         p += 1
     for p in range(end, min(following - 1, right)):
-        if doc.classes[p] == CC_NEWLINE and doc.classes[p + 1] == CC_NEWLINE:
+        if classes[p] == CC_NEWLINE and classes[p + 1] == CC_NEWLINE:
             return left, p
     return left, right
 
 
 def _is_connector_between(doc: CanonDoc, s: int, e: int, copula_spans: List[Tuple[int, int]]) -> bool:
-    """True if [s..e) is pure separators or pure separators + a copula lexicon hit."""
     cps = doc.cps
     while s < e and cps[s] in _PURE_SEP_CPS:
         s += 1
     while e > s and cps[e - 1] in _PURE_SEP_CPS:
         e -= 1
-    if s >= e:
-        return True
-    for cs, ce in copula_spans:
-        if cs == s and ce == e:
-            return True
-    return False
+    return s >= e or (s, e) in copula_spans
 
 
-def _has_assignment_cue_immediately_left(
-    doc: CanonDoc, left_limit: int, cand_start: int, copula_spans: List[Tuple[int, int]]
-) -> bool:
-    """Strict gate for crossRefLabelCloseness: `:` / `：` / `-` / `=` or a copula (`is`/`为`/`是`...) directly left."""
+def _has_assignment_cue_left(doc: CanonDoc, left_limit: int, cand_start: int, copula_spans: List[Tuple[int, int]]) -> bool:
     cps = doc.cps
     e = cand_start
     while e > left_limit and cps[e - 1] in (32, 10):
         e -= 1
     if e <= left_limit:
         return False
-    # Colon or assignment punctuation directly before candidate
     if cps[e - 1] in (58, 0xFF1A, 61, 45, 0x2014):
         return True
-    # Copula ending right at `e`
-    for cs, ce in copula_spans:
-        if ce == e and cs >= left_limit:
-            return True
-    return False
+    return any(ce == e and cs >= left_limit for cs, ce in copula_spans)
 
 
-def _is_alternative_between(
-    doc: CanonDoc, s: int, e: int, alt_spans: List[Tuple[int, int]]
-) -> bool:
+def _is_alternative_between(doc: CanonDoc, s: int, e: int, alt_spans: List[Tuple[int, int]]) -> bool:
     if s >= e or e - s > 20:
         return False
     cps = doc.cps
-    while s < e and cps[s] in (32, 0x0A):
+    while s < e and cps[s] in (32, 10):
         s += 1
-    while e > s and cps[e - 1] in (32, 0x0A):
+    while e > s and cps[e - 1] in (32, 10):
         e -= 1
     if s >= e:
         return False
-    # Single separator token: ',', '、', '/'
-    if e - s == 1 and cps[s] in (44, 0x3001, 47):
-        return True
-    for a_s, a_e in alt_spans:
-        if a_s == s and a_e == e:
-            return True
-    return False
+    return (e - s == 1 and cps[s] in (44, 0x3001, 47)) or (s, e) in alt_spans
 
 
-def _is_list_separator_between(doc: CanonDoc, s: int, e: int, alt_spans: List[Tuple[int, int]]) -> bool:
-    return _is_alternative_between(doc, s, e, alt_spans)
-
-
-def _has_bracketed_label_right(
-    doc: CanonDoc, cand_end: int, next_bound: int, hits: List[LexiconHit]
-) -> bool:
+def _has_bracketed_label_right(doc: CanonDoc, cand_end: int, next_bound: int, hits: List[LexiconHit]) -> bool:
     cps = doc.cps
     p = cand_end
     while p < next_bound and cps[p] == 32:
         p += 1
     if p >= next_bound:
         return False
-    open_cp = cps[p]
-    close_map = {40: 41, 91: 93, 0x3010: 0x3011}  # ( ) [ ] 【 】
-    close_cp = close_map.get(open_cp)
+    close_cp = _CLOSE_BRACKET.get(cps[p])
     if close_cp is None:
         return False
     inner_start = p + 1
-    limit = min(next_bound, inner_start + 40)
     inner_end = -1
-    for q in range(inner_start, limit):
+    for q in range(inner_start, min(next_bound, inner_start + 40)):
         if cps[q] == close_cp:
             inner_end = q
             break
-        if _clause_delim_kind(doc, q) != 0:
+        if _clause_delim_kind(doc, q):
             return False
     if inner_end <= inner_start:
         return False
     has_strong = False
-    for h in hits:
-        if h.start_cp < inner_start or h.end_cp > inner_end:
+    for cid, hs, he in hits:
+        if hs < inner_start or he > inner_end:
             continue
-        if h.cat_id in (CAT_SECRECY, CAT_DISTRACTION, CAT_OTHER_PURPOSE, CAT_REF_AFTER, CAT_DESTINATION, CAT_PASSIVE_STATUS):
+        if cid in _BRACKET_BAD_CATS:
             return False
-        if h.cat_id == CAT_STRONG_LABEL and inner_end - h.end_cp <= 3:
+        if cid == CAT_STRONG_LABEL and inner_end - he <= 3:
             has_strong = True
     return has_strong
 
 
-def _has_text_destination_pattern(
-    doc: CanonDoc, clause_start: int, cand_start: int, cand_end: int, right_clause_end: int, hits: List[LexiconHit]
-) -> bool:
-    """Catch both `send/forward ... to <cand>` and `text/reply <cand> to ...`."""
-    cps = doc.cps
-    # Pattern 1: destination hit before cand, with `to` or direct destination verb (`发至`/`发送到`/`text to`/`send to`)
-    for h in hits:
-        if h.cat_id != CAT_DESTINATION:
+def _has_text_destination(doc: CanonDoc, clause_start: int, cand_start: int, cand_end: int, right_end: int, hits: List[LexiconHit]) -> bool:
+    cps, pw, unit = doc.cps, doc.prefix_width, doc.unit_width
+    for cid, hs, he in hits:
+        if cid != CAT_DESTINATION or hs < clause_start or he > cand_start:
             continue
-        if h.start_cp >= clause_start and h.end_cp <= cand_start:
-            gap_w = _width_dist(doc, h.end_cp, cand_start)
-            # Check if hit itself ends with destination preposition or `to` appears right before candidate
-            if gap_w <= 2:
+        gap_w = (cand_start - he) if unit else (pw[cand_start] - pw[he])
+        if gap_w <= 2:
+            return True
+        seg = "".join(chr(cps[k]) for k in range(max(he, cand_start - 10), cand_start) if cps[k] < 128).strip()
+        if gap_w <= 36 and (seg == "to" or seg.endswith(" to") or seg.endswith(":")):
+            return True
+        if gap_w <= 4 and cand_end < right_end:
+            rseg = "".join(chr(cps[k]) for k in range(cand_end, min(right_end, cand_end + 8)) if cps[k] < 128).lstrip()
+            if rseg.startswith("to ") or rseg == "to":
                 return True
-            # Check if ` to ` appears between h.end_cp and cand_start (e.g. `send this OTP to 88421`)
-            tail_s = max(h.end_cp, cand_start - 10)
-            seg = "".join(chr(cps[k]) for k in range(tail_s, cand_start) if cps[k] < 128).strip()
-            if seg == "to" or seg.endswith(" to") or seg.endswith(":"):
-                if gap_w <= 36:
-                    return True
-            # Pattern 2: `text 16410 to ...` / `reply 16410 to ...`
-            if gap_w <= 4 and cand_end < right_clause_end:
-                rseg = "".join(
-                    chr(cps[k]) for k in range(cand_end, min(right_clause_end, cand_end + 8)) if cps[k] < 128
-                ).lstrip()
-                if rseg.startswith("to ") or rseg == "to":
-                    return True
     return False
 
 
-def _is_sender_header_candidate(doc: CanonDoc, cand: Candidate, all_cands: List[Candidate]) -> bool:
-    """Standalone 4-6 digit shortcode at line 1 followed by blank line (`95555\\n\\n【招商银行】...`)."""
-    if len(all_cands) < 2 or cand.is_alphanumeric or cand.start_cp > 2:
+def _is_sender_header(doc: CanonDoc, cand: Candidate, cand_count: int) -> bool:
+    if cand_count < 2 or cand.is_alphanumeric or cand.start_cp > 2 or not 4 <= len(cand.code) <= 6:
         return False
-    if not (4 <= len(cand.code) <= 6):
-        return False
-    cps = doc.cps
-    n = len(cps)
+    classes, n = doc.classes, len(doc.cps)
     p = cand.end_cp
-    while p < n and doc.classes[p] == CC_SPACE:
+    while p < n and classes[p] == CC_SPACE:
         p += 1
-    if p + 1 < n and doc.classes[p] == CC_NEWLINE and doc.classes[p + 1] == CC_NEWLINE:
-        return True
-    return False
+    return p + 1 < n and classes[p] == CC_NEWLINE and classes[p + 1] == CC_NEWLINE
 
 
 def compute_vetoes_and_features(
@@ -396,300 +253,241 @@ def compute_vetoes_and_features(
     web_matches: List[WebOtpMatch],
     same_clause_max_w: int = 80,
     cross_clause_max_w: int = 160,
+    skip_vetoed_features: bool = False,
 ) -> Tuple[List[int], List[List[int]]]:
     """Two-pass hard veto detection + 48-dim u8 feature extraction."""
     cand_count = len(candidates)
     if cand_count == 0:
         return [], []
 
-    n = len(doc.cps)
-    copula_spans = [(h.start_cp, h.end_cp) for h in hits if h.cat_id == CAT_COPULA]
-    alt_spans = [(h.start_cp, h.end_cp) for h in hits if h.cat_id == CAT_ALTERNATIVE]
-    web_codes = {w.code for w in web_matches}
+    cps, classes, pw, unit = doc.cps, doc.classes, doc.prefix_width, doc.unit_width
+    n = len(cps)
+    hit_mask = 0
+    for cid, _, _ in hits:
+        hit_mask |= 1 << cid
 
-    # Precompute clause bounds with strict prevBound / nextBound
-    left_starts: List[int] = []
-    right_ends: List[int] = []
+    copula_spans = [(hs, he) for cid, hs, he in hits if cid == CAT_COPULA] if (hit_mask & (1 << CAT_COPULA)) else []
+    alt_spans = [(hs, he) for cid, hs, he in hits if cid == CAT_ALTERNATIVE] if (cand_count > 1 and (hit_mask & (1 << CAT_ALTERNATIVE))) else []
+    web_codes = {w.code for w in web_matches} if web_matches else ()
 
-    for idx, cand in enumerate(candidates):
-        pb = candidates[idx - 1].end_cp if idx > 0 else 0
-        nb = candidates[idx + 1].start_cp if idx + 1 < cand_count else n
-        left_starts.append(_compute_left_clause_start(doc, pb, cand.start_cp, same_clause_max_w))
-        right_ends.append(_compute_right_clause_end(doc, cand.end_cp, nb, same_clause_max_w))
+    left_starts = [_compute_left_clause_start(doc, candidates[i - 1].end_cp if i else 0, c.start_cp, same_clause_max_w) for i, c in enumerate(candidates)]
+    right_ends = [_compute_right_clause_end(doc, c.end_cp, candidates[i + 1].start_cp if i + 1 < cand_count else n, same_clause_max_w) for i, c in enumerate(candidates)]
 
-    # ---- Pass 1: Hard Vetoes ----
+    # Pass 1: Hard Vetoes
     vetoes = [0] * cand_count
-    is_ref_vetoed = [False] * cand_count  # True when vetoed specifically as a reference/amount/order
+    is_ref_vetoed = [False] * cand_count
+    has_dest_hits = bool(hit_mask & (1 << CAT_DESTINATION))
+    has_veto_hits = bool(hit_mask & _VETO_CAT_MASK)
 
     for idx, cand in enumerate(candidates):
+        ls, re_ = left_starts[idx], right_ends[idx]
         v = 0
+        p = cand.start_cp - 1
+        while p >= ls and classes[p] == CC_SPACE:
+            p -= 1
+        if p >= ls and classes[p] == CC_CURRENCY:
+            v |= VETO_CURRENCY
+        if has_dest_hits and _has_text_destination(doc, ls, cand.start_cp, cand.end_cp, re_, hits):
+            v |= VETO_DESTINATION
+        if has_veto_hits:
+            cs, ce = cand.start_cp, cand.end_cp
+            for cid, hs, he in hits:
+                if cid == CAT_REF_BEFORE and hs >= ls and he <= cs:
+                    gw = (cs - he) if unit else (pw[cs] - pw[he])
+                    if gw <= 8 and _is_connector_between(doc, he, cs, copula_spans):
+                        v |= VETO_REF_DIRECT
+                elif cid in (CAT_REF_AFTER, CAT_UNIT_TIME) and hs >= ce and he <= re_:
+                    gw = (hs - ce) if unit else (pw[hs] - pw[ce])
+                    if gw <= 4 and all(cps[k] in _PURE_SEP_CPS for k in range(ce, hs)):
+                        v |= VETO_REF_DIRECT
+                elif cid == CAT_OTHER_PURPOSE and hs >= ls and he <= re_:
+                    v |= VETO_OTHER_PURPOSE
+        for k in range(cand.end_cp, re_):
+            if cps[k] == 37:
+                v |= VETO_DATE_PHONE if k == cand.end_cp else VETO_OTHER_PURPOSE
+                break
+        if _is_sender_header(doc, cand, cand_count):
+            v |= VETO_REF_DIRECT
+        is_ref_vetoed[idx] = v != 0
         if cand.is_alpha_noise:
             v |= VETO_ALPHANUM_NOISE
-        if _is_in_url_or_email_or_mustache(cand.start_cp, cand.end_cp, doc):
+        if doc.in_link(cand.start_cp, cand.end_cp) or _is_in_url_or_email_or_mustache(cand.start_cp, cand.end_cp, doc):
             v |= VETO_IN_URL
-
-        # Currency immediately before candidate
-        p = cand.start_cp - 1
-        while p >= left_starts[idx] and doc.classes[p] == CC_SPACE:
-            p -= 1
-        if p >= left_starts[idx] and doc.classes[p] == CC_CURRENCY:
-            v |= VETO_CURRENCY
-            is_ref_vetoed[idx] = True
-
-        # Destination shortcode (`send ... to 88421`, `text 16410 to ...`, `发至 106909`)
-        if _has_text_destination_pattern(doc, left_starts[idx], cand.start_cp, cand.end_cp, right_ends[idx], hits):
-            v |= VETO_DESTINATION
-            is_ref_vetoed[idx] = True
-
-        # Direct reference prefix/suffix (tight gap)
-        for h in hits:
-            if h.cat_id == CAT_REF_BEFORE and h.start_cp >= left_starts[idx] and h.end_cp <= cand.start_cp:
-                gap_w = _width_dist(doc, h.end_cp, cand.start_cp)
-                if gap_w <= 6 and _all_pure_sep(doc, h.end_cp, cand.start_cp):
-                    v |= VETO_REF_DIRECT
-                    is_ref_vetoed[idx] = True
-                elif gap_w <= 8 and _is_connector_between(doc, h.end_cp, cand.start_cp, copula_spans):
-                    v |= VETO_REF_DIRECT
-                    is_ref_vetoed[idx] = True
-            elif h.cat_id in (CAT_REF_AFTER, CAT_UNIT_TIME) and h.start_cp >= cand.end_cp and h.end_cp <= right_ends[idx]:
-                gap_w = _width_dist(doc, cand.end_cp, h.start_cp)
-                if gap_w <= 4 and _all_pure_sep(doc, cand.end_cp, h.start_cp):
-                    v |= VETO_REF_DIRECT
-                    is_ref_vetoed[idx] = True
-            elif h.cat_id == CAT_OTHER_PURPOSE and h.start_cp >= left_starts[idx] and h.end_cp <= right_ends[idx]:
-                # Same-clause otherPurpose (door code, delivery code, coupon, flight, member id, etc.)
-                v |= VETO_OTHER_PURPOSE
-                is_ref_vetoed[idx] = True
-
-        # Percent right after candidate (`20%`) or promo percentage in same right clause (`for 20% off`, `to save 15%`)
-        if cand.end_cp < right_ends[idx] and doc.cps[cand.end_cp] == 37:  # '%'
-            v |= VETO_DATE_PHONE
-            is_ref_vetoed[idx] = True
-        else:
-            # Promo percentage within same right clause (e.g. `Use code 014275 for 20% off`)
-            for k in range(cand.end_cp, right_ends[idx]):
-                if doc.cps[k] == 37:  # '%'
-                    v |= VETO_OTHER_PURPOSE
-                    is_ref_vetoed[idx] = True
-                    break
-
-        # Sender header candidate (`95555\n\n...`)
-        if _is_sender_header_candidate(doc, cand, candidates):
-            v |= VETO_REF_DIRECT
-            is_ref_vetoed[idx] = True
-
-        # HTML link candidate
-        if doc.in_link(cand.start_cp, cand.end_cp):
-            v |= VETO_IN_URL
-
         vetoes[idx] = v
-
-    # List detection: >= 3 comma/conjunction-separated candidates of same shape (backup codes!)
-    # AND list-inheritance of ref veto (`orders 998877, 445566`)
-    run_start = 0
-    while run_start < cand_count:
-        run_end = run_start
-        while run_end + 1 < cand_count:
-            if _is_list_separator_between(doc, candidates[run_end].end_cp, candidates[run_end + 1].start_cp, alt_spans):
-                run_end += 1
-            else:
-                break
-        run_len = run_end - run_start + 1
-        if run_len >= 3:
-            # Check if distinct values >= 3 (backup recovery codes list)
-            distinct = {candidates[k].code for k in range(run_start, run_end + 1)}
-            if len(distinct) >= 3:
-                for k in range(run_start, run_end + 1):
-                    vetoes[k] |= VETO_LIST_MEMBER
-        elif run_len == 2:
-            # Propagate reference veto across list conjunction (`orders 998877, 445566`)
-            # ONLY when the second candidate has NO own right-side OTP label or bracketed label
-            if is_ref_vetoed[run_start] and candidates[run_start].is_alphanumeric == candidates[run_end].is_alphanumeric:
-                c2 = candidates[run_end]
-                r2_end = right_ends[run_end]
-                has_own_right_otp = _has_bracketed_label_right(doc, c2.end_cp, candidates[run_end + 1].start_cp if run_end + 1 < cand_count else n, hits)
-                if not has_own_right_otp:
-                    for h in hits:
-                        if h.cat_id in (CAT_STRONG_LABEL, CAT_SHORT_LABEL) and h.start_cp >= c2.end_cp and h.end_cp <= r2_end:
-                            has_own_right_otp = True
-                            break
-                if not has_own_right_otp:
-                    vetoes[run_end] |= VETO_LIST_MEMBER
-                    is_ref_vetoed[run_end] = True
-        run_start = run_end + 1
 
     value_counts: Dict[str, int] = {}
     if cand_count > 1:
+        run_start = 0
+        while run_start < cand_count:
+            run_end = run_start
+            while run_end + 1 < cand_count and _is_alternative_between(doc, candidates[run_end].end_cp, candidates[run_end + 1].start_cp, alt_spans):
+                run_end += 1
+            run_len = run_end - run_start + 1
+            if run_len >= 3:
+                if len({candidates[k].code for k in range(run_start, run_end + 1)}) >= 3:
+                    for k in range(run_start, run_end + 1):
+                        vetoes[k] |= VETO_LIST_MEMBER
+            elif run_len == 2 and is_ref_vetoed[run_start] and candidates[run_start].is_alphanumeric == candidates[run_end].is_alphanumeric:
+                c2, r2_end = candidates[run_end], right_ends[run_end]
+                nb2 = candidates[run_end + 1].start_cp if run_end + 1 < cand_count else n
+                has_own = _has_bracketed_label_right(doc, c2.end_cp, nb2, hits) or any(
+                    cid in (CAT_STRONG_LABEL, CAT_SHORT_LABEL) and hs >= c2.end_cp and he <= r2_end for cid, hs, he in hits
+                )
+                if not has_own:
+                    vetoes[run_end] |= VETO_LIST_MEMBER
+                    is_ref_vetoed[run_end] = True
+            run_start = run_end + 1
+
         for c in candidates:
             value_counts[c.code] = value_counts.get(c.code, 0) + 1
-        if len(value_counts) > 1 and any(h.cat_id == CAT_LIST_INTRO for h in hits):
+        if len(value_counts) > 1 and (hit_mask & (1 << CAT_LIST_INTRO)):
             for idx in range(cand_count):
                 vetoes[idx] |= VETO_LIST_MEMBER
 
-    # ---- Pass 2: 48-dim u8 Feature Extraction ----
+    if skip_vetoed_features and all(vetoes):
+        return vetoes, []
+
+    # Pass 2: 48-dim u8 Feature Extraction
     all_features: List[List[int]] = []
-    one_paragraph = doc.classes.count(CC_NEWLINE) < 2
+    one_paragraph = classes.count(CC_NEWLINE) < 2
+    has_blockers = bool(hit_mask & _BLOCKER_CAT_MASK)
+    has_strong_hits = bool(hit_mask & (1 << CAT_STRONG_LABEL))
+    empty_feats = [0] * FEATURE_COUNT
 
     for idx, cand in enumerate(candidates):
+        if skip_vetoed_features and vetoes[idx] and (cand_count == 1 or value_counts.get(cand.code, 1) == 1):
+            all_features.append(empty_feats)
+            continue
+
         feats = [0] * FEATURE_COUNT
-        ls = left_starts[idx]
-        re_ = right_ends[idx]
+        ls, re_ = left_starts[idx], right_ends[idx]
+        cs, ce = cand.start_cp, cand.end_cp
         pb = candidates[idx - 1].end_cp if idx > 0 else 0
         nb = candidates[idx + 1].start_cp if idx + 1 < cand_count else n
-        if one_paragraph and doc.prefix_width[nb] - doc.prefix_width[pb] < cross_clause_max_w:
+        if one_paragraph and ((nb - pb) if unit else (pw[nb] - pw[pb])) < cross_clause_max_w:
             cls, cre = pb, nb
         else:
-            cls, cre = _cross_bounds(doc, pb, cand.start_cp, cand.end_cp, nb, cross_clause_max_w)
+            cls, cre = cross_bounds(doc, pb, cs, ce, nb, cross_clause_max_w)
 
-        # Intrinsics (0..7)
-        feats[F_DIGIT_LEN] = min(255, len(cand.code))
-        feats[F_IS_SIX_DIGITS] = 1 if (not cand.is_alphanumeric and len(cand.code) == 6) else 0
+        clen = len(cand.code)
+        feats[F_DIGIT_LEN] = 255 if clen > 255 else clen
+        feats[F_IS_SIX_DIGITS] = 1 if (not cand.is_alphanumeric and clen == 6) else 0
         feats[F_IS_GROUPED] = 1 if cand.is_grouped else 0
-        feats[F_CANDIDATE_COUNT] = min(8, cand_count)
+        feats[F_CANDIDATE_COUNT] = 8 if cand_count > 8 else cand_count
         feats[F_IS_REPEATED] = 1 if cand_count > 1 and value_counts[cand.code] > 1 else 0
         feats[F_IS_WEBOTP] = 1 if cand.code in web_codes else 0
         feats[F_HAS_BRAND_PREFIX] = 1 if cand.brand_prefix is not None else 0
         feats[F_IS_FIRST_CLAUSE] = 1 if ls == 0 else 0
 
-        # Ignore distraction hit if it is a domain TLD (e.g. `.invalid` in `alex@example.invalid`)
-        def _is_tld_hit(h: LexiconHit) -> bool:
-            return h.start_cp >= 2 and doc.cps[h.start_cp - 1] == 46 and (97 <= doc.cps[h.start_cp - 2] <= 122 or 48 <= doc.cps[h.start_cp - 2] <= 57)
-
-        def _has_digit_between(a: int, b: int) -> bool:
-            for k in range(a, b):
-                if 48 <= doc.cps[k] <= 57:
-                    return True
-            return False
-
-        # Blocker scan inside same-clause gaps (FIXED: min_right_blocker_start!)
         max_left_blocker_end = -1
         min_right_blocker_start = n + 1
         has_cross_left_passive = False
-
-        for h in hits:
-            if h.cat_id == CAT_DISTRACTION and _is_tld_hit(h):
-                continue
-            if h.start_cp >= ls and h.end_cp <= cand.start_cp:
-                if h.cat_id in (CAT_REF_BEFORE, CAT_DESTINATION, CAT_OTHER_PURPOSE, CAT_DISTRACTION):
-                    if h.end_cp > max_left_blocker_end:
-                        max_left_blocker_end = h.end_cp
-            elif h.start_cp >= cand.end_cp and h.end_cp <= re_:
-                if h.cat_id in (CAT_SECRECY, CAT_DISTRACTION, CAT_REF_AFTER, CAT_OTHER_PURPOSE, CAT_DESTINATION, CAT_UNIT_TIME):
-                    if h.cat_id in (CAT_REF_AFTER, CAT_DISTRACTION, CAT_UNIT_TIME) and _has_digit_between(cand.end_cp, h.start_cp):
-                        continue
-                    if h.start_cp < min_right_blocker_start:
-                        min_right_blocker_start = h.start_cp
-            elif h.start_cp >= cls and h.end_cp <= ls:
-                if h.cat_id == CAT_PASSIVE_STATUS:
+        if has_blockers:
+            for cid, hs, he in hits:
+                if cid == CAT_DISTRACTION and hs >= 2 and cps[hs - 1] == 46 and (97 <= cps[hs - 2] <= 122 or 48 <= cps[hs - 2] <= 57):
+                    continue
+                if hs >= ls and he <= cs:
+                    if cid in _LEFT_BLOCK_CATS and he > max_left_blocker_end:
+                        max_left_blocker_end = he
+                elif hs >= ce and he <= re_:
+                    if cid in _RIGHT_BLOCK_CATS:
+                        if cid in (CAT_REF_AFTER, CAT_DISTRACTION, CAT_UNIT_TIME) and any(48 <= cps[k] <= 57 for k in range(ce, hs)):
+                            continue
+                        if hs < min_right_blocker_start:
+                            min_right_blocker_start = hs
+                elif hs >= cls and he <= ls and cid == CAT_PASSIVE_STATUS:
                     has_cross_left_passive = True
 
         has_imm_conn = False
-
-        for h in hits:
-            cat = h.cat_id
-            if cat == CAT_DISTRACTION and _is_tld_hit(h):
-                continue
-            slots = _PROXIMITY.get(cat)
+        for cid, hs, he in hits:
+            slots = _PROXIMITY[cid]
             if slots is None:
                 continue
-            if h.start_cp >= ls and h.end_cp <= cand.start_cp:
-                if (cat in _LABELS or cat == CAT_AUTH_PURPOSE) and h.end_cp <= max_left_blocker_end:
+            if cid == CAT_DISTRACTION and hs >= 2 and cps[hs - 1] == 46 and (97 <= cps[hs - 2] <= 122 or 48 <= cps[hs - 2] <= 57):
+                continue
+            if hs >= ls and he <= cs:
+                if cid <= CAT_AUTH_PURPOSE and he <= max_left_blocker_end:
                     continue
-                if cat in _LABELS and not has_imm_conn:
-                    has_imm_conn = _is_connector_between(doc, h.end_cp, cand.start_cp, copula_spans)
+                if cid <= CAT_WEAK_LABEL and not has_imm_conn:
+                    has_imm_conn = _is_connector_between(doc, he, cs, copula_spans)
                 slot = slots[0]
-                distance = _width_dist(doc, h.end_cp, cand.start_cp)
-                window = same_clause_max_w
-            elif h.start_cp >= cand.end_cp and h.end_cp <= re_:
-                if (cat in _LABELS or cat == CAT_AUTH_PURPOSE) and h.end_cp > min_right_blocker_start:
+                if slot is None:
                     continue
-                distance = _width_dist(doc, cand.end_cp, h.start_cp)
-                if cat == CAT_REF_AFTER and distance > 4:
-                    continue
-                if cat in (CAT_REF_AFTER, CAT_DISTRACTION) and _has_digit_between(cand.end_cp, h.start_cp):
+                dist = (cs - he) if unit else (pw[cs] - pw[he])
+                if 0 <= dist <= same_clause_max_w:
+                    val = 255 - (254 if dist > 254 else dist)
+                    if val > feats[slot]:
+                        feats[slot] = val
+            elif hs >= ce and he <= re_:
+                if cid <= CAT_AUTH_PURPOSE and he > min_right_blocker_start:
                     continue
                 slot = slots[1]
-                window = same_clause_max_w
-            elif h.start_cp >= cls and h.end_cp <= ls:
-                if cat == CAT_AUTH_PURPOSE and has_cross_left_passive:
+                if slot is None:
+                    continue
+                dist = (hs - ce) if unit else (pw[hs] - pw[ce])
+                if cid == CAT_REF_AFTER and dist > 4:
+                    continue
+                if cid in (CAT_REF_AFTER, CAT_DISTRACTION) and any(48 <= cps[k] <= 57 for k in range(ce, hs)):
+                    continue
+                if 0 <= dist <= same_clause_max_w:
+                    val = 255 - (254 if dist > 254 else dist)
+                    if val > feats[slot]:
+                        feats[slot] = val
+            elif hs >= cls and he <= ls:
+                if cid == CAT_AUTH_PURPOSE and has_cross_left_passive:
                     continue
                 slot = slots[2]
-                distance = _width_dist(doc, h.end_cp, cand.start_cp)
-                window = cross_clause_max_w
-            elif h.start_cp >= re_ and h.end_cp <= cre:
+                if slot is None:
+                    continue
+                dist = (cs - he) if unit else (pw[cs] - pw[he])
+                if 0 <= dist <= cross_clause_max_w:
+                    val = 255 - (254 if dist > 254 else dist)
+                    if val > feats[slot]:
+                        feats[slot] = val
+            elif hs >= re_ and he <= cre:
                 slot = slots[2]
-                distance = _width_dist(doc, cand.end_cp, h.start_cp)
-                window = cross_clause_max_w
-            else:
-                continue
-            if slot is not None:
-                value = _closeness(distance, window)
-                if value > feats[slot]:
-                    feats[slot] = value
+                if slot is None:
+                    continue
+                dist = (hs - ce) if unit else (pw[hs] - pw[ce])
+                if 0 <= dist <= cross_clause_max_w:
+                    val = 255 - (254 if dist > 254 else dist)
+                    if val > feats[slot]:
+                        feats[slot] = val
 
         feats[F_SAME_STRONG_LR] = max(feats[F_SAME_STRONG_L], feats[F_SAME_STRONG_R])
-
-        # Structural & relational (38..42)
-        feats[F_HAS_BRACKET_LABEL_R] = 1 if _has_bracketed_label_right(doc, cand.end_cp, nb, hits) else 0
+        feats[F_HAS_BRACKET_LABEL_R] = 1 if (has_strong_hits and _has_bracketed_label_right(doc, ce, nb, hits)) else 0
         feats[F_HAS_IMM_CONNECTOR_L] = 1 if has_imm_conn else 0
 
-        # Gated crossRefLabelCloseness:
-        # Cross at most 1 hard-vetoed reference candidate in same clause AND assignment cue right before cand
-        if (
-            idx > 0
-            and vetoes[idx] == 0
-            and is_ref_vetoed[idx - 1]
-            and _has_assignment_cue_immediately_left(doc, candidates[idx - 1].end_cp, cand.start_cp, copula_spans)
-        ):
-            # Ensure no hard clause break between candidates[idx-1].end_cp and cand.start_cp
-            no_hard_break = True
-            for k in range(candidates[idx - 1].end_cp, cand.start_cp):
-                if _clause_delim_kind(doc, k) == 1:
-                    no_hard_break = False
-                    break
-            if no_hard_break:
-                ext_ls = left_starts[idx - 1]
-                best_cr = 0
-                for h in hits:
-                    if h.cat_id == CAT_STRONG_LABEL and h.start_cp >= ext_ls and h.end_cp <= candidates[idx - 1].start_cp:
-                        wdist = _width_dist(doc, h.end_cp, cand.start_cp)
-                        cl = _closeness(wdist, same_clause_max_w)
-                        if cl > best_cr:
-                            best_cr = cl
+        if idx > 0 and vetoes[idx] == 0 and is_ref_vetoed[idx - 1] and _has_assignment_cue_left(doc, candidates[idx - 1].end_cp, cs, copula_spans):
+            if all(_clause_delim_kind(doc, k) != 1 for k in range(candidates[idx - 1].end_cp, cs)):
+                ext_ls, prev_cs, best_cr = left_starts[idx - 1], candidates[idx - 1].start_cp, 0
+                for cid, hs, he in hits:
+                    if cid == CAT_STRONG_LABEL and hs >= ext_ls and he <= prev_cs:
+                        dist = (cs - he) if unit else (pw[cs] - pw[he])
+                        if 0 <= dist <= same_clause_max_w:
+                            cl = 255 - (254 if dist > 254 else dist)
+                            if cl > best_cr:
+                                best_cr = cl
                 feats[F_CROSS_REF_LABEL_L] = best_cr
                 if best_cr > feats[F_SAME_STRONG_LR]:
                     feats[F_SAME_STRONG_LR] = best_cr
 
         is_alt = False
         if idx > 0 and not is_ref_vetoed[idx - 1] and candidates[idx - 1].code != cand.code:
-            if _is_alternative_between(doc, candidates[idx - 1].end_cp, cand.start_cp, alt_spans):
-                is_alt = True
+            is_alt = _is_alternative_between(doc, candidates[idx - 1].end_cp, cs, alt_spans)
         if not is_alt and idx + 1 < cand_count and not is_ref_vetoed[idx + 1] and candidates[idx + 1].code != cand.code:
-            if _is_alternative_between(doc, cand.end_cp, candidates[idx + 1].start_cp, alt_spans):
-                is_alt = True
+            is_alt = _is_alternative_between(doc, ce, candidates[idx + 1].start_cp, alt_spans)
         feats[F_IS_ALTERNATIVE] = 1 if is_alt else 0
-        feats[F_IS_VETOED] = 1 if vetoes[idx] != 0 else 0
-
-        # Alphanumeric & HTML layout (43..47)
+        feats[F_IS_VETOED] = 1 if vetoes[idx] else 0
         feats[F_IS_ALPHANUMERIC] = 1 if cand.is_alphanumeric else 0
         feats[F_ALPHA_RANDOMNESS] = cand.alpha_randomness
 
-        st_bits = doc.source_styles[cand.src_start] if doc.source_styles is not None else 0
-        prom = 0
-        if st_bits & STYLE_BOLD:
-            prom += 40
-        if st_bits & STYLE_LARGE_FONT:
-            prom += 60
-        if st_bits & STYLE_CENTERED:
-            prom += 40
-        if st_bits & STYLE_ISOLATED_BLOCK:
-            prom += 50
-        if st_bits & STYLE_CODE_TAG:
-            prom += 40
-        feats[F_HTML_PROMINENCE] = min(255, prom)
-        feats[F_HTML_IN_LINK] = int(doc.in_link(cand.start_cp, cand.end_cp))
-        feats[F_IS_SENDER_HEADER] = 1 if _is_sender_header_candidate(doc, cand, candidates) else 0
-
+        if doc.source_styles is not None:
+            st = doc.source_styles[cand.src_start]
+            prom = (40 if st & STYLE_BOLD else 0) + (60 if st & STYLE_LARGE_FONT else 0) + (40 if st & STYLE_CENTERED else 0) + (50 if st & STYLE_ISOLATED_BLOCK else 0) + (40 if st & STYLE_CODE_TAG else 0)
+            feats[F_HTML_PROMINENCE] = 255 if prom > 255 else prom
+            feats[F_HTML_IN_LINK] = 1 if doc.in_link(cs, ce) else 0
+        feats[F_IS_SENDER_HEADER] = 1 if _is_sender_header(doc, cand, cand_count) else 0
         all_features.append(feats)
 
     return vetoes, all_features

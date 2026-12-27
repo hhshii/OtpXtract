@@ -20,7 +20,7 @@ cd runtimes/kotlin
 gradle publishToMavenLocal
 ```
 
-Then depend on `dev.otpxtract:otpxtract:0.0.2` in your `build.gradle.kts`:
+Then depend on `dev.otpxtract:otpxtract:0.0.3` in your `build.gradle.kts`:
 
 ```kotlin
 repositories {
@@ -29,7 +29,7 @@ repositories {
 }
 
 dependencies {
-    implementation("dev.otpxtract:otpxtract:0.0.2")
+    implementation("dev.otpxtract:otpxtract:0.0.3")
 }
 ```
 
@@ -37,7 +37,7 @@ dependencies {
 
 ```sh
 kotlinc runtimes/kotlin/src/main/kotlin/dev/otpxtract/*.kt \
-  -include-runtime -d otpxtract-0.0.2.jar
+  -include-runtime -d otpxtract-0.0.3.jar
 ```
 
 ## Quick start

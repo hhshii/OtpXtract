@@ -3,26 +3,19 @@
 
 from __future__ import annotations
 
-import json
-import sys
+import json, re, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "runtimes" / "python"))
-
+sys.path.insert(0, str(ROOT / "runtimes/python"))
 from otpxtract import Options, create_extractor
 from otpxtract.cli import analysis_to_dict
 
 
 def main() -> None:
-    ext = create_extractor((ROOT / "model" / "model.otpx").read_bytes())
-    out_dir = ROOT / "conformance" / "vectors"
-    out_dir.mkdir(parents=True, exist_ok=True)
-
-    inputs = []
-
-    # 1. Explicit edge-case vectors (Unicode, bare code, expiresIn, intent, provider, escalation, mixed script)
-    edge_cases = [
+    ext = create_extractor((ROOT / "model/model.otpx").read_bytes())
+    out_dir = ROOT / "conformance/vectors"; out_dir.mkdir(parents=True, exist_ok=True)
+    inputs = [
         {"id": "edge-empty", "text": "", "format": "text"},
         {"id": "edge-bare-off", "text": "123456", "allowBareCode": False, "format": "text"},
         {"id": "edge-bare-on", "text": "123-456", "allowBareCode": True, "format": "text"},
@@ -58,68 +51,27 @@ def main() -> None:
         {"id": "edge-ja-sov-login", "text": "【さくら銀行】ログインを続けるには、画面に 850478 を入力してください。", "format": "text"},
         {"id": "edge-ru-svo-login", "text": "Введите 173757 на странице, чтобы подтвердить вход в аккаунт ЗвездаБанк.", "format": "text"},
     ]
-    inputs.extend(edge_cases)
+    for fname, fmt, alpha in [("core_text.jsonl", "text", False), ("alphanumeric_otp.jsonl", "text", True),
+                              ("email_html.jsonl", "html", True), ("realworld_messy.jsonl", "text", True), ("codedrop_compat.jsonl", "text", True)]:
+        for line in (ROOT / "benchmark/corpus" / fname).read_text("utf-8").splitlines():
+            if not line.strip(): continue
+            r = json.loads(line)
+            if r.get("suite") != "service_selected":
+                inputs.append({"id": r["id"], "text": r["message"], "format": r.get("format", fmt), "alphanumeric": alpha})
 
-    # 2. All core_text (257), alphanumeric (180), html (120), realworld_messy (200), codedrop_compat (100 code + 58 svc)
-    for fname, default_fmt, default_alpha in [
-        ("core_text.jsonl", "text", False),
-        ("alphanumeric_otp.jsonl", "text", True),
-        ("email_html.jsonl", "html", True),
-        ("realworld_messy.jsonl", "text", True),
-        ("codedrop_compat.jsonl", "text", True),
-    ]:
-        p = ROOT / "benchmark" / "corpus" / fname
-        for line in p.read_text(encoding="utf-8").splitlines():
-            if not line.strip():
-                continue
-            row = json.loads(line)
-            if row.get("suite") == "service_selected":
-                continue
-            inputs.append({
-                "id": row["id"],
-                "text": row["message"],
-                "format": row.get("format", default_fmt),
-                "alphanumeric": default_alpha,
-            })
-
-    # Write golden vectors
     out_path = out_dir / "golden.jsonl"
     with out_path.open("w", encoding="utf-8") as f:
         for item in inputs:
-            opts = Options(
-                allow_bare_code=bool(item.get("allowBareCode", False)),
-                alphanumeric=item.get("alphanumeric", None),
-                format=item.get("format", "text"),
-            )
-            a = ext.analyze(item["text"], opts)
-            rec = {
-                "id": item["id"],
-                "input": {
-                    "text": item["text"],
-                    "format": item.get("format", "text"),
-                    "allowBareCode": bool(item.get("allowBareCode", False)),
-                    "alphanumeric": item.get("alphanumeric", None),
-                },
-                "expected": analysis_to_dict(a),
-            }
-            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+            inp = {"text": item["text"], "format": item.get("format", "text"),
+                   "allowBareCode": bool(item.get("allowBareCode", False)), "alphanumeric": item.get("alphanumeric")}
+            a = ext.analyze(inp["text"], Options(inp["allowBareCode"], inp["alphanumeric"], format=inp["format"]))
+            f.write(json.dumps({"id": item["id"], "input": inp, "expected": analysis_to_dict(a)}, ensure_ascii=False) + "\n")
 
-    # Verify escalation safety contract on uncertain cases + adversarial collision
-    esc_test_msgs = [
-        "请输入 847291 完成操作，参考编号 551234。",
-        "Reminder [C1] and ⟦C1⟧: confirm action 847291 with ref 1234.",
-    ]
-    for msg in esc_test_msgs:
+    for msg in ("请输入 847291 完成操作，参考编号 551234。", "Reminder [C1] and ⟦C1⟧: confirm action 847291 with ref 1234."):
         a = ext.analyze(msg)
         if a.decision == "uncertain":
-            esc = a.escalation()
-            assert esc is not None
-            # Verify no unmasked non-zero digits remain outside ⟦C\d+⟧
-            import re
-            stripped = re.sub(r"⟦C\d+⟧", "", esc.masked_text)
-            assert not re.search(r"[1-9]", stripped), f"Leaked non-zero digit: {esc.masked_text}"
-            assert "[C1]" not in esc.masked_text
-
+            esc = a.escalation(); assert esc is not None
+            assert not re.search(r"[1-9]", re.sub(r"⟦C\d+⟧", "", esc.masked_text)) and "[C1]" not in esc.masked_text
     print(f"Wrote {out_path}: {len(inputs)} bit-exact conformance vectors (escalation safety verified)")
 
 

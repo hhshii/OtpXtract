@@ -17,7 +17,7 @@ Add `OtpXtract` via Xcode (**File → Add Package Dependencies…**) or in `Pack
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/hhshii/OtpXtract.git", from: "0.0.2"),
+    .package(url: "https://github.com/hhshii/OtpXtract.git", from: "0.0.3"),
 ]
 ```
 

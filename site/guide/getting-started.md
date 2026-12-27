@@ -4,7 +4,7 @@ OtpXtract ships native TypeScript, Swift, Python, and Kotlin runtimes with zero 
 
 ## TypeScript / JavaScript
 
-Runs synchronously in browsers, Cloudflare Workers, Node.js, Bun, Deno, and React Native (Hermes). If you only need `extractCode` on plain text, import `"otpxtract/code"` (25.1 KB gzipped with the model embedded). Import `"otpxtract"` (34.6 KB gzipped) when you also want provider/expiry metadata or raw HTML parsing.
+Runs synchronously in browsers, Cloudflare Workers, Node.js, Bun, Deno, and React Native (Hermes). If you only need `extractCode` on plain text, import `"otpxtract/code"` (27.0 KB gzipped with the model embedded). Import `"otpxtract"` (36.4 KB gzipped) when you also want provider/expiry metadata or raw HTML parsing.
 
 ```bash
 npm install otpxtract
@@ -36,7 +36,7 @@ Add the repo in Xcode or `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/hhshii/OtpXtract.git", from: "0.0.2"),
+    .package(url: "https://github.com/hhshii/OtpXtract.git", from: "0.0.3"),
 ]
 ```
 

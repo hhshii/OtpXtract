@@ -4,7 +4,7 @@ OtpXtract 提供 TypeScript、Swift、Python、Kotlin 四套纯原生运行时�
 
 ## TypeScript / JavaScript
 
-直接同步运行在浏览器、Cloudflare Workers、Node.js、Bun、Deno 和 React Native（Hermes），不用等 WASM 加载。只做纯文本取码可以引入轻量入口 `"otpxtract/code"`（含模型 25.1 KB gzip）；需要来源、有效期或 HTML 邮件解析就引入完整入口 `"otpxtract"`（34.6 KB gzip）。
+直接同步运行在浏览器、Cloudflare Workers、Node.js、Bun、Deno 和 React Native（Hermes），不用等 WASM 加载。只做纯文本取码可以引入轻量入口 `"otpxtract/code"`（含模型 27.0 KB gzip）；需要来源、有效期或 HTML 邮件解析就引入完整入口 `"otpxtract"`（36.4 KB gzip）。
 
 ```bash
 npm install otpxtract
@@ -36,7 +36,7 @@ if (analysis.decision === "uncertain") {
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/hhshii/OtpXtract.git", from: "0.0.2"),
+    .package(url: "https://github.com/hhshii/OtpXtract.git", from: "0.0.3"),
 ]
 ```
 

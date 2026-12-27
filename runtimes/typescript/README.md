@@ -19,7 +19,7 @@ npm install otpxtract
 Or install directly from a GitHub Release tarball:
 
 ```bash
-npm install https://github.com/hhshii/OtpXtract/releases/download/v0.0.2/otpxtract-0.0.2.tgz
+npm install https://github.com/hhshii/OtpXtract/releases/download/v0.0.3/otpxtract-0.0.3.tgz
 ```
 
 ## Quick start
@@ -61,8 +61,8 @@ const { extractCode: extractCodeLite } = require("otpxtract/code");
 
 | Import | What's included | Consumer bundle (min / gzip) |
 | :--- | :--- | ---: |
-| `otpxtract/code` | Plain-text `extractCode` & `createCodeExtractor` (no HTML tokenizer or metadata extractors) | 47.6 KB / 25.1 KB |
-| `otpxtract` | Full API (`extractCode`, `extract`, `analyze`, `extractHtml`, `analyzeHtml`, `createExtractor`) | 70.7 KB / 34.6 KB |
+| `otpxtract/code` | Plain-text `extractCode` & `createCodeExtractor` (no HTML tokenizer or metadata extractors) | 51.2 KB / 27.0 KB |
+| `otpxtract` | Full API (`extractCode`, `extract`, `analyze`, `extractHtml`, `analyzeHtml`, `createExtractor`) | 72.9 KB / 36.4 KB |
 
 Both sizes include the embedded 30-language `.otpx` model.
 

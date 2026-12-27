@@ -7,7 +7,7 @@ All four runtimes expose the same three layers, from a one-liner that returns a 
 | Layer | Function (TS / Swift / Kotlin / Python) | Returns | When to reach for it |
 | :--- | :--- | :--- | :--- |
 | Simple | `extractCode` / `extract_code` | `string \| null` | You just want the code (only returns on `accept`). |
-| Minimal JS | `otpxtract/code` (`extractCode`, `createCodeExtractor`) | `string \| null` | Plain-text JS/browser/Worker builds that drop HTML parsing and metadata extractors (25.1 KB gzipped). |
+| Minimal JS | `otpxtract/code` (`extractCode`, `createCodeExtractor`) | `string \| null` | Plain-text JS/browser/Worker builds that drop HTML parsing and metadata extractors (27.0 KB gzipped). |
 | Standard | `extract` | `ExtractResult \| null` | You also want `provider`, `domain`, `expiresIn`, `intent`, and `span`. |
 | Full | `analyze` | `Analysis` | You need the 3-state `decision` (`accept` / `uncertain` / `reject`), raw Q10 logits, veto reasons, `escalation()`, or `metadata(forCode)`. |
 | HTML | `extractHtml` / `analyzeHtml` (`extract_html` / `analyze_html`) | Same as above | Raw HTML emails. Runs a single-pass streaming tokenizer that preserves bold/font-size/centered layout cues while dropping scripts, styles, and hidden blocks. |

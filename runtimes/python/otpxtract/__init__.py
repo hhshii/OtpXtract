@@ -35,4 +35,4 @@ __all__ = [
     "load_model",
 ]
 
-__version__ = "0.0.2"
+__version__ = "0.0.3"

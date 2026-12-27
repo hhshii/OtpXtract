@@ -6,162 +6,78 @@ import Glibc
 #endif
 import OtpXtract
 
-private struct CliTask: Decodable {
-    let text: String
-    let format: String?
-    let allowBareCode: Bool?
-    let alphanumeric: Bool?
-    let maxLength: Int?
-}
-
-private struct BenchRow: Decodable {
-    let message: String
-}
+private struct CliTask: Decodable { let text: String; let format: String?; let allowBareCode: Bool?; let alphanumeric: Bool?; let maxLength: Int? }
+private struct BenchRow: Decodable { let message: String }
 
 private func analysisToJsonObject(_ a: Analysis) -> [String: Any] {
-    let spanVal: Any = a.result.map { [$0.span.start, $0.span.end] } ?? NSNull()
-    let cands: [[String: Any]] = a.candidates.map { c in
-        [
-            "code": c.code,
-            "span": [c.span.start, c.span.end],
-            "alpha": c.isAlphanumeric,
-            "logit": Int(c.logit),
-            "vetoes": Int(c.vetoes),
-            "features": c.features.map { Int($0) },
-        ]
-    }
-    return [
-        "decision": a.decision.rawValue,
-        "code": a.result?.code ?? NSNull(),
-        "rawCode": a.result?.rawCode ?? NSNull(),
-        "span": spanVal,
-        "provider": a.result?.provider ?? NSNull(),
-        "domain": a.result?.domain ?? NSNull(),
-        "expiresIn": a.result?.expiresIn ?? NSNull(),
-        "intent": a.result?.intent ?? NSNull(),
+    [
+        "decision": a.decision.rawValue, "code": a.result?.code ?? NSNull(), "rawCode": a.result?.rawCode ?? NSNull(),
+        "span": a.result.map { [$0.span.start, $0.span.end] } ?? NSNull(),
+        "provider": a.result?.provider ?? NSNull(), "domain": a.result?.domain ?? NSNull(),
+        "expiresIn": a.result?.expiresIn ?? NSNull(), "intent": a.result?.intent ?? NSNull(),
         "bestGuess": a.bestGuess ?? NSNull(),
-        "candidates": cands,
+        "candidates": a.candidates.map { c -> [String: Any] in
+            ["code": c.code, "span": [c.span.start, c.span.end], "alpha": c.isAlphanumeric,
+             "logit": Int(c.logit), "vetoes": Int(c.vetoes), "features": c.features.map(Int.init)]
+        },
     ]
 }
 
-private func writeStderr(_ msg: String) {
-    FileHandle.standardError.write(Data(msg.utf8))
-}
+private func durationMicros(_ d: Duration) -> Double { Double(d.components.seconds) * 1e6 + Double(d.components.attoseconds) / 1e12 }
+private func fmt2(_ v: Double) -> String { let s = Int64((v * 100).rounded()); return "\(s / 100).\(abs(s % 100) < 10 ? "0" : "")\(abs(s % 100))" }
+private func pct(_ sorted: [Double], _ p: Double) -> Double { sorted.isEmpty ? 0 : sorted[max(0, min(sorted.count - 1, Int(Double(sorted.count) * p)))] }
 
-private func nowNanos() -> UInt64 {
-    var ts = timespec()
-    clock_gettime(CLOCK_MONOTONIC, &ts)
-    return UInt64(ts.tv_sec) &* 1_000_000_000 &+ UInt64(ts.tv_nsec)
-}
-
-private func fmt2(_ v: Double) -> String {
-    let scaled = Int64((v * 100.0).rounded())
-    let whole = scaled / 100
-    let frac = abs(scaled % 100)
-    return frac < 10 ? "\(whole).0\(frac)" : "\(whole).\(frac)"
-}
-
-private func loadBenchSamples(args: [String]) -> [String] {
-    if let idx = args.firstIndex(of: "--bench-file"), idx + 1 < args.count,
-       let raw = try? String(contentsOfFile: args[idx + 1], encoding: .utf8) {
-        let dec = JSONDecoder()
-        let loaded: [String] = raw.split(separator: "\n").compactMap { line in
-            guard let d = line.data(using: .utf8), let r = try? dec.decode(BenchRow.self, from: d) else { return nil }
-            return r.message
+private func runBench(_ args: [String], _ ext: Extractor) {
+    let samples: [String] = {
+        if let idx = args.firstIndex(of: "--bench-file"), idx + 1 < args.count,
+           let raw = try? String(contentsOfFile: args[idx + 1], encoding: .utf8) {
+            let dec = JSONDecoder()
+            let loaded = raw.split(separator: "\n").compactMap { l -> String? in
+                guard let d = l.data(using: .utf8), let r = try? dec.decode(BenchRow.self, from: d) else { return nil }
+                return r.message
+            }
+            if !loaded.isEmpty { return loaded }
         }
-        if !loaded.isEmpty { return loaded }
-    }
-    return [
-        "【中国移动】您的认证码是０１４２７５，5分钟内有效，请勿泄露。",
-        "Your GitHub verification code is 482917. Expires in 10 minutes.",
-        "Order #918265. Your bank OTP is 014275. Ref: 4242.",
-        "Building lobby door code is 1389 for deliveries today.",
-        "Your verification code is A7K9M2. Valid for 5 minutes.",
-        "Verification code for your card ending in 4321: 904812.",
-    ]
-}
-
-private func percentile(_ sorted: [Double], _ p: Double) -> Double {
-    guard !sorted.isEmpty else { return 0.0 }
-    let idx = max(0, min(sorted.count - 1, Int(Double(sorted.count) * p)))
-    return sorted[idx]
-}
-
-private func runBench(args: [String], ext: Extractor) {
-    let samples = loadBenchSamples(args: args)
-    let noAlpha = args.contains("--no-alpha")
-    let opts = Options(alphanumeric: noAlpha ? false : nil)
-    for _ in 0..<5 {
-        for s in samples {
-            _ = ext.analyze(s, options: opts)
-            _ = ext.extractCode(s, options: opts)
-        }
-    }
+        return ["【中国移动】您的认证码是０１４２７５，5分钟内有效，请勿泄露。", "Your GitHub verification code is 482917. Expires in 10 minutes.", "Building lobby door code is 1389 for deliveries today."]
+    }()
+    let opts = Options(alphanumeric: args.contains("--no-alpha") ? false : nil)
+    for _ in 0..<5 { for s in samples { _ = ext.analyze(s, options: opts); _ = ext.extractCode(s, options: opts) } }
     let reps = samples.count > 200 ? 10 : 1000
-    let total = samples.count * reps
-    var tCode: [Double] = []
-    var tAna: [Double] = []
-    tCode.reserveCapacity(total)
-    tAna.reserveCapacity(total)
+    var tCode = [Double](), tAna = [Double]()
+    tCode.reserveCapacity(samples.count * reps); tAna.reserveCapacity(samples.count * reps)
+    let clock = ContinuousClock()
     for _ in 0..<reps {
         for s in samples {
-            let t0 = nowNanos()
-            _ = ext.extractCode(s, options: opts)
-            let t1 = nowNanos()
-            _ = ext.analyze(s, options: opts)
-            let t2 = nowNanos()
-            let dCode = t1 >= t0 ? (t1 - t0) : 0
-            let dAna = t2 >= t1 ? (t2 - t1) : 0
-            tCode.append(Double(dCode) / 1000.0)
-            tAna.append(Double(dAna) / 1000.0)
+            let t0 = clock.now; _ = ext.extractCode(s, options: opts)
+            let t1 = clock.now; _ = ext.analyze(s, options: opts)
+            let t2 = clock.now
+            tCode.append(durationMicros(t0.duration(to: t1))); tAna.append(durationMicros(t1.duration(to: t2)))
         }
     }
-    tCode.sort()
-    tAna.sort()
-    print(
-        "swift_extractCode_us: p50=\(fmt2(percentile(tCode, 0.50))) p95=\(fmt2(percentile(tCode, 0.95))) p99=\(fmt2(percentile(tCode, 0.99)))" +
-        " | swift_analyze_us: p50=\(fmt2(percentile(tAna, 0.50))) p95=\(fmt2(percentile(tAna, 0.95))) p99=\(fmt2(percentile(tAna, 0.99)))"
-    )
-}
-
-private func runCLI() throws {
-    let args = CommandLine.arguments
-    let ext = OTPX.shared
-
-    if args.contains("--bench") {
-        runBench(args: args, ext: ext)
-        return
-    }
-
-    if args.contains("--jsonl") {
-        let decoder = JSONDecoder()
-        while let line = readLine() {
-            let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
-            if trimmed.isEmpty { continue }
-            guard let data = trimmed.data(using: .utf8),
-                  let task = try? decoder.decode(CliTask.self, from: data) else {
-                writeStderr("Invalid JSON input\n")
-                exit(1)
-            }
-            let fmt: InputFormat = task.format == "html" ? .html : (task.format == "auto" ? .auto : .text)
-            let opts = Options(allowBareCode: task.allowBareCode ?? false, alphanumeric: task.alphanumeric, maxLength: task.maxLength, format: fmt)
-            let a = ext.analyze(task.text, options: opts)
-            let obj = analysisToJsonObject(a)
-            let out = try JSONSerialization.data(withJSONObject: obj, options: [.withoutEscapingSlashes])
-            print(String(decoding: out, as: UTF8.self))
-        }
-        return
-    }
-
-    let input = args.dropFirst().first(where: { !$0.hasPrefix("--") }) ?? ""
-    let a = ext.analyze(input, options: Options(format: args.contains("--html") ? .html : .text))
-    let out = try JSONSerialization.data(withJSONObject: analysisToJsonObject(a), options: [.prettyPrinted, .withoutEscapingSlashes])
-    print(String(decoding: out, as: UTF8.self))
+    tCode.sort(); tAna.sort()
+    print("swift_extractCode_us: p50=\(fmt2(pct(tCode, 0.50))) p95=\(fmt2(pct(tCode, 0.95))) p99=\(fmt2(pct(tCode, 0.99))) | swift_analyze_us: p50=\(fmt2(pct(tAna, 0.50))) p95=\(fmt2(pct(tAna, 0.95))) p99=\(fmt2(pct(tAna, 0.99)))")
 }
 
 do {
-    try runCLI()
+    let args = CommandLine.arguments, ext = OTPX.shared
+    if args.contains("--bench") { runBench(args, ext) }
+    else if args.contains("--jsonl") {
+        let dec = JSONDecoder()
+        while let line = readLine() {
+            let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty { continue }
+            guard let data = trimmed.data(using: .utf8), let t = try? dec.decode(CliTask.self, from: data) else {
+                FileHandle.standardError.write(Data("Invalid JSON input\n".utf8)); exit(1)
+            }
+            let fmt: InputFormat = t.format == "html" ? .html : (t.format == "auto" ? .auto : .text)
+            let a = ext.analyze(t.text, options: Options(allowBareCode: t.allowBareCode ?? false, alphanumeric: t.alphanumeric, maxLength: t.maxLength, format: fmt))
+            print(String(decoding: try JSONSerialization.data(withJSONObject: analysisToJsonObject(a), options: [.withoutEscapingSlashes]), as: UTF8.self))
+        }
+    } else {
+        let input = args.dropFirst().first { !$0.hasPrefix("--") } ?? ""
+        let a = ext.analyze(input, options: Options(format: args.contains("--html") ? .html : .text))
+        print(String(decoding: try JSONSerialization.data(withJSONObject: analysisToJsonObject(a), options: [.prettyPrinted, .withoutEscapingSlashes]), as: UTF8.self))
+    }
 } catch {
-    writeStderr("Error: \(error)\n")
-    exit(1)
+    FileHandle.standardError.write(Data("Error: \(error)\n".utf8)); exit(1)
 }
