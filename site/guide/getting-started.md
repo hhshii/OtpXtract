@@ -4,7 +4,7 @@ import SdkTabs from '@theme/components/SdkTabs.vue'
 
 # Getting started {#getting-started}
 
-Pass a message to OtpXtract and get a code you can offer for autofill. It runs locally, even offline. Your app supplies the text and controls when to fill the field.
+Pass an SMS, notification, or HTML email string to OtpXtract and get the verification code synchronously. Runs locally in memory with zero network calls and zero dependencies.
 
 ## Install and run {#install}
 
@@ -14,55 +14,53 @@ Pass a message to OtpXtract and get a code you can offer for autofill. It runs l
 
 <template #typescriptGuide>
 
-In a browser project, use the example in your Vite or webpack entry file. For Node.js, save it as `demo.mjs` and run `node demo.mjs`.
+Works in Node.js 18+, Bun, Deno, browsers, and edge runtimes. For Node.js, save the snippet as `demo.mjs` and run `node demo.mjs`.
 
 </template>
 
 <template #swiftGuide>
 
-To use a local Swift package, unpack the source into `OtpXtract` next to your `Package.swift`. Add `.package(path: "OtpXtract")` to the package dependencies and the following product to your target.
+For a local package, extract the source into `OtpXtract` next to `Package.swift`, add `.package(path: "OtpXtract")` to `dependencies`, and link the product to your target:
 
 ```swift
 .product(name: "OtpXtract", package: "OtpXtract")
 ```
 
-Run the example in `main.swift` of an executable target.
-
 </template>
 
 <template #pythonGuide>
 
-Save the example as `demo.py` and run `python demo.py`.
+Pure standard library (Python 3.9+). Save the snippet as `demo.py` and run `python demo.py`.
 
 </template>
 
 <template #kotlinGuide>
 
-Put `includeBuild` in the root settings file and `implementation` in the app module’s dependencies. Sync Gradle, then run `Main.kt` on the JVM or call `extractCode` from your Android app.
+Add `includeBuild` in `settings.gradle.kts` and `implementation` in your module's `build.gradle.kts`, then sync Gradle. Works on JVM 17+ and Android.
 
 </template>
 
 </SdkTabs>
 
-## Handle the result {#result}
+## Return values {#result}
 
-The result is `"482910"`. Spaces disappear and leading zeros survive. Keep the code as a string when offering it to the user.
+`extractCode("Your code is 482 910.")` returns `"482910"`. Separators are stripped and leading zeros are preserved — always keep the result as a `string`, never parse it as an integer.
 
-An order ID such as `Your order #918273 has shipped.` returns `null` (`nil` in Swift, `None` in Python). Leave the field available for manual entry. Only `accept` returns a code.
+Non-OTP messages such as `Your order #918273 has shipped.` return `null` (`nil` in Swift, `None` in Python). Only messages with an `accept` decision return a code.
 
-## Choose an API {#choose}
+## Pick an API {#choose}
 
-| You need | Call |
+| Goal | Function |
 | --- | --- |
-| A code string for autofill | `extractCode` / `extract_code` |
-| The service, domain or expiry in seconds | `extract` |
-| A code from an HTML email | `extractHtml` / `extract_html` |
-| A decision and reasons for review | `analyze` |
+| Code string only | `extractCode` / `extract_code` |
+| Code + provider, domain, expiry, intent | `extract` |
+| Raw HTML email input | `extractHtml` / `extract_html` |
+| Full 3-state triage (`accept` / `uncertain` / `reject`) + masking | `analyze` / `analyzeHtml` |
 
-[Try the examples](./examples) or check the [API reference](./api) for options and return types.
+Next: [Try interactive examples](./examples) · [Read the API reference](./api)
 
-## Where it fits {#integration}
+## Bundle size & cross-platform parity {#integration}
 
-For a browser extension or Worker that only reads text, import `extractCode` from `otpxtract/code`. For HTML email and structured results, import from `otpxtract`. Both entries include the model and work offline.
+For plain-text-only JS bundles (browser extensions, Workers), import from `otpxtract/code` (27.0 KiB gzip). For HTML email and structured metadata, import from `otpxtract` (36.4 KiB gzip). Both bundle the model and work offline.
 
-The Swift, Kotlin and Python SDKs use that same model. If you ship across platforms, you can reuse your message fixtures and expect the same decisions for the same version and options. [Compare accuracy and latency](../benchmark).
+TypeScript, Swift, Python, and Kotlin embed the same `.otpx` model and produce bit-exact identical results for the same version and options. [See benchmarks](../benchmark).

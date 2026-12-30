@@ -2,36 +2,36 @@
 
 # Examples {#examples}
 
-Choose a scenario or a sample in one of 30 languages and scripts. Edit the message to run the TypeScript SDK locally. Open **Analysis** for the result, reasons and candidate scores.
+Test real SMS, HTML emails, edge cases, or samples across 30 languages. Click the message to edit it — the TypeScript SDK runs directly in your browser. Expand **Analysis** to inspect candidate scores, veto flags, and masked text.
 
 <OtpPlayground ref="demo" :samples="samples" detailed />
 
-## What to try {#cases}
+## Edge cases to test {#cases}
 
-| Example | Expected behavior |
+| Case | Expected output |
 | --- | --- |
-| <button type="button" class="try-example" @click="demo.selectExample('card')">Card ending</button> | Skips `4321` and returns `904812`. |
-| <button type="button" class="try-example" @click="demo.selectExample('alpha')">Letters and digits</button> | `4F8B-2C1A` becomes `4F8B2C1A`. Disable letters and digits to compare. |
-| <button type="button" class="try-example" @click="demo.selectExample('unicode')">Arabic digits</button> | `٠٥١٧٣٢` becomes `051732`, including the leading zero. |
-| <button type="button" class="try-example" @click="demo.selectExample('bare')">Bare digits</button> | `482910` alone returns `null` until you enable bare digits. |
-| <button type="button" class="try-example" @click="demo.selectExample('order')">Order number</button> / <button type="button" class="try-example" @click="demo.selectExample('door')">Door code</button> / <button type="button" class="try-example" @click="demo.selectExample('multiple')">Two codes</button> | An order number, a door code and two competing codes each return `null`. |
+| <button type="button" class="try-example" @click="demo.selectExample('card')">Card + OTP</button> | Skips card ending `4321` and returns `904812`. |
+| <button type="button" class="try-example" @click="demo.selectExample('alpha')">Alphanumeric</button> | Normalizes `4F8B-2C1A` to `4F8B2C1A`. Toggle `alphanumeric` off to reject it. |
+| <button type="button" class="try-example" @click="demo.selectExample('unicode')">Arabic digits</button> | Converts `٠٥١٧٣٢` to `051732`, preserving the leading zero. |
+| <button type="button" class="try-example" @click="demo.selectExample('bare')">Bare digits</button> | Standalone `482910` returns `null` unless `allowBareCode` is enabled. |
+| <button type="button" class="try-example" @click="demo.selectExample('order')">Order #</button> / <button type="button" class="try-example" @click="demo.selectExample('door')">Door code</button> / <button type="button" class="try-example" @click="demo.selectExample('multiple')">Two codes</button> | Order numbers, door codes, and conflicting multi-code messages all return `null`. |
 
-## Read the domain and expiry {#webotp}
+## WebOTP domain and expiry {#webotp}
 
-The last line binds the code to `github.com`. The duration `600` is in seconds. Compare the domain with the one your app expects before offering the code.
+Parses `@github.com #482917` and converts relative expiry into seconds (`600` = 10 minutes). Verify `domain` against your expected origin before autofilling.
 
 <!-- @include: @/.vitepress/snippets/webotp.md -->
 
-## Extract from HTML email {#html}
+## Raw HTML email {#html}
 
-Pass the source directly. The parser skips the hidden `999111` and finds the visible `739205`, without rendering the email.
+Pass raw HTML directly without rendering a DOM. Hidden elements (`hidden`, `display:none`, `<script>`, `<style>`) are skipped, so `999111` is ignored and `739205` is extracted.
 
 <!-- @include: @/.vitepress/snippets/html.md -->
 
-## Handle an uncertain message {#uncertain}
+## Uncertain messages & safe masking {#uncertain}
 
-This message has a candidate but too little context for autofill. `analyze` returns `uncertain`. Ask the user to confirm. The optional masked text substitutes `⟦C1⟧` for the candidate and zeroes other decimal digits.
+When context is weak, `analyze()` returns `decision: "uncertain"` instead of guessing. Call `escalation()` to get `maskedText`, where candidates become `⟦C1⟧` and all other digits become `0`, then resolve the chosen label locally.
 
 <!-- @include: @/.vitepress/snippets/review.md -->
 
-[Install the SDK](./getting-started#install) · [Review options and return values](./api)
+[Install an SDK](./getting-started#install) · [API reference](./api)

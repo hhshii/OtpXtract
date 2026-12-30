@@ -31,7 +31,7 @@ function navigation(id: string, t: typeof languages.root): DefaultTheme.Config {
     lightModeSwitchTitle: t.light,
     docFooter: { prev: t.previous, next: t.next },
     notFound: { title: t.missing, quote: t.hint, linkText: t.home, linkLabel: t.home },
-    footer: { message: `<a href="${repo}/blob/main/LICENSE">${t.license}</a>` },
+    footer: { message: `OtpXtract · <a href="${repo}/blob/main/LICENSE">${t.license}</a> · <a href="${repo}">GitHub</a>` },
   };
 }
 
